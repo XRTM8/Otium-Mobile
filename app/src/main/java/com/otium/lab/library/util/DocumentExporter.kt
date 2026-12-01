@@ -2,17 +2,66 @@ package com.otium.lab.library.util
 
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import com.otium.lab.R
+import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.store.AnnotationStore
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import java.io.File
 
 object DocumentExporter {
+
+    private const val SHARED_EXPORTS_DIR = "shared_exports"
+
+    internal fun mapDisplayRectToPdfCoords(
+        rect: NormalizedRect,
+        box: PDRectangle,
+        rotation: Int
+    ): FloatArray {
+        val pw = box.width
+        val ph = box.height
+        val l = rect.left.coerceIn(0f, 1f)
+        val t = rect.top.coerceIn(0f, 1f)
+        val r = rect.right.coerceIn(l, 1f)
+        val b = rect.bottom.coerceIn(t, 1f)
+
+        val normRotation = ((rotation % 360) + 360) % 360
+        return when (normRotation) {
+            90 -> floatArrayOf(
+                box.lowerLeftX + t * pw,
+                box.lowerLeftY + l * ph,
+                ((b - t) * pw).coerceAtLeast(1f),
+                ((r - l) * ph).coerceAtLeast(1f)
+            )
+            180 -> floatArrayOf(
+                box.lowerLeftX + (1f - r) * pw,
+                box.lowerLeftY + t * ph,
+                ((r - l) * pw).coerceAtLeast(1f),
+                ((b - t) * ph).coerceAtLeast(1f)
+            )
+            270 -> floatArrayOf(
+                box.lowerLeftX + (1f - b) * pw,
+                box.lowerLeftY + (1f - r) * ph,
+                ((b - t) * pw).coerceAtLeast(1f),
+                ((r - l) * ph).coerceAtLeast(1f)
+            )
+            else -> floatArrayOf(
+                box.lowerLeftX + l * pw,
+                box.lowerLeftY + (1f - b) * ph,
+                ((r - l) * pw).coerceAtLeast(1f),
+                ((b - t) * ph).coerceAtLeast(1f)
+            )
+        }
+    }
+
     fun createAnnotatedCopyIfNeeded(context: Context, uri: Uri, title: String): File? {
         return try {
             val highlights = AnnotationStore(context).getAllHighlights(uri)
@@ -23,8 +72,9 @@ object DocumentExporter {
                 context.contentResolver.openInputStream(uri)
             } ?: return null
 
+            val exportsDir = File(context.cacheDir, SHARED_EXPORTS_DIR).apply { if (!exists()) mkdirs() }
             val safeName = title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }
-            val outFile = File(context.cacheDir, "annotated_${safeName}.pdf")
+            val outFile = File(exportsDir, "${safeName}_annotated.pdf")
             input.use { stream ->
                 PDDocument.load(stream).use { doc ->
                     val byPage = highlights.groupBy { it.pageIndex }
@@ -33,8 +83,7 @@ object DocumentExporter {
                         if (pageIndex !in 0 until doc.numberOfPages) continue
                         val page = doc.getPage(pageIndex)
                         val box = page.cropBox ?: page.mediaBox
-                        val pw = box.width
-                        val ph = box.height
+                        val rotation = page.rotation ?: 0
                         PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
                             cs.setGraphicsStateParameters(gs)
                             for (hl in pageHls) {
@@ -44,11 +93,8 @@ object DocumentExporter {
                                 val b = (argb and 0xFF) / 255f
                                 cs.setNonStrokingColor(r, g, b)
                                 for (rect in hl.bounds) {
-                                    val x = box.lowerLeftX + rect.left * pw
-                                    val w = ((rect.right - rect.left) * pw).coerceAtLeast(1f)
-                                    val h = ((rect.bottom - rect.top) * ph).coerceAtLeast(1f)
-                                    val y = box.lowerLeftY + (1f - rect.bottom) * ph
-                                    cs.addRect(x, y, w, h)
+                                    val coords = mapDisplayRectToPdfCoords(rect, box, rotation)
+                                    cs.addRect(coords[0], coords[1], coords[2], coords[3])
                                     cs.fill()
                                 }
                             }
@@ -63,6 +109,49 @@ object DocumentExporter {
         }
     }
 
+    fun prepareShareIntent(context: Context, uri: Uri, title: String): Intent? {
+        return try {
+            val annotated = createAnnotatedCopyIfNeeded(context, uri, title)
+            val shareUri: Uri = when {
+                annotated != null && annotated.exists() -> {
+                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", annotated)
+                }
+                uri.scheme == "file" -> {
+                    val file = File(uri.path ?: "")
+                    if (!file.exists()) return null
+                    if (DocumentImportHelper.isManagedLocalFile(context, uri)) {
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    } else {
+                        val exportsDir = File(context.cacheDir, SHARED_EXPORTS_DIR).apply { if (!exists()) mkdirs() }
+                        val safeName = title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }
+                        val copy = File(exportsDir, "$safeName.pdf")
+                        file.copyTo(copy, overwrite = true)
+                        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
+                    }
+                }
+                else -> uri
+            }
+
+            Intent(Intent.ACTION_SEND).apply {
+                type = "application/pdf"
+                putExtra(Intent.EXTRA_STREAM, shareUri)
+                putExtra(Intent.EXTRA_SUBJECT, title)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    fun shareText(context: Context, title: String, text: String) {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, title)
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_quote_chooser)))
+    }
+
     fun exportToDownloads(context: Context, uri: Uri, title: String): Boolean {
         val annotatedTemp = createAnnotatedCopyIfNeeded(context, uri, title)
         return try {
@@ -73,7 +162,7 @@ object DocumentExporter {
                 else -> resolver.openInputStream(uri)
             } ?: return false
 
-            val filename = "${title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_")}.pdf"
+            val filename = "${title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }}.pdf"
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -87,10 +176,10 @@ object DocumentExporter {
                 }
                 true
             } else {
-                @Suppress("DEPRECATION")
-                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                if (!downloadsDir.exists()) downloadsDir.mkdirs()
-                val destFile = File(downloadsDir, filename)
+                // Pre-Android 10 fallback into app-specific external Downloads without requiring WRITE_EXTERNAL_STORAGE
+                val appDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
+                if (!appDownloads.exists()) appDownloads.mkdirs()
+                val destFile = File(appDownloads, filename)
                 destFile.outputStream().use { out ->
                     inputStream.use { it.copyTo(out) }
                 }

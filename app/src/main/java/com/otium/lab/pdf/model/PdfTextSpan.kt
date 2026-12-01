@@ -7,7 +7,9 @@ data class PdfTextSpan(
     val normTop: Float,
     val normRight: Float,
     val normBottom: Float,
-    val lineIndex: Int = 0
+    val lineIndex: Int = 0,
+    val charStart: Int = -1,
+    val charEnd: Int = -1
 ) {
     fun contains(normX: Float, normY: Float, toleranceX: Float = 0.02f, toleranceY: Float = 0.025f): Boolean {
         return normX >= (normLeft - toleranceX) &&

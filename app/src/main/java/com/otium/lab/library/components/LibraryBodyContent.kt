@@ -1,0 +1,135 @@
+package com.otium.lab.library.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.otium.lab.R
+import com.otium.lab.library.LibraryUiState
+import com.otium.lab.library.StoredDocument
+
+@Composable
+fun LibraryPortraitContent(
+    uiState: LibraryUiState,
+    heroDoc: StoredDocument?,
+    filtered: List<StoredDocument>,
+    listDocuments: List<StoredDocument>,
+    paddingValues: PaddingValues,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenPdfPicker: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelectFilter: (Int) -> Unit,
+    onSelectFolder: (String?) -> Unit,
+    onToggleSort: () -> Unit,
+    onOpenPdf: (StoredDocument) -> Unit,
+    renderCard: @Composable (StoredDocument, Modifier) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 20.dp),
+        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            LibraryHeader(
+                documentCount = uiState.documents.size, isLandscape = false, showSearchButton = uiState.documents.isNotEmpty(),
+                isSearchExpanded = uiState.isSearchExpanded, onToggleSearch = onToggleSearch, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings
+            )
+        }
+        if (uiState.documents.isNotEmpty()) {
+            item {
+                AnimatedVisibility(visible = uiState.isSearchExpanded) {
+                    DocumentSearchBar(query = uiState.searchQuery, onQueryChange = onQueryChange)
+                }
+            }
+        }
+        if (heroDoc != null) {
+            item { ContinueReadingHero(mostRecent = heroDoc, onOpenPdf = onOpenPdf) }
+        }
+        if (uiState.documents.isNotEmpty()) {
+            item {
+                DocumentFilterChips(
+                    selectedFilterIndex = uiState.selectedFilterIndex, totalCount = uiState.documents.size,
+                    folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
+                    sortByName = uiState.sortByName, showSortChip = uiState.documents.size > 1,
+                    onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onToggleSort = onToggleSort
+                )
+            }
+        }
+        if (uiState.isInitialLoading) {
+            item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        } else if (uiState.documents.isEmpty()) {
+            item { EmptyLibraryState(isFilteredEmpty = false, onOpenPdfPicker = onOpenPdfPicker) }
+        } else if (filtered.isEmpty()) {
+            item { EmptyLibraryState(isFilteredEmpty = true) }
+        } else if (listDocuments.isNotEmpty()) {
+            if (heroDoc != null) {
+                item {
+                    Text(text = stringResource(R.string.other_documents_count, listDocuments.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+        }
+    }
+}
+
+@Composable
+fun LibraryLandscapeContent(
+    uiState: LibraryUiState,
+    heroDoc: StoredDocument?,
+    filtered: List<StoredDocument>,
+    listDocuments: List<StoredDocument>,
+    paddingValues: PaddingValues,
+    onToggleSearch: () -> Unit,
+    onQueryChange: (String) -> Unit,
+    onOpenPdfPicker: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSelectFilter: (Int) -> Unit,
+    onSelectFolder: (String?) -> Unit,
+    onToggleSort: () -> Unit,
+    onOpenPdf: (StoredDocument) -> Unit,
+    renderCard: @Composable (StoredDocument, Modifier) -> Unit
+) {
+    Column(modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 24.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            LibraryHeader(
+                documentCount = uiState.documents.size, isLandscape = true, showSearchButton = uiState.documents.isNotEmpty(),
+                isSearchExpanded = uiState.isSearchExpanded, onToggleSearch = onToggleSearch, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings, modifier = Modifier.weight(1f)
+            )
+            if (uiState.documents.isNotEmpty() && uiState.isSearchExpanded) {
+                DocumentSearchBar(query = uiState.searchQuery, onQueryChange = onQueryChange, modifier = Modifier.weight(0.9f))
+            }
+        }
+        if (uiState.isInitialLoading) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (uiState.documents.isEmpty()) {
+            EmptyLibraryState(isFilteredEmpty = false, onOpenPdfPicker = onOpenPdfPicker)
+        } else {
+            Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (heroDoc != null) {
+                    Column(modifier = Modifier.weight(0.42f)) { ContinueReadingHero(mostRecent = heroDoc, onOpenPdf = onOpenPdf) }
+                }
+                Column(modifier = Modifier.weight(if (heroDoc != null) 0.58f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    DocumentFilterChips(
+                        selectedFilterIndex = uiState.selectedFilterIndex, totalCount = uiState.documents.size,
+                        folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
+                        sortByName = uiState.sortByName, showSortChip = uiState.documents.size > 1,
+                        onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onToggleSort = onToggleSort
+                    )
+                    if (filtered.isEmpty()) EmptyLibraryState(isFilteredEmpty = true)
+                    else LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+                    }
+                }
+            }
+        }
+    }
+}

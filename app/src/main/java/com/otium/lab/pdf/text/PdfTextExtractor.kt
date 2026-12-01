@@ -28,7 +28,8 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     }
 
     private val mutex = Mutex()
-    private val pageSpanCache = LruCache<Int, List<PdfTextSpan>>(35)
+    private val pageSpanCache = LruCache<Int, List<PdfTextSpan>>(40)
+    private val pageTextCache = LruCache<Int, String>(200)
     private var cachedDocument: PDDocument? = null
     private var cachedUri: Uri? = null
     private var cachedTempFile: File? = null
@@ -96,7 +97,13 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     }
 
     suspend fun extractPageText(uri: Uri, pageIndex: Int): String = withContext(Dispatchers.IO) {
+        if (cachedUri == uri) {
+            pageTextCache.get(pageIndex)?.let { return@withContext it }
+        }
         mutex.withLock {
+            if (cachedUri == uri) {
+                pageTextCache.get(pageIndex)?.let { return@withLock it }
+            }
             try {
                 val doc = getOrLoadDocument(uri) ?: return@withLock ""
                 if (pageIndex in 0 until doc.numberOfPages) {
@@ -104,9 +111,12 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
                         init {
                             startPage = pageIndex + 1
                             endPage = pageIndex + 1
+                            sortByPosition = true
                         }
                     }
-                    stripper.getText(doc) ?: ""
+                    val text = stripper.getText(doc) ?: ""
+                    pageTextCache.put(pageIndex, text)
+                    text
                 } else ""
             } catch (_: Exception) {
                 ""
@@ -116,6 +126,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
 
     fun clearCache() {
         pageSpanCache.evictAll()
+        pageTextCache.evictAll()
         closeDocument()
     }
 
@@ -134,22 +145,36 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     override fun close() = clearCache()
 
     suspend fun extractPageSpans(uri: Uri, pageIndex: Int): List<PdfTextSpan> = withContext(Dispatchers.IO) {
-        val cached = pageSpanCache.get(pageIndex)
-        if (cached != null) return@withContext cached
+        if (cachedUri == uri) {
+            pageSpanCache.get(pageIndex)?.let { return@withContext it }
+        }
 
         val spans = mutableListOf<PdfTextSpan>()
         var success = false
         mutex.withLock {
+            if (cachedUri == uri) {
+                pageSpanCache.get(pageIndex)?.let { return@withLock }
+            }
             try {
                 val document = getOrLoadDocument(uri) ?: return@withLock
                 if (pageIndex in 0 until document.numberOfPages) {
                     val pdPage = document.getPage(pageIndex)
-                    val cropBox = pdPage.cropBox ?: pdPage.mediaBox
-                    val rotation = pdPage.rotation ?: 0
+                    val mediaBox = pdPage.mediaBox
+                    val cropBox = pdPage.cropBox ?: mediaBox
+                    val rotation = ((pdPage.rotation ?: 0) % 360 + 360) % 360
                     val isRotated = rotation == 90 || rotation == 270
                     val pWidth = if (isRotated) cropBox.height else cropBox.width
                     val pHeight = if (isRotated) cropBox.width else cropBox.height
                     if (pWidth <= 0f || pHeight <= 0f) return@withLock
+
+                    // Adjust top-origin Y when CropBox is inset inside MediaBox
+                    val topCropOffset = if (!isRotated && mediaBox != null) {
+                        (mediaBox.upperRightY - cropBox.upperRightY).coerceAtLeast(0f)
+                    } else 0f
+                    val leftCropOffset = if (!isRotated) cropBox.lowerLeftX else 0f
+
+                    val sw = StringWriter()
+                    var currentLine = 0
 
                     val stripper = object : PDFTextStripper() {
                         init {
@@ -158,28 +183,45 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
                             sortByPosition = true
                         }
 
+                        override fun writeLineSeparator() {
+                            currentLine++
+                            super.writeLineSeparator()
+                        }
+
                         override fun writeString(text: String?, textPositions: MutableList<TextPosition>?) {
+                            val baseOffset = sw.buffer.length
+                            val rawChunk = text ?: ""
+                            var searchCursor = 0
+
                             val currentWord = StringBuilder()
                             val currentPositions = mutableListOf<TextPosition>()
-                            val cLeft = cropBox.lowerLeftX
 
                             fun flushWord() {
                                 val word = currentWord.toString().trim()
                                 if (word.isNotEmpty() && currentPositions.isNotEmpty()) {
-                                    val minX = (currentPositions.map { it.xDirAdj }.minOrNull() ?: 0f) - cLeft
-                                    val maxX = (currentPositions.map { it.xDirAdj + it.widthDirAdj }.maxOrNull() ?: 0f) - cLeft
-                                    val minY = currentPositions.map { it.yDirAdj - it.heightDir }.minOrNull() ?: 0f
-                                    val maxY = currentPositions.map { it.yDirAdj + (it.heightDir * 0.35f) }.maxOrNull() ?: 0f
+                                    val minX = (currentPositions.minOfOrNull { it.xDirAdj } ?: 0f) - leftCropOffset
+                                    val maxX = (currentPositions.maxOfOrNull { it.xDirAdj + it.widthDirAdj } ?: 0f) - leftCropOffset
+                                    val minY = (currentPositions.minOfOrNull { it.yDirAdj - it.heightDir } ?: 0f) - topCropOffset
+                                    val maxY = (currentPositions.maxOfOrNull { it.yDirAdj + (it.heightDir * 0.35f) } ?: 0f) - topCropOffset
                                     val left = min(minX, maxX); val right = max(minX, maxX)
                                     val top = min(minY, maxY); val bottom = max(minY, maxY)
 
+                                    val relIdx = if (rawChunk.isNotEmpty()) rawChunk.indexOf(word, searchCursor) else -1
+                                    val cStart = if (relIdx >= 0) baseOffset + relIdx else -1
+                                    val cEnd = if (relIdx >= 0) cStart + word.length else -1
+                                    if (relIdx >= 0) searchCursor = relIdx + word.length
+
                                     spans.add(
                                         PdfTextSpan(
-                                            text = word, pageIndex = pageIndex,
+                                            text = word,
+                                            pageIndex = pageIndex,
                                             normLeft = (left / pWidth).coerceIn(0f, 1f),
                                             normTop = (top / pHeight).coerceIn(0f, 1f),
                                             normRight = (right / pWidth).coerceIn(0f, 1f),
-                                            normBottom = (bottom / pHeight).coerceIn(0f, 1f)
+                                            normBottom = (bottom / pHeight).coerceIn(0f, 1f),
+                                            lineIndex = currentLine,
+                                            charStart = cStart,
+                                            charEnd = cEnd
                                         )
                                     )
                                 }
@@ -195,12 +237,17 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
                             super.writeString(text, textPositions)
                         }
                     }
-                    stripper.writeText(document, StringWriter())
+                    stripper.writeText(document, sw)
+                    pageTextCache.put(pageIndex, sw.toString())
                     success = true
                 }
             } catch (_: Exception) {}
         }
-        if (success) pageSpanCache.put(pageIndex, spans)
-        spans
+        if (success) {
+            pageSpanCache.put(pageIndex, spans)
+            spans
+        } else {
+            pageSpanCache.get(pageIndex) ?: spans
+        }
     }
 }

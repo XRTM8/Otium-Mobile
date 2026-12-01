@@ -2,9 +2,11 @@ package com.otium.lab.update
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.content.FileProvider
 import com.otium.lab.BuildConfig
+import com.otium.lab.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -46,11 +48,18 @@ class UpdateManager(private val context: Context) {
     private val feedUrl = "https://github.com/XRTM8/Otium-Mobile/releases/latest/download/latest.json"
     private val apiFallbackUrl = "https://api.github.com/repos/XRTM8/Otium-Mobile/releases/latest"
 
+    private fun updateApkFile(): File {
+        val dir = File(context.cacheDir, "updates").apply { if (!exists()) mkdirs() }
+        return File(dir, "Otium-update.apk")
+    }
+
     fun cleanupStaleUpdateApk() {
-        try {
-            val apkFile = File(context.cacheDir, "Otium-update.apk")
-            if (apkFile.exists()) apkFile.delete()
-        } catch (_: Exception) {}
+        runCatching {
+            val legacy = File(context.cacheDir, "Otium-update.apk")
+            if (legacy.exists()) legacy.delete()
+            val apk = updateApkFile()
+            if (apk.exists()) apk.delete()
+        }
     }
 
     fun checkForUpdates(silentOnNetworkError: Boolean = true): Flow<UpdateState> = flow {
@@ -68,27 +77,32 @@ class UpdateManager(private val context: Context) {
             if (silentOnNetworkError) {
                 emit(UpdateState.Idle)
             } else {
-                emit(UpdateState.Error(e.localizedMessage ?: "فشل فحص التحديثات"))
+                emit(UpdateState.Error(e.localizedMessage ?: context.getString(R.string.update_check_failed)))
             }
         }
     }.flowOn(Dispatchers.IO)
 
     fun downloadUpdate(update: UpdateInfo): Flow<UpdateState> = flow {
+        if (update.sha256.isBlank()) {
+            emit(UpdateState.Error(context.getString(R.string.update_hash_missing)))
+            return@flow
+        }
+
         val totalStrInit = String.format(Locale.US, "%.1f", update.sizeBytes / (1024f * 1024f))
         emit(UpdateState.Downloading(0f, "0.0", totalStrInit))
 
-        val apkFile = File(context.cacheDir, "Otium-update.apk")
+        val apkFile = updateApkFile()
         if (apkFile.exists()) apkFile.delete()
 
         try {
             val request = Request.Builder().url(update.downloadUrl).build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
-                    emit(UpdateState.Error("فشل تحميل التحديث: رمز الاستجابة ${response.code}"))
+                    emit(UpdateState.Error(context.getString(R.string.update_download_failed_code, response.code)))
                     return@flow
                 }
 
-                val body = response.body ?: throw IllegalStateException("جسم الاستجابة فارغ")
+                val body = response.body ?: throw IllegalStateException("Empty response body")
                 val totalBytes = if (update.sizeBytes > 0) update.sizeBytes else body.contentLength()
                 var downloaded = 0L
                 var lastEmitTime = 0L
@@ -117,9 +131,15 @@ class UpdateManager(private val context: Context) {
                 }
 
                 val computedHash = digest.digest().joinToString("") { "%02x".format(it) }
-                if (update.sha256.isNotBlank() && !computedHash.equals(update.sha256, ignoreCase = true)) {
+                if (!computedHash.equals(update.sha256.trim(), ignoreCase = true)) {
                     apkFile.delete()
-                    emit(UpdateState.Error("فشل التحقق من أمان التحديث: البصمة المشفرة غير متطابقة"))
+                    emit(UpdateState.Error(context.getString(R.string.update_hash_mismatch)))
+                    return@flow
+                }
+
+                if (!verifyApkSignatureMatchesInstalled(apkFile)) {
+                    apkFile.delete()
+                    emit(UpdateState.Error(context.getString(R.string.update_signature_mismatch)))
                     return@flow
                 }
             }
@@ -127,9 +147,46 @@ class UpdateManager(private val context: Context) {
             emit(UpdateState.ReadyToInstall(apkFile))
         } catch (e: Exception) {
             apkFile.delete()
-            emit(UpdateState.Error(e.localizedMessage ?: "حدث خطأ أثناء تحميل التحديث"))
+            emit(UpdateState.Error(e.localizedMessage ?: context.getString(R.string.update_download_error)))
         }
     }.flowOn(Dispatchers.IO)
+
+    private fun verifyApkSignatureMatchesInstalled(apkFile: File): Boolean {
+        return try {
+            val pm = context.packageManager
+            val installedCerts = getCertDigests(pm, context.packageName, isArchive = false, filePath = null)
+            val archiveCerts = getCertDigests(pm, context.packageName, isArchive = true, filePath = apkFile.absolutePath)
+            installedCerts.isNotEmpty() && archiveCerts.isNotEmpty() && installedCerts.any { it in archiveCerts }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getCertDigests(pm: PackageManager, pkg: String, isArchive: Boolean, filePath: String?): Set<String> {
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
+        val pkgInfo = if (isArchive && filePath != null) {
+            pm.getPackageArchiveInfo(filePath, flags)
+        } else {
+            pm.getPackageInfo(pkg, flags)
+        } ?: return emptySet()
+
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            pkgInfo.signingInfo?.apkContentsSigners
+        } else {
+            pkgInfo.signatures
+        } ?: return emptySet()
+
+        val md = MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig ->
+            md.reset()
+            md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
 
     fun installApk(file: File) {
         try {
@@ -156,47 +213,24 @@ class UpdateManager(private val context: Context) {
             }
             context.startActivity(intent)
         } catch (_: Exception) {
-            android.widget.Toast.makeText(context, "تعذر فتح مثبّت التحديث", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(context, context.getString(R.string.update_installer_error), android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     private fun fetchFeed(): UpdateInfo? {
         val is64Bit = Build.SUPPORTED_ABIS.contains("arm64-v8a")
 
-        // Try raw static feed first (0 GitHub API rate limits)
+        // Tier 1: Static latest.json (zero GitHub API rate limits)
         try {
             val req = Request.Builder().url(feedUrl).build()
             client.newCall(req).execute().use { res ->
                 if (res.isSuccessful && res.body != null) {
-                    val json = JSONObject(res.body!!.string())
-                    val version = json.getString("version").removePrefix("v").trim()
-                    val notes = json.optString("notes", "")
-                    val assets = json.optJSONObject("assets")
-
-                    val chosenAsset = if (is64Bit && assets?.has("androidArm64") == true) {
-                        assets.getJSONObject("androidArm64")
-                    } else if (assets?.has("androidUniversal") == true) {
-                        assets.getJSONObject("androidUniversal")
-                    } else {
-                        assets?.optJSONObject("androidApk")
-                    }
-
-                    if (chosenAsset != null) {
-                        return UpdateInfo(
-                            version = version,
-                            notes = notes,
-                            downloadUrl = chosenAsset.getString("url"),
-                            sha256 = chosenAsset.optString("sha256", ""),
-                            sizeBytes = chosenAsset.optLong("size", 0L)
-                        )
-                    }
+                    parseLatestJson(res.body!!.string(), is64Bit)?.let { return it }
                 }
             }
-        } catch (_: Exception) {
-            // Fallback to GitHub Releases API
-        }
+        } catch (_: Exception) {}
 
-        // Tier 2: GitHub Releases API fallback
+        // Tier 2: GitHub Releases API fallback with mandatory .sha256 asset resolution
         try {
             val apiReq = Request.Builder()
                 .url(apiFallbackUrl)
@@ -208,34 +242,46 @@ class UpdateManager(private val context: Context) {
                     val json = JSONObject(res.body!!.string())
                     val tag = json.getString("tag_name").removePrefix("v").trim()
                     val notes = json.optString("body", "")
-                    val assetsArray = json.optJSONArray("assets")
+                    val assetsArray = json.optJSONArray("assets") ?: return null
 
                     var downloadUrl = ""
+                    var assetName = ""
                     var size = 0L
 
-                    if (assetsArray != null) {
-                        for (i in 0 until assetsArray.length()) {
-                            val asset = assetsArray.getJSONObject(i)
-                            val name = asset.getString("name")
-                            if (is64Bit && name.contains("arm64-v8a", ignoreCase = true) && name.endsWith(".apk")) {
-                                downloadUrl = asset.getString("browser_download_url")
-                                size = asset.optLong("size", 0L)
-                                break
-                            } else if (name.contains("universal", ignoreCase = true) && name.endsWith(".apk")) {
-                                downloadUrl = asset.getString("browser_download_url")
-                                size = asset.optLong("size", 0L)
-                            }
+                    for (i in 0 until assetsArray.length()) {
+                        val asset = assetsArray.getJSONObject(i)
+                        val name = asset.getString("name")
+                        if (is64Bit && name.contains("arm64-v8a", ignoreCase = true) && name.endsWith(".apk")) {
+                            downloadUrl = asset.getString("browser_download_url")
+                            assetName = name
+                            size = asset.optLong("size", 0L)
+                            break
+                        } else if (name.contains("universal", ignoreCase = true) && name.endsWith(".apk")) {
+                            downloadUrl = asset.getString("browser_download_url")
+                            assetName = name
+                            size = asset.optLong("size", 0L)
                         }
                     }
 
                     if (downloadUrl.isNotBlank()) {
-                        return UpdateInfo(
-                            version = tag,
-                            notes = notes,
-                            downloadUrl = downloadUrl,
-                            sha256 = "",
-                            sizeBytes = size
-                        )
+                        var shaUrl = ""
+                        for (i in 0 until assetsArray.length()) {
+                            val asset = assetsArray.getJSONObject(i)
+                            if (asset.getString("name") == "$assetName.sha256") {
+                                shaUrl = asset.getString("browser_download_url")
+                                break
+                            }
+                        }
+                        val sha256 = if (shaUrl.isNotBlank()) fetchSha256Text(shaUrl) else ""
+                        if (sha256.isNotBlank()) {
+                            return UpdateInfo(
+                                version = tag,
+                                notes = notes,
+                                downloadUrl = downloadUrl,
+                                sha256 = sha256,
+                                sizeBytes = size
+                            )
+                        }
                     }
                 }
             }
@@ -244,16 +290,61 @@ class UpdateManager(private val context: Context) {
         return null
     }
 
-    private fun isNewer(candidate: String, current: String): Boolean {
-        val candParts = candidate.split("-")[0].split(".").map { it.toIntOrNull() ?: 0 }
-        val currParts = current.split("-")[0].split(".").map { it.toIntOrNull() ?: 0 }
-
-        for (i in 0 until maxOf(candParts.size, currParts.size)) {
-            val c = candParts.getOrElse(i) { 0 }
-            val cur = currParts.getOrElse(i) { 0 }
-            if (c > cur) return true
-            if (c < cur) return false
+    private fun fetchSha256Text(url: String): String {
+        return try {
+            client.newCall(Request.Builder().url(url).build()).execute().use { res ->
+                if (res.isSuccessful && res.body != null) {
+                    res.body!!.string().trim().split(Regex("\\s+")).firstOrNull().orEmpty()
+                } else ""
+            }
+        } catch (_: Exception) {
+            ""
         }
-        return false
+    }
+
+    companion object {
+        internal fun parseLatestJson(rawJson: String, preferArm64: Boolean): UpdateInfo? {
+            return try {
+                val json = JSONObject(rawJson)
+                val version = json.getString("version").removePrefix("v").trim()
+                val notes = json.optString("notes", "")
+                val assets = json.optJSONObject("assets") ?: return null
+
+                val chosenAsset = if (preferArm64 && assets.has("androidArm64")) {
+                    assets.getJSONObject("androidArm64")
+                } else if (assets.has("androidUniversal")) {
+                    assets.getJSONObject("androidUniversal")
+                } else {
+                    assets.optJSONObject("androidApk")
+                } ?: return null
+
+                val sha = chosenAsset.optString("sha256", "").trim()
+                val url = chosenAsset.optString("url", "").trim()
+                if (url.isBlank() || sha.isBlank()) return null
+
+                UpdateInfo(
+                    version = version,
+                    notes = notes,
+                    downloadUrl = url,
+                    sha256 = sha,
+                    sizeBytes = chosenAsset.optLong("size", 0L)
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+
+        internal fun isNewer(candidate: String, current: String): Boolean {
+            val candParts = candidate.split("-")[0].split(".").map { it.toIntOrNull() ?: 0 }
+            val currParts = current.split("-")[0].split(".").map { it.toIntOrNull() ?: 0 }
+
+            for (i in 0 until maxOf(candParts.size, currParts.size)) {
+                val c = candParts.getOrElse(i) { 0 }
+                val cur = currParts.getOrElse(i) { 0 }
+                if (c > cur) return true
+                if (c < cur) return false
+            }
+            return false
+        }
     }
 }

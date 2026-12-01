@@ -22,9 +22,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.otium.lab.R
 import com.otium.lab.pdf.model.PdfOutlineItem
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,51 +49,20 @@ fun PdfBottomScrubber(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(160)),
-        exit = fadeOut(tween(160)),
-        modifier = modifier
-    ) {
+    AnimatedVisibility(visible = visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(160)), modifier = modifier) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            AnimatedVisibility(
-                visible = isDraggingSlider && pageCount > 1,
-                enter = fadeIn(tween(100)),
-                exit = fadeOut(tween(100)),
-                modifier = Modifier.padding(bottom = 8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    shadowElevation = 6.dp
-                ) {
+            AnimatedVisibility(visible = isDraggingSlider && pageCount > 1, enter = fadeIn(tween(100)), exit = fadeOut(tween(100)), modifier = Modifier.padding(bottom = 8.dp)) {
+                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp) {
                     val activePage = sliderValue.toInt()
                     val percent = ((activePage.toFloat() / pageCount.toFloat()) * 100).toInt()
                     val activeChapter = outline.lastOrNull { it.pageIndex <= activePage - 1 }?.title
-                    Column(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "\u200Eصفحة $activePage من $pageCount · $percent%\u200E",
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(text = stringResource(R.string.page_percent_chapter, activePage, pageCount, percent), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         if (!activeChapter.isNullOrBlank()) {
-                            Text(
-                                text = activeChapter,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
-                                style = MaterialTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Text(text = activeChapter, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -101,43 +72,20 @@ fun PdfBottomScrubber(
                 shape = RoundedCornerShape(20.dp),
                 color = barBg.copy(alpha = 0.96f),
                 border = BorderStroke(1.dp, textColor.copy(alpha = 0.14f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(10.dp, RoundedCornerShape(20.dp))
+                modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(20.dp))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp)
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = textColor.copy(alpha = 0.08f),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = pageCount > 1, onClick = onOpenJumpDialog)
+                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = pageCount > 1, onClick = onOpenJumpDialog)
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
+                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             val displayNum = if (isDraggingSlider) sliderValue.toInt() else currentPage
-                            Text(
-                                text = "\u200E$displayNum / $pageCount\u200E",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = textColor
-                            )
+                            Text(text = "\u200E$displayNum / $pageCount\u200E", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = textColor)
                             if (pageCount > 1) {
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Icon(
-                                    imageVector = Icons.Rounded.UnfoldMore,
-                                    contentDescription = "انتقال سريع",
-                                    tint = textColor.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Icon(Icons.Rounded.UnfoldMore, contentDescription = stringResource(R.string.quick_jump), tint = textColor.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -151,32 +99,11 @@ fun PdfBottomScrubber(
                             valueRange = 1f..pageCount.toFloat().coerceAtLeast(1f),
                             steps = 0,
                             interactionSource = interactionSource,
-                            thumb = {
-                                Box(
-                                    modifier = Modifier
-                                        .size(16.dp)
-                                        .shadow(2.dp, CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary, CircleShape)
-                                )
-                            },
+                            thumb = { Box(modifier = Modifier.size(16.dp).shadow(2.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)) },
                             track = { sliderState ->
-                                val fraction = ((sliderState.value - sliderState.valueRange.start) /
-                                    (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f))
-                                    .coerceIn(0f, 1f)
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(5.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(textColor.copy(alpha = 0.18f))
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth(fraction)
-                                            .fillMaxHeight()
-                                            .clip(RoundedCornerShape(3.dp))
-                                            .background(MaterialTheme.colorScheme.primary)
-                                    )
+                                val fraction = ((sliderState.value - sliderState.valueRange.start) / (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(textColor.copy(alpha = 0.18f))) {
+                                    Box(modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
                                 }
                             },
                             modifier = Modifier.weight(1f)
@@ -186,17 +113,16 @@ fun PdfBottomScrubber(
                         Spacer(modifier = Modifier.weight(1f))
                     }
 
-                    // Fast Thumb-Zone Highlighter Toggle
                     Surface(
                         onClick = onToggleSelectionMode,
                         shape = RoundedCornerShape(12.dp),
                         color = if (isSelectionModeActive) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.08f),
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Highlight,
-                                contentDescription = if (isSelectionModeActive) "إيقاف التظليل" else "تفعيل التظليل",
+                                contentDescription = stringResource(if (isSelectionModeActive) R.string.highlight_disable else R.string.highlight_enable),
                                 tint = if (isSelectionModeActive) MaterialTheme.colorScheme.onPrimary else textColor,
                                 modifier = Modifier.size(19.dp)
                             )

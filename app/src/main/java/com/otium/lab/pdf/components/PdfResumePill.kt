@@ -17,13 +17,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.otium.lab.R
 import kotlinx.coroutines.delay
 
 @Composable
@@ -59,19 +62,13 @@ fun PdfResumePill(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.BookmarkAdded,
-                    contentDescription = null,
-                    tint = Color(0xFFFBBF24),
-                    modifier = Modifier.size(18.dp)
-                )
-
+                Icon(Icons.Rounded.BookmarkAdded, contentDescription = null, tint = Color(0xFFFBBF24), modifier = Modifier.size(18.dp))
                 Text(
-                    text = if (totalPages > 0) "تمت المتابعة من صفحة $resumedPage من $totalPages" else "تمت المتابعة من صفحة $resumedPage",
+                    text = if (totalPages > 0) stringResource(R.string.resumed_from_page, resumedPage, totalPages)
+                    else stringResource(R.string.resumed_from_page_simple, resumedPage),
                     color = MaterialTheme.colorScheme.inverseOnSurface,
                     style = MaterialTheme.typography.labelLarge
                 )
-
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(12.dp))
@@ -80,22 +77,9 @@ fun PdfResumePill(
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.FirstPage,
-                            contentDescription = "العودة للبداية",
-                            tint = MaterialTheme.colorScheme.inverseOnSurface,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "البداية",
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold
-                        )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Icon(Icons.Rounded.FirstPage, contentDescription = stringResource(R.string.back_to_start), tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(14.dp))
+                        Text(text = stringResource(R.string.jump_beginning), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
                     }
                 }
             }

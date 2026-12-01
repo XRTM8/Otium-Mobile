@@ -1,6 +1,9 @@
 package com.otium.lab.pdf.model
 
-enum class ReadingLayout(val labelAr: String) {
-    VERTICAL("تمرير عمودي"),
-    HORIZONTAL("تقليب أفقي")
+import androidx.annotation.StringRes
+import com.otium.lab.R
+
+enum class ReadingLayout(@StringRes val labelResId: Int) {
+    VERTICAL(R.string.layout_vertical),
+    HORIZONTAL(R.string.layout_horizontal)
 }

@@ -6,21 +6,22 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
-import androidx.compose.material.icons.rounded.Highlight
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.otium.lab.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,9 +33,8 @@ fun PdfTopOverlay(
     barBg: Color,
     textColor: Color,
     isBookmarked: Boolean = false,
-    isSelectionModeActive: Boolean = false,
     onToggleBookmark: () -> Unit = {},
-    onToggleSelectionMode: () -> Unit = {},
+    onShareDocument: () -> Unit = {},
     onOpenToc: () -> Unit = {},
     onOpenDisplayOptions: () -> Unit = {},
     onClose: () -> Unit,
@@ -65,7 +65,7 @@ fun PdfTopOverlay(
                         )
                         if (pageCount > 0) {
                             Text(
-                                text = "\u200Eصفحة $currentPage من $pageCount\u200E",
+                                text = stringResource(R.string.page_of_total, currentPage, pageCount),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = textColor.copy(alpha = 0.72f)
                             )
@@ -76,56 +76,42 @@ fun PdfTopOverlay(
                     IconButton(onClick = onClose) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "رجوع",
+                            contentDescription = stringResource(R.string.back),
                             tint = textColor
                         )
                     }
                 },
                 actions = {
-                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = if (isBookmarked) "إزالة العلامة المرجعية" else "إضافة علامة مرجعية",
+                            contentDescription = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add),
                             tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor
                         )
                     }
-
-                    IconButton(
-                        onClick = onToggleSelectionMode,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .then(
-                                if (isSelectionModeActive) {
-                                    Modifier.background(MaterialTheme.colorScheme.primaryContainer, CircleShape)
-                                } else Modifier
-                            )
-                    ) {
+                    IconButton(onClick = onShareDocument, modifier = Modifier.size(44.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.Highlight,
-                            contentDescription = if (isSelectionModeActive) "إيقاف التظليل" else "تفعيل التظليل",
-                            tint = if (isSelectionModeActive) MaterialTheme.colorScheme.onPrimaryContainer else textColor
-                        )
-                    }
-
-                    IconButton(onClick = onOpenToc, modifier = Modifier.size(40.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = "الفهرس والتظليلات والعلامات",
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = stringResource(R.string.share_document),
                             tint = textColor
                         )
                     }
-
-                    IconButton(onClick = onOpenDisplayOptions, modifier = Modifier.size(40.dp)) {
+                    IconButton(onClick = onOpenToc, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = stringResource(R.string.toc_and_annotations),
+                            tint = textColor
+                        )
+                    }
+                    IconButton(onClick = onOpenDisplayOptions, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = "خيارات العرض والقراءة",
+                            contentDescription = stringResource(R.string.display_options_title),
                             tint = textColor
                         )
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent
-                )
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
             )
             HorizontalDivider(thickness = 0.5.dp, color = textColor.copy(alpha = 0.12f))
         }

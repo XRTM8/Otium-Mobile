@@ -4,30 +4,39 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.otium.lab.library.DocumentStore
+import com.otium.lab.R
 import com.otium.lab.ui.components.UpdateBanner
-import com.otium.lab.ui.settings.components.AboutOtiumCard
-import com.otium.lab.ui.settings.components.ReadingPreferencesCard
-import com.otium.lab.ui.settings.components.StorageCacheCard
-import com.otium.lab.ui.settings.components.ThemeSelectionCard
+import com.otium.lab.ui.settings.SettingsViewModel
+import com.otium.lab.ui.settings.components.*
 import com.otium.lab.ui.theme.ThemePreferences
 
 @Composable
 fun SettingsScreen(
+    viewModel: SettingsViewModel,
     themePreferences: ThemePreferences,
-    documentStore: DocumentStore,
     isLandscape: Boolean,
     onBack: () -> Unit
 ) {
+    val updateState by viewModel.updateState.collectAsState()
+    val cacheBytes by viewModel.cacheBytes.collectAsState()
+
+    LaunchedEffect(Unit) {
+        viewModel.refreshCacheSize()
+        viewModel.autoCheckUpdatesIfNeeded()
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -38,9 +47,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 4.dp, bottom = 2.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -50,12 +57,12 @@ fun SettingsScreen(
                     shape = CircleShape,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(44.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = "العودة للمكتبة",
+                            contentDescription = stringResource(R.string.back_to_library),
                             tint = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.size(19.dp)
                         )
@@ -63,25 +70,33 @@ fun SettingsScreen(
                 }
             }
             Text(
-                text = "الإعدادات والمظهر",
+                text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground
             )
         }
 
-        UpdateBanner()
+        UpdateBanner(
+            updateState = updateState,
+            onDownload = viewModel::downloadUpdate,
+            onInstall = viewModel::installUpdate
+        )
 
-        SettingsSectionLabel(text = "المظهر")
+        SettingsSectionLabel(text = stringResource(R.string.section_appearance))
         ThemeSelectionCard(themePreferences = themePreferences)
+        LanguageSelectionCard(themePreferences = themePreferences)
 
-        SettingsSectionLabel(text = "تجربة القراءة")
+        SettingsSectionLabel(text = stringResource(R.string.section_reading))
         ReadingPreferencesCard(themePreferences = themePreferences)
 
-        SettingsSectionLabel(text = "التخزين")
-        StorageCacheCard(documentStore = documentStore)
+        SettingsSectionLabel(text = stringResource(R.string.section_storage))
+        StorageCacheCard(cacheBytes = cacheBytes, onClearCache = viewModel::clearCache)
 
-        SettingsSectionLabel(text = "عن التطبيق")
-        AboutOtiumCard()
+        SettingsSectionLabel(text = stringResource(R.string.section_about))
+        AboutOtiumCard(
+            updateState = updateState,
+            onCheckUpdates = { viewModel.checkForUpdates(silentOnNetworkError = false) }
+        )
 
         Spacer(modifier = Modifier.height(10.dp))
     }

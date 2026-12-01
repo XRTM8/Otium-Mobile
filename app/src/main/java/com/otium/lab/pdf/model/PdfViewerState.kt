@@ -1,6 +1,7 @@
 package com.otium.lab.pdf.model
 
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.Toast
@@ -9,12 +10,19 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.otium.lab.R
+import com.otium.lab.core.extensions.appContainer
 import com.otium.lab.core.extensions.findActivity
 import com.otium.lab.library.DocumentStore
+import com.otium.lab.library.util.DocumentExporter
 import com.otium.lab.pdf.NativePdfRenderer
+import com.otium.lab.pdf.PdfOpenException
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.text.PdfOutlineExtractor
 import com.otium.lab.pdf.text.PdfSearchEngine
@@ -40,13 +48,17 @@ class PdfViewerState(
     val listState: LazyListState,
     val pagerState: PagerState
 ) {
+    var activeUri by mutableStateOf(uri)
     var isLoaded by mutableStateOf(false)
+    var openError by mutableStateOf<PdfOpenException?>(null)
     var errorMessage by mutableStateOf<String?>(null)
     var showControls by mutableStateOf(true)
     var showJumpDialog by mutableStateOf(false)
     var showNoteDialog by mutableStateOf(false)
     var isSelectionModeActive by mutableStateOf(false)
     var lockHorizontalPan by mutableStateOf(false)
+    var isHorizontalRtl by mutableStateOf(true)
+    var lastOverlayInteractionMs by mutableLongStateOf(0L)
 
     var savedPage by mutableIntStateOf(1)
     var savedOffset by mutableIntStateOf(0)
@@ -75,6 +87,7 @@ class PdfViewerState(
     var showDisplaySheet by mutableStateOf(false)
     var searchQuery by mutableStateOf("")
     var searchMatches by mutableStateOf<List<PdfSearchMatch>>(emptyList())
+    var searchReachedCap by mutableStateOf(false)
     var currentMatchIndex by mutableIntStateOf(0)
     var isSearching by mutableStateOf(false)
     var searchJob: Job? = null
@@ -86,20 +99,14 @@ class PdfViewerState(
     }
 
     fun handleBack(onClose: () -> Unit) {
-        if (showNoteDialog) {
-            showNoteDialog = false
-        } else if (showDisplaySheet) {
-            showDisplaySheet = false
-        } else if (showSearch) {
-            closeSearch()
-        } else if (showTocDialog) {
-            showTocDialog = false
-        } else if (selectedSpans.isNotEmpty() || selectedHighlight != null) {
-            clearSelection()
-        } else if (isSelectionModeActive) {
-            isSelectionModeActive = false
-        } else {
-            onClose()
+        when {
+            showNoteDialog -> showNoteDialog = false
+            showDisplaySheet -> showDisplaySheet = false
+            showSearch -> closeSearch()
+            showTocDialog -> showTocDialog = false
+            selectedSpans.isNotEmpty() || selectedHighlight != null -> clearSelection()
+            isSelectionModeActive -> isSelectionModeActive = false
+            else -> onClose()
         }
     }
 
@@ -108,6 +115,7 @@ class PdfViewerState(
         showSearch = false
         searchQuery = ""
         searchMatches = emptyList()
+        searchReachedCap = false
         isSearching = false
     }
 
@@ -116,6 +124,7 @@ class PdfViewerState(
         searchJob?.cancel()
         if (query.isBlank()) {
             searchMatches = emptyList()
+            searchReachedCap = false
             isSearching = false
             return
         }
@@ -123,11 +132,13 @@ class PdfViewerState(
             delay(250)
             isSearching = true
             var scrolledToFirst = false
+            val maxResults = 100
             val res = PdfSearchEngine.search(
                 extractor = textExtractor,
-                uri = uri,
+                uri = activeUri,
                 pageCount = renderer.pageCount,
                 query = query,
+                maxResults = maxResults,
                 onProgress = { partial ->
                     searchMatches = partial
                     if (!scrolledToFirst && partial.isNotEmpty()) {
@@ -138,6 +149,7 @@ class PdfViewerState(
                 }
             )
             searchMatches = res
+            searchReachedCap = res.size >= maxResults
             currentMatchIndex = 0
             isSearching = false
             if (!scrolledToFirst && res.isNotEmpty()) onScrollToPage(res[0].pageIndex)
@@ -165,11 +177,15 @@ class PdfViewerState(
             } else null
             if (toSave != null) {
                 allHighlights = withContext(Dispatchers.IO) {
-                    annotationStore.saveHighlight(uri, toSave)
-                    annotationStore.getAllHighlights(uri)
+                    annotationStore.saveHighlight(activeUri, toSave)
+                    annotationStore.getAllHighlights(activeUri)
                 }
-                if (existing == null) Toast.makeText(context, "تم حفظ التظليل", Toast.LENGTH_SHORT).show()
-                else if (noteOverride != null) Toast.makeText(context, "تم حفظ الملاحظة", Toast.LENGTH_SHORT).show()
+                documentStore.addOrUpdateDocument(activeUri, title)
+                if (existing == null) {
+                    Toast.makeText(context, context.getString(R.string.highlight_saved), Toast.LENGTH_SHORT).show()
+                } else if (noteOverride != null) {
+                    Toast.makeText(context, context.getString(R.string.note_saved), Toast.LENGTH_SHORT).show()
+                }
             }
         }
     }
@@ -180,10 +196,10 @@ class PdfViewerState(
         if (target == null) return
         scope.launch {
             allHighlights = withContext(Dispatchers.IO) {
-                annotationStore.deleteHighlight(uri, target.id)
-                annotationStore.getAllHighlights(uri)
+                annotationStore.deleteHighlight(activeUri, target.id)
+                annotationStore.getAllHighlights(activeUri)
             }
-            Toast.makeText(context, "تم حذف التظليل", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.highlight_deleted), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -191,14 +207,15 @@ class PdfViewerState(
         val chapterLabel = outline.lastOrNull { it.pageIndex <= pageIndex }?.title ?: ""
         scope.launch {
             val added = withContext(Dispatchers.IO) {
-                annotationStore.toggleBookmark(uri, pageIndex, chapterLabel)
+                annotationStore.toggleBookmark(activeUri, pageIndex, chapterLabel)
             }
-            allBookmarks = withContext(Dispatchers.IO) { annotationStore.getBookmarks(uri) }
-            Toast.makeText(
-                context,
-                if (added) "تمت إضافة علامة مرجعية (ص ${pageIndex + 1})" else "تمت إزالة العلامة المرجعية",
-                Toast.LENGTH_SHORT
-            ).show()
+            allBookmarks = withContext(Dispatchers.IO) { annotationStore.getBookmarks(activeUri) }
+            val msg = if (added) {
+                context.getString(R.string.bookmark_added_toast, pageIndex + 1)
+            } else {
+                context.getString(R.string.bookmark_removed_toast)
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -206,7 +223,20 @@ class PdfViewerState(
         scope.launch {
             allBookmarks = withContext(Dispatchers.IO) {
                 annotationStore.deleteBookmark(bookmark.id)
-                annotationStore.getBookmarks(uri)
+                annotationStore.getBookmarks(activeUri)
+            }
+        }
+    }
+
+    fun shareDocument(scope: CoroutineScope) {
+        scope.launch {
+            val intent = withContext(Dispatchers.IO) {
+                DocumentExporter.prepareShareIntent(context, activeUri, title)
+            }
+            if (intent != null) {
+                context.startActivity(Intent.createChooser(intent, context.getString(R.string.share_document_chooser)))
+            } else {
+                Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -218,10 +248,10 @@ fun rememberPdfViewerState(
     title: String,
     themePreferences: ThemePreferences
 ): PdfViewerState {
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val context = LocalContext.current
+    val layoutDir = LocalLayoutDirection.current
+    val container = remember(context) { context.appContainer() }
     val renderer = remember(uri) { NativePdfRenderer(context) }
-    val documentStore = remember { DocumentStore(context) }
-    val annotationStore = remember { AnnotationStore(context) }
     val textExtractor = remember(uri) { PdfTextExtractor(context) }
 
     val listState = rememberLazyListState()
@@ -229,13 +259,19 @@ fun rememberPdfViewerState(
 
     val state = remember(uri) {
         PdfViewerState(
-            uri = uri, title = title, context = context, renderer = renderer,
-            documentStore = documentStore, annotationStore = annotationStore,
-            textExtractor = textExtractor, listState = listState, pagerState = pagerState
+            uri = uri,
+            title = title,
+            context = context,
+            renderer = renderer,
+            documentStore = container.documentStore,
+            annotationStore = container.annotationStore,
+            textExtractor = textExtractor,
+            listState = listState,
+            pagerState = pagerState
         ).apply {
             readingLayout = if (themePreferences.defaultHorizontalLayout.value) ReadingLayout.HORIZONTAL else ReadingLayout.VERTICAL
-            val currentTheme = themePreferences.currentTheme.value
-            pageColorMode = when (currentTheme) {
+            isHorizontalRtl = layoutDir == LayoutDirection.Rtl
+            pageColorMode = when (themePreferences.currentTheme.value) {
                 AppThemeMode.AMOLED -> PageColorMode.AMOLED_BLACK
                 AppThemeMode.CREAM -> PageColorMode.SEPIA
                 else -> PageColorMode.ORIGINAL
@@ -257,17 +293,21 @@ fun rememberPdfViewerState(
         insets?.hide(WindowInsetsCompat.Type.systemBars())
         onDispose { insets?.show(WindowInsetsCompat.Type.systemBars()) }
     }
-    LaunchedEffect(uri) {
+    LaunchedEffect(state.activeUri) {
+        state.isLoaded = false
+        state.openError = null
+        state.errorMessage = null
         try {
+            val targetUri = state.activeUri
             val (lastPage, lastOffset, highlights) = withContext(Dispatchers.IO) {
-                renderer.open(uri, title)
+                renderer.open(targetUri, title)
                 Triple(
-                    documentStore.getLastPage(uri),
-                    documentStore.getLastScrollOffset(uri),
-                    annotationStore.getAllHighlights(uri)
+                    container.documentStore.getLastPage(targetUri),
+                    container.documentStore.getLastScrollOffset(targetUri),
+                    container.annotationStore.getAllHighlights(targetUri)
                 )
             }
-            val bookmarks = withContext(Dispatchers.IO) { annotationStore.getBookmarks(uri) }
+            val bookmarks = withContext(Dispatchers.IO) { container.annotationStore.getBookmarks(targetUri) }
             state.savedPage = lastPage
             state.savedOffset = lastOffset
             state.allHighlights = highlights
@@ -275,12 +315,15 @@ fun rememberPdfViewerState(
             state.hasRestoredPosition = lastPage <= 1
             state.showResumePill = lastPage > 1
             state.isLoaded = true
-        } catch (e: Exception) {
-            state.errorMessage = if (e is SecurityException || e.message?.contains("password", ignoreCase = true) == true) {
-                "هذا المستند محمي بكلمة مرور، يرجى إزالة الحماية لفتحه."
-            } else {
-                e.localizedMessage ?: "تعذر قراءة ملف الـ PDF"
+        } catch (e: PdfOpenException) {
+            state.openError = e
+            state.errorMessage = when (e) {
+                is PdfOpenException.PasswordProtected -> context.getString(R.string.error_password_protected)
+                is PdfOpenException.PermissionDenied -> context.getString(R.string.error_permission_lost)
+                is PdfOpenException.InvalidDocument -> context.getString(R.string.error_invalid_pdf)
             }
+        } catch (e: Exception) {
+            state.errorMessage = e.localizedMessage ?: context.getString(R.string.error_invalid_pdf)
         }
     }
     DisposableEffect(uri) {
@@ -291,9 +334,9 @@ fun rememberPdfViewerState(
         }
     }
 
-    LaunchedEffect(uri, state.isLoaded) {
+    LaunchedEffect(state.activeUri, state.isLoaded) {
         if (state.isLoaded) {
-            state.outline = PdfOutlineExtractor.extractOutline(textExtractor, uri)
+            state.outline = PdfOutlineExtractor.extractOutline(textExtractor, state.activeUri)
         }
     }
 

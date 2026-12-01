@@ -1,0 +1,39 @@
+package com.otium.lab.library.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.otium.lab.R
+
+@Composable
+fun DocumentCardMenu(
+    onShare: () -> Unit,
+    onRename: () -> Unit,
+    onFolder: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var showMenu by remember { mutableStateOf(false) }
+
+    IconButton(onClick = { showMenu = true }) {
+        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    DropdownMenu(
+        expanded = showMenu,
+        onDismissRequest = { showMenu = false },
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        DropdownMenuItem(text = { Text(stringResource(R.string.share_document)) }, onClick = { showMenu = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { showMenu = false; onFolder() }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.rename_document)) }, onClick = { showMenu = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) })
+        DropdownMenuItem(text = { Text(stringResource(R.string.export_downloads)) }, onClick = { showMenu = false; onExport() }, leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) })
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },
+            onClick = { showMenu = false; onDelete() },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) }
+        )
+    }
+}

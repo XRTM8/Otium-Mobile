@@ -11,14 +11,19 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Highlight
-import androidx.compose.material3.*
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.otium.lab.R
 
 @Composable
 fun PdfHighlightBanner(
@@ -43,25 +48,14 @@ fun PdfHighlightBanner(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Highlight,
-                    contentDescription = null,
-                    tint = Color(0xFFFACC15),
-                    modifier = Modifier.size(18.dp)
-                )
+                Icon(Icons.Rounded.Highlight, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(18.dp))
+                Text(text = stringResource(R.string.highlight_banner_prompt), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
                 Text(
-                    text = "اسحب فوق النص للتظليل",
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
-                    style = MaterialTheme.typography.labelLarge
-                )
-                Text(
-                    text = "إلغاء",
+                    text = stringResource(R.string.cancel),
                     color = Color(0xFFFDA4AF),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clickable(onClick = onCancel)
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                    modifier = Modifier.clickable(onClick = onCancel).padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
         }

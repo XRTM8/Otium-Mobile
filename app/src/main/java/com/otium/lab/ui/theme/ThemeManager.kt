@@ -2,6 +2,7 @@ package com.otium.lab.ui.theme
 
 import android.content.Context
 import android.content.SharedPreferences
+import androidx.annotation.StringRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.material3.ColorScheme
@@ -11,14 +12,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import com.otium.lab.R
 
 enum class AppThemeMode(
-    val labelAr: String,
+    @StringRes val labelResId: Int,
     val isLightAppearance: Boolean
 ) {
-    LIGHT("أبيض ناصع", true),
-    CREAM("كريمي ورقي", true),
-    AMOLED("أموليـد أسود", false)
+    LIGHT(R.string.theme_light, true),
+    CREAM(R.string.theme_cream, true),
+    AMOLED(R.string.theme_amoled, false)
+}
+
+enum class AppLanguageMode(
+    @StringRes val labelResId: Int,
+    val languageTag: String?
+) {
+    SYSTEM(R.string.lang_system, null),
+    ARABIC(R.string.lang_arabic, "ar"),
+    ENGLISH(R.string.lang_english, "en")
 }
 
 // 1. Light Theme (Athar AMOLED White Palette + Deep Royal Burgundy #72142B)
@@ -158,6 +169,9 @@ class ThemePreferences(context: Context) {
     var currentTheme = mutableStateOf(loadTheme())
         private set
 
+    var appLanguage = mutableStateOf(loadLanguage())
+        private set
+
     var keepScreenOn = mutableStateOf(prefs.getBoolean("keep_screen_on", true))
         private set
 
@@ -165,6 +179,9 @@ class ThemePreferences(context: Context) {
         private set
 
     var volumeKeysPageTurn = mutableStateOf(prefs.getBoolean("volume_keys_page_turn", false))
+        private set
+
+    var autoCheckUpdates = mutableStateOf(prefs.getBoolean("auto_check_updates", true))
         private set
 
     private fun loadTheme(): AppThemeMode {
@@ -176,9 +193,23 @@ class ThemePreferences(context: Context) {
         }
     }
 
+    private fun loadLanguage(): AppLanguageMode {
+        val name = prefs.getString("app_language", AppLanguageMode.SYSTEM.name)
+        return try {
+            AppLanguageMode.valueOf(name ?: AppLanguageMode.SYSTEM.name)
+        } catch (_: Exception) {
+            AppLanguageMode.SYSTEM
+        }
+    }
+
     fun setTheme(theme: AppThemeMode) {
         currentTheme.value = theme
         prefs.edit().putString("theme_mode", theme.name).apply()
+    }
+
+    fun setAppLanguage(language: AppLanguageMode) {
+        appLanguage.value = language
+        prefs.edit().putString("app_language", language.name).apply()
     }
 
     fun setKeepScreenOn(enabled: Boolean) {
@@ -194,6 +225,11 @@ class ThemePreferences(context: Context) {
     fun setVolumeKeysPageTurn(enabled: Boolean) {
         volumeKeysPageTurn.value = enabled
         prefs.edit().putBoolean("volume_keys_page_turn", enabled).apply()
+    }
+
+    fun setAutoCheckUpdates(enabled: Boolean) {
+        autoCheckUpdates.value = enabled
+        prefs.edit().putBoolean("auto_check_updates", enabled).apply()
     }
 
     fun getColorScheme(): ColorScheme {

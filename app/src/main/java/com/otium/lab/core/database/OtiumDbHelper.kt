@@ -10,7 +10,9 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 3
+        const val DATABASE_VERSION = 4
+        private const val PREF_MIGRATION_STATE = "otium_db_migration"
+        private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
         const val TABLE_DOCUMENTS = "documents"
         const val COL_DOC_URI = "uri_string"
@@ -57,6 +59,7 @@ class OtiumDbHelper(private val context: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.enableWriteAheadLogging()
+        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -108,6 +111,13 @@ class OtiumDbHelper(private val context: Context) :
             } catch (_: Exception) {}
             createBookmarksTable(db)
         }
+        if (oldVersion < 4) {
+            // Clean up any orphaned highlights or bookmarks whose parent document no longer exists
+            try {
+                db.execSQL("DELETE FROM $TABLE_HIGHLIGHTS WHERE $COL_HL_URI NOT IN (SELECT $COL_DOC_URI FROM $TABLE_DOCUMENTS)")
+                db.execSQL("DELETE FROM $TABLE_BOOKMARKS WHERE $COL_BM_URI NOT IN (SELECT $COL_DOC_URI FROM $TABLE_DOCUMENTS)")
+            } catch (_: Exception) {}
+        }
     }
 
     private fun createBookmarksTable(db: SQLiteDatabase) {
@@ -131,8 +141,16 @@ class OtiumDbHelper(private val context: Context) :
     }
 
     private fun migrateFromPreferences(db: SQLiteDatabase) {
+        val statePrefs = context.getSharedPreferences(PREF_MIGRATION_STATE, Context.MODE_PRIVATE)
+        val docPrefs = context.getSharedPreferences("otium_doc_store", Context.MODE_PRIVATE)
+        val annoPrefs = context.getSharedPreferences("otium_pdf_annotations", Context.MODE_PRIVATE)
+        val hasPendingDoc = docPrefs.contains("recent_docs")
+        val hasPendingAnno = annoPrefs.all.isNotEmpty()
+        if (statePrefs.getBoolean(KEY_PREFS_MIGRATED, false) && !hasPendingDoc && !hasPendingAnno) {
+            return
+        }
+
         try {
-            val docPrefs = context.getSharedPreferences("otium_doc_store", Context.MODE_PRIVATE)
             val jsonStr = docPrefs.getString("recent_docs", null)
             if (!jsonStr.isNullOrBlank()) {
                 val arr = JSONArray(jsonStr)
@@ -200,5 +218,9 @@ class OtiumDbHelper(private val context: Context) :
                 }
             }
         } catch (_: Exception) {}
+
+        if (!docPrefs.contains("recent_docs") && annoPrefs.all.isEmpty()) {
+            statePrefs.edit().putBoolean(KEY_PREFS_MIGRATED, true).apply()
+        }
     }
 }

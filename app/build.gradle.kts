@@ -7,8 +7,8 @@ plugins {
 }
 
 val versionMajor = 3
-val versionMinor = 5
-val versionPatch = 3
+val versionMinor = 6
+val versionPatch = 0
 val baseVersionCode = (versionMajor * 1_000_000) + (versionMinor * 10_000) + (versionPatch * 100)
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
@@ -33,11 +33,14 @@ android {
     signingConfigs {
         create("release") {
             val keystoreFile = file("signing/otium-lab.jks")
-            if (keystoreFile.exists()) {
+            val storePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            val alias = System.getenv("ANDROID_KEY_ALIAS")
+            val keyPass = System.getenv("ANDROID_KEY_PASSWORD")
+            if (keystoreFile.exists() && !storePass.isNullOrBlank() && !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
                 storeFile = keystoreFile
-                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD") ?: "otiumlab2026"
-                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "otium-lab"
-                keyPassword = System.getenv("ANDROID_KEY_PASSWORD") ?: "otiumlab2026"
+                storePassword = storePass
+                keyAlias = alias
+                keyPassword = keyPass
             } else {
                 val debugSigning = getByName("debug")
                 storeFile = debugSigning.storeFile

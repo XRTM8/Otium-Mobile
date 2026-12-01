@@ -6,12 +6,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,19 +21,22 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.otium.lab.R
 import com.otium.lab.pdf.NativePdfRenderer
+import com.otium.lab.pdf.PdfOpenException
 import com.otium.lab.pdf.model.*
 import com.otium.lab.pdf.text.PdfTextExtractor
 import com.otium.lab.pdf.util.detectPdfViewerGestures
 
 @Composable
 fun PdfContentCanvas(
-    renderer: NativePdfRenderer, uri: Uri, isLoaded: Boolean, errorMessage: String?,
-    readingLayout: ReadingLayout, pageColorMode: PageColorMode, cardBg: Color,
+    renderer: NativePdfRenderer, uri: Uri, isLoaded: Boolean, openError: PdfOpenException?, errorMessage: String?,
+    readingLayout: ReadingLayout, isHorizontalRtl: Boolean, pageColorMode: PageColorMode, cardBg: Color,
     scale: Float, offsetX: Float, offsetY: Float, listState: LazyListState, pagerState: PagerState,
     textExtractor: PdfTextExtractor, allHighlights: List<PdfHighlight>,
     searchQuery: String, searchMatches: List<PdfSearchMatch>,
@@ -43,16 +46,19 @@ fun PdfContentCanvas(
     onClearSelection: () -> Unit, onTap: () -> Unit,
     onTapNextPage: () -> Unit = {}, onTapPrevPage: () -> Unit = {},
     onDoubleTap: () -> Unit,
-    onTransform: (Float, Offset) -> Unit, modifier: Modifier = Modifier
+    onTransform: (Float, Offset) -> Offset,
+    onRelinkFile: () -> Unit = {},
+    onClose: () -> Unit = {},
+    modifier: Modifier = Modifier
 ) {
     val isZoomed = scale > 1.05f
-    val layoutDirection = LocalLayoutDirection.current
+    val pagerDirection = if (isHorizontalRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     var viewportWidthPx by remember { mutableIntStateOf(0) }
     var renderTargetWidth by remember { mutableIntStateOf(1080) }
     LaunchedEffect(scale) {
         val desired = when {
-            scale >= 2.0f -> 2400
-            scale >= 1.4f -> 1800
+            scale >= 2.2f -> 3000
+            scale >= 1.4f -> 1920
             else -> 1080
         }
         if (desired != renderTargetWidth) {
@@ -71,17 +77,16 @@ fun PdfContentCanvas(
             }
             .then(
                 if (!isSelectionModeActive) {
-                    Modifier.pointerInput(isZoomed, readingLayout, layoutDirection) {
+                    Modifier.pointerInput(isZoomed, readingLayout, pagerDirection) {
                         detectPdfViewerGestures(
                             isZoomed = isZoomed,
                             onTransform = onTransform,
                             onTap = { tapOffset ->
                                 if (readingLayout == ReadingLayout.HORIZONTAL && !isZoomed && viewportWidthPx > 0) {
                                     val xNorm = tapOffset.x / viewportWidthPx.toFloat()
-                                    val isRtl = layoutDirection == LayoutDirection.Rtl
                                     when {
-                                        xNorm < 0.22f -> if (isRtl) onTapNextPage() else onTapPrevPage()
-                                        xNorm > 0.78f -> if (isRtl) onTapPrevPage() else onTapNextPage()
+                                        xNorm < 0.22f -> if (isHorizontalRtl) onTapNextPage() else onTapPrevPage()
+                                        xNorm > 0.78f -> if (isHorizontalRtl) onTapPrevPage() else onTapNextPage()
                                         else -> onTap()
                                     }
                                 } else {
@@ -96,10 +101,40 @@ fun PdfContentCanvas(
     ) {
         when {
             errorMessage != null -> {
-                Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(48.dp))
+                Column(
+                    modifier = Modifier.fillMaxSize().padding(28.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(
+                        imageVector = if (openError is PdfOpenException.PasswordProtected) Icons.Rounded.Lock else Icons.Rounded.ErrorOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(48.dp)
+                    )
                     Spacer(modifier = Modifier.height(16.dp))
-                    Text(text = errorMessage, color = MaterialTheme.colorScheme.error, fontSize = 14.sp)
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(20.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (openError is PdfOpenException.PermissionDenied) {
+                            Button(
+                                onClick = onRelinkFile,
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.relink_file))
+                            }
+                        }
+                        OutlinedButton(onClick = onClose, shape = RoundedCornerShape(12.dp)) {
+                            Text(stringResource(R.string.back))
+                        }
+                    }
                 }
             }
             !isLoaded -> {
@@ -136,13 +171,15 @@ fun PdfContentCanvas(
                         items(renderer.pageCount, key = { "${uri}_$it" }) { pageIndex -> pageItemContent(pageIndex) }
                     }
                 } else {
-                    HorizontalPager(
-                        state = pagerState,
-                        key = { "${uri}_$it" },
-                        modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
-                        pageSpacing = 0.dp
-                    ) { pageIndex ->
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { pageItemContent(pageIndex) }
+                    CompositionLocalProvider(LocalLayoutDirection provides pagerDirection) {
+                        HorizontalPager(
+                            state = pagerState,
+                            key = { "${uri}_$it" },
+                            modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
+                            pageSpacing = 0.dp
+                        ) { pageIndex ->
+                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { pageItemContent(pageIndex) }
+                        }
                     }
                 }
             }

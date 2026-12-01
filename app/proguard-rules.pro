@@ -23,6 +23,3 @@
 -dontwarn com.tom_roush.pdfbox.**
 -dontwarn com.tom_roush.fontbox.**
 -dontwarn org.apache.commons.logging.**
-
-# CameraX
--keep class androidx.camera.** { *; }

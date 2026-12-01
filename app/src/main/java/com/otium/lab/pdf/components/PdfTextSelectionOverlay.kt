@@ -55,7 +55,7 @@ fun PdfTextSelectionOverlay(
                         if (hitSpan != null) onSelectSpans(listOf(hitSpan))
                         else {
                             val w = 0.16f; val h = 0.035f
-                            onSelectSpans(listOf(PdfTextSpan("تظليل محدد", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
+                            onSelectSpans(listOf(PdfTextSpan("...", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
                         }
                     },
                     onTap = { offset ->
@@ -86,8 +86,9 @@ fun PdfTextSelectionOverlay(
                                     val rT = min(s.y, e.y) / size.height; val rB = max(s.y, e.y) / size.height
                                     if ((rR - rL) > 0.015f || (rB - rT) > 0.015f) {
                                         val matched = spans.filter { it.intersects(rL, rT, rR, rB) }
+                                            .sortedWith(compareBy({ it.lineIndex }, { it.charStart }))
                                         if (matched.isNotEmpty()) onSelectSpans(matched)
-                                        else onSelectSpans(listOf(PdfTextSpan("تظليل صفحة ${pageIndex + 1}", pageIndex, rL.coerceIn(0f, 1f), rT.coerceIn(0f, 1f), rR.coerceIn(0f, 1f), rB.coerceIn(0f, 1f))))
+                                        else onSelectSpans(listOf(PdfTextSpan("P.${pageIndex + 1}", pageIndex, rL.coerceIn(0f, 1f), rT.coerceIn(0f, 1f), rR.coerceIn(0f, 1f), rB.coerceIn(0f, 1f))))
                                     }
                                 }
                                 dragStartOffset = null; dragCurrentOffset = null

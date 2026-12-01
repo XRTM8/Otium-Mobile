@@ -3,6 +3,8 @@ package com.otium.lab.core.extensions
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import com.otium.lab.OtiumApplication
+import com.otium.lab.core.di.AppContainer
 
 /**
  * Traverses ContextWrapper hierarchy to resolve the hosting Activity safely.
@@ -14,4 +16,9 @@ fun Context.findActivity(): Activity? {
         ctx = ctx.baseContext
     }
     return null
+}
+
+fun Context.appContainer(): AppContainer {
+    val app = applicationContext as? OtiumApplication
+    return app?.container ?: AppContainer(applicationContext)
 }

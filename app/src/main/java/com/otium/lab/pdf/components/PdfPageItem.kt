@@ -73,9 +73,18 @@ fun PdfPageItem(
     val searchMatchedSpans = remember(pageSpans, searchQuery, pageSearchMatches) {
         if (pageSearchMatches.isEmpty() || pageSpans.isEmpty() || searchQuery.isBlank()) emptyList()
         else {
-            val snippets = pageSearchMatches.map { it.matchText }
-            pageSpans.filter { span ->
-                snippets.any { snippet -> PdfSearchEngine.matchesToken(span.text, searchQuery, snippet) }
+            val hasExactOffsets = pageSpans.any { it.charEnd > 0 }
+            if (hasExactOffsets) {
+                pageSpans.filter { span ->
+                    span.charStart >= 0 && pageSearchMatches.any { m ->
+                        span.charEnd > m.startOffset && span.charStart < m.endOffset
+                    }
+                }
+            } else {
+                val snippets = pageSearchMatches.map { it.matchText }
+                pageSpans.filter { span ->
+                    snippets.any { snippet -> PdfSearchEngine.matchesToken(span.text, searchQuery, snippet) }
+                }
             }
         }
     }
@@ -139,10 +148,11 @@ fun PdfPageItem(
                 )
             }
         } else {
+            val fallbackAspect = renderer.getAspectRatio(pageIndex)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(480.dp)
+                    .aspectRatio(fallbackAspect)
                     .background(cardBg),
                 contentAlignment = Alignment.Center
             ) {
@@ -153,7 +163,11 @@ fun PdfPageItem(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text("تعذر تحميل الصفحة", color = Color.Gray, fontSize = 12.sp)
+                    Text(
+                        text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_load_failed),
+                        color = Color.Gray,
+                        fontSize = 12.sp
+                    )
                 }
             }
         }

@@ -18,10 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.otium.lab.R
 import com.otium.lab.pdf.model.PdfHighlight
 
 @Composable
@@ -36,31 +37,27 @@ fun TocHighlightsList(
 
     fun exportMarkdown() {
         val sb = StringBuilder()
-        sb.append("# اقتباسات من: $documentTitle\n")
-        sb.append("*تم التصدير عبر تطبيق Otium*\n\n---\n\n")
+        sb.append(context.getString(R.string.markdown_export_header, documentTitle)).append("\n")
+        sb.append(context.getString(R.string.markdown_export_footer)).append("\n\n---\n\n")
         highlights.forEach { h ->
-            sb.append("### صفحة ${h.pageIndex + 1}:\n")
+            sb.append("### ").append(context.getString(R.string.page_label, h.pageIndex + 1)).append(":\n")
             sb.append("> ${h.text}\n")
             if (h.note.isNotBlank()) {
-                sb.append("\n**ملاحظة:** ${h.note}\n")
+                sb.append("\n${context.getString(R.string.markdown_note_prefix)} ${h.note}\n")
             }
             sb.append("\n")
         }
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "اقتباسات: $documentTitle")
+            putExtra(Intent.EXTRA_SUBJECT, documentTitle)
             putExtra(Intent.EXTRA_TEXT, sb.toString())
         }
-        context.startActivity(Intent.createChooser(intent, "تصدير الاقتباسات"))
+        context.startActivity(Intent.createChooser(intent, context.getString(R.string.export_quotes_chooser)))
     }
 
     if (highlights.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = "لم تقم بتظليل أي نصوص في هذا المستند بعد",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Text(text = stringResource(R.string.no_highlights), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     } else {
         Column(modifier = modifier.fillMaxSize()) {
@@ -69,16 +66,11 @@ fun TocHighlightsList(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "${highlights.size} اقتباسات وتظليلات",
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Medium
-                )
-                TextButton(onClick = { exportMarkdown() }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+                Text(text = stringResource(R.string.highlights_header_count, highlights.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = ::exportMarkdown, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("تصدير Markdown", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.export_markdown), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -93,43 +85,18 @@ fun TocHighlightsList(
                             Box(modifier = Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(Color(h.colorArgb)))
                             Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "صفحة ${h.pageIndex + 1}",
-                                    fontSize = 11.sp,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Text(text = stringResource(R.string.page_label, h.pageIndex + 1), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                                 Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = h.text,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 4,
-                                    overflow = TextOverflow.Ellipsis,
-                                    lineHeight = 18.sp
-                                )
+                                Text(text = h.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 4, overflow = TextOverflow.Ellipsis)
                                 if (h.note.isNotBlank()) {
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                                    ) {
-                                        Text(
-                                            text = h.note,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
+                                    Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)) {
+                                        Text(text = h.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
                                     }
                                 }
                             }
-                            IconButton(onClick = { onDeleteHighlight(h) }, modifier = Modifier.size(28.dp)) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = "حذف",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            IconButton(onClick = { onDeleteHighlight(h) }, modifier = Modifier.size(40.dp)) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = stringResource(R.string.delete_action), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

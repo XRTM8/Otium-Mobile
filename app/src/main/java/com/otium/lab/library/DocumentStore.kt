@@ -7,14 +7,24 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.otium.lab.core.database.OtiumDbHelper
 import com.otium.lab.library.util.DocumentExporter
+import com.otium.lab.library.util.DocumentImportHelper
 import com.otium.lab.library.util.DocumentNameResolver
 import com.otium.lab.library.util.PdfThumbnailLoader
 import com.otium.lab.pdf.store.AnnotationStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 
 class DocumentStore(private val context: Context) {
 
     private val dbHelper = OtiumDbHelper.getInstance(context)
+    private val _changesTick = MutableStateFlow(0L)
+    val changesTick: StateFlow<Long> = _changesTick.asStateFlow()
+
+    private fun notifyChanged() {
+        _changesTick.value = System.nanoTime()
+    }
 
     companion object {
         fun resolveDisplayName(context: Context, uri: Uri): String =
@@ -24,8 +34,10 @@ class DocumentStore(private val context: Context) {
     fun getStorageUsageBytes(): Long {
         var total = 0L
         try {
-            val scansDir = File(context.filesDir, "scans")
-            if (scansDir.exists()) scansDir.listFiles()?.forEach { total += it.length() }
+            listOf("scans", "imported").forEach { dirName ->
+                val dir = File(context.filesDir, dirName)
+                if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
+            }
             total += getCacheUsageBytes()
         } catch (_: Exception) {}
         return total
@@ -44,15 +56,8 @@ class DocumentStore(private val context: Context) {
 
     fun clearTemporaryCache() {
         try {
-            val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
             context.cacheDir.listFiles()?.forEach { entry ->
-                if (entry.name == "scan_session" && entry.isDirectory) {
-                    entry.listFiles()?.forEach { f ->
-                        if (f.lastModified() < cutoff) f.delete()
-                    }
-                } else {
-                    entry.deleteRecursively()
-                }
+                entry.deleteRecursively()
             }
         } catch (_: Exception) {}
     }
@@ -125,6 +130,17 @@ class DocumentStore(private val context: Context) {
         return list.sortedByDescending { it.timestamp }
     }
 
+    fun importExternalAndSave(uri: Uri, preferredTitle: String? = null): Pair<Uri, String> {
+        val rawTitle = if (!preferredTitle.isNullOrBlank() && !preferredTitle.startsWith("document:")) {
+            preferredTitle
+        } else {
+            resolveDisplayName(context, uri)
+        }
+        val finalUri = DocumentImportHelper.resolveOrImportUri(context, uri, rawTitle)
+        addOrUpdateDocument(finalUri, rawTitle, isScanned = false)
+        return finalUri to rawTitle
+    }
+
     fun addOrUpdateDocument(uri: Uri, title: String? = null, isScanned: Boolean = false, page: Int = 1, total: Int = 0, offset: Int = 0) {
         val resolvedTitle = if (!title.isNullOrBlank() && !title.startsWith("document:")) title else resolveDisplayName(context, uri)
         val existing = getDocument(uri)
@@ -145,6 +161,7 @@ class DocumentStore(private val context: Context) {
             put(OtiumDbHelper.COL_DOC_FOLDER, existing?.folder ?: "")
         }
         db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+        notifyChanged()
     }
 
     fun updateFolder(uri: Uri, folder: String) {
@@ -158,6 +175,7 @@ class DocumentStore(private val context: Context) {
             addOrUpdateDocument(uri)
             db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
         }
+        notifyChanged()
     }
 
     private fun getDocument(uri: Uri): StoredDocument? {
@@ -181,10 +199,11 @@ class DocumentStore(private val context: Context) {
         }
         val updated = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
         if (updated == 0) addOrUpdateDocument(uri = uri, page = page, total = total, offset = offset)
+        else notifyChanged()
     }
 
     fun deleteDocument(doc: StoredDocument): Boolean {
-        if (doc.isScanned && doc.uri.scheme == "file") {
+        if ((doc.isScanned || DocumentImportHelper.isManagedLocalFile(context, doc.uri)) && doc.uri.scheme == "file") {
             try { File(doc.uri.path ?: "").takeIf { it.exists() }?.delete() } catch (_: Exception) {}
         }
         try {
@@ -192,7 +211,9 @@ class DocumentStore(private val context: Context) {
             AnnotationStore(context).clearAllHighlights(doc.uri)
         } catch (_: Exception) {}
         val db = dbHelper.writableDatabase
-        return db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(doc.uriString)) > 0
+        val deleted = db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(doc.uriString)) > 0
+        if (deleted) notifyChanged()
+        return deleted
     }
 
     fun renameDocument(doc: StoredDocument, newTitle: String): Boolean {
@@ -260,6 +281,7 @@ class DocumentStore(private val context: Context) {
         if (updatedRows > 0 && newUri != doc.uri) {
             PdfThumbnailLoader.migrateThumbnail(context, doc.uri, newUri)
         }
+        if (updatedRows > 0) notifyChanged()
         return updatedRows > 0
     }
 

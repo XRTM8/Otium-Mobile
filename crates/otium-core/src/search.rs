@@ -158,10 +158,21 @@ pub fn arabic_light_stem(word: &str) -> String {
     let norm = normalize_arabic_text(word);
     let mut chars: Vec<char> = norm.chars().collect();
 
-    // 1. Strip common prefixes if stem remains >= 3 characters
-    if chars.len() >= 6 && (chars.starts_with(&['و', 'ا', 'ل']) || chars.starts_with(&['ف', 'ا', 'ل'])) {
-        chars.drain(0..3);
-    } else if chars.len() >= 6 && (chars.starts_with(&['ب', 'ا', 'ل']) || chars.starts_with(&['ك', 'ا', 'ل'])) {
+    // 1. Strip common single and compound prefixes if stem remains >= 3 characters
+    if chars.len() >= 7
+        && (chars.starts_with(&['و', 'ب', 'ا', 'ل'])
+            || chars.starts_with(&['و', 'ل', 'ل'])
+            || chars.starts_with(&['ف', 'ب', 'ا', 'ل'])
+            || chars.starts_with(&['و', 'ك', 'ا', 'ل']))
+    {
+        let drain_len = if chars[1] == 'ل' { 3 } else { 4 };
+        chars.drain(0..drain_len);
+    } else if chars.len() >= 6
+        && (chars.starts_with(&['و', 'ا', 'ل'])
+            || chars.starts_with(&['ف', 'ا', 'ل'])
+            || chars.starts_with(&['ب', 'ا', 'ل'])
+            || chars.starts_with(&['ك', 'ا', 'ل']))
+    {
         chars.drain(0..3);
     } else if chars.len() >= 5 && (chars.starts_with(&['ا', 'ل']) || chars.starts_with(&['ل', 'ل'])) {
         chars.drain(0..2);
@@ -205,7 +216,7 @@ pub fn find_arabic_stemmed_matches(haystack: &str, query: &str) -> Vec<SearchMat
     let mut word_start = None;
 
     for (byte_idx, ch) in haystack.char_indices() {
-        if ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-".contains(ch) {
+        if ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-:\"'“”‘’/\\،؛؟﴿﴾".contains(ch) {
             if let Some(start) = word_start {
                 let word = &haystack[start..byte_idx];
                 if arabic_light_stem(word) == query_stem {
@@ -283,6 +294,8 @@ mod tests {
         assert_eq!(arabic_light_stem("والكتاب"), "كتاب");
         assert_eq!(arabic_light_stem("بالكتاب"), "كتاب");
         assert_eq!(arabic_light_stem("للكتاب"), "كتاب");
+        assert_eq!(arabic_light_stem("وبالكتاب"), "كتاب");
+        assert_eq!(arabic_light_stem("وللكتاب"), "كتاب");
 
         // Suffixes
         assert_eq!(arabic_light_stem("كتابهم"), "كتاب");

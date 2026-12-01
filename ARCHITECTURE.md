@@ -51,11 +51,10 @@ com.otium.lab.<feature>/
 
 | Feature Module | Core Orchestrator | Sub-Components Package | Model / Logic Package |
 | :--- | :--- | :--- | :--- |
-| **PDF Reader** | `PdfViewerScreen.kt` | `pdf.components.*` (`PdfTopOverlay`, `PdfBottomScrubber`, `PdfPageItem`, `PdfJumpDialog`, `PdfContentCanvas`, `PdfTextSelectionOverlay`, `PdfSelectionActionBar`, `PdfResumePill`) | `pdf.model.*` (`PageColorMode`, `ReadingLayout`, `PdfHighlight`, `PdfTextSpan`), `pdf.store.AnnotationStore`, `pdf.text.PdfTextExtractor` |
-| **Document Library** | `LibraryScreen.kt` | `library.components.*` (`ContinueReadingHero`, `DocumentCard`, `DocumentFilterChips`, `EmptyLibraryState`, `LibraryHeader`) | `library.DocumentStore.kt`, `library.StoredDocument.kt` |
-| **Camera Scanner** | `GmsScannerScreen.kt`, `CameraScannerScreen.kt`, `ScanReviewScreen.kt` | `scanner.components.*` (`ScannerViewfinder`, `ScannerTopBar`, `ScannerBottomBar`, `DocumentCropOverlay`) | `scanner.util.DocumentEdgeDetector`, `DocumentRegionDetector`, `ScannerLiveAnalyzer`, `scanner.ScanSessionState`, `scanner.PdfExporter`, `otium-bridge` |
-| **Settings & Specs** | `SettingsScreen.kt` | `ui.settings.components.*` (`ThemeSelectionCard`, `ReadingPreferencesCard`, `StorageCacheCard`, `AboutOtiumCard`) | `ui.theme.ThemePreferences.kt` |
-| **Core Utilities** | `OtiumApp.kt` | `ui.components.*` | `core.extensions.*` (`ContextExtensions.kt`) |
+| **PDF Reader** | `PdfViewerScreen.kt` | `pdf.components.*` (`PdfTopOverlay`, `PdfBottomScrubber`, `PdfPageItem`, `PdfJumpDialog`, `PdfHighlightNoteDialog`, `PdfContentCanvas`, `PdfTextSelectionOverlay`, `PdfSelectionActionBar`, `PdfResumePill`, `TocHighlightsList`, `TocBookmarksList`) | `pdf.model.*` (`PageColorMode`, `ReadingLayout`, `PdfHighlight`, `PdfTextSpan`), `pdf.store.AnnotationStore`, `pdf.text.PdfTextExtractor` |
+| **Document Library** | `LibraryScreen.kt` | `library.components.*` (`ContinueReadingHero`, `DocumentCard`, `DocumentCardMenu`, `DocumentFilterChips`, `LibraryBodyContent`, `LibrarySelectionTopBar`, `EmptyLibraryState`, `LibraryHeader`) | `library.LibraryViewModel.kt`, `library.DocumentStore.kt`, `library.StoredDocument.kt`, `library.util.*` |
+| **Settings & Specs** | `SettingsScreen.kt` | `ui.settings.components.*` (`ThemeSelectionCard`, `LanguageSelectionCard`, `ReadingPreferencesCard`, `StorageCacheCard`, `AboutOtiumCard`) | `ui.settings.SettingsViewModel.kt`, `ui.theme.ThemePreferences.kt` |
+| **Core & DI** | `OtiumApp.kt`, `OtiumApplication.kt` | `ui.components.*` (`AppNavigationShell`, `UpdateBanner`) | `core.di.AppContainer`, `core.database.OtiumDbHelper`, `core.extensions.*`, `otium-bridge` |
 
 ---
 *Enforced across all future commits, pull requests, and automated agents.*

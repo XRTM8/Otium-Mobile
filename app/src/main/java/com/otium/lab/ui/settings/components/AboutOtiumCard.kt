@@ -15,22 +15,42 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.BuildConfig
-import com.otium.lab.update.UpdateManager
+import com.otium.lab.R
 import com.otium.lab.update.UpdateState
-import kotlinx.coroutines.launch
 
 @Composable
 fun AboutOtiumCard(
+    updateState: UpdateState,
+    onCheckUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val updateManager = remember { UpdateManager(context) }
     var showTechDetails by remember { mutableStateOf(false) }
-    var isChecking by remember { mutableStateOf(false) }
+    var triggeredManualCheck by remember { mutableStateOf(false) }
+    val isChecking = updateState is UpdateState.Checking
+
+    LaunchedEffect(updateState) {
+        if (!triggeredManualCheck) return@LaunchedEffect
+        when (updateState) {
+            is UpdateState.UpToDate -> {
+                triggeredManualCheck = false
+                Toast.makeText(context, context.getString(R.string.update_up_to_date, updateState.currentVersion), Toast.LENGTH_SHORT).show()
+            }
+            is UpdateState.Available -> {
+                triggeredManualCheck = false
+                Toast.makeText(context, context.getString(R.string.update_available_toast, updateState.update.version), Toast.LENGTH_LONG).show()
+            }
+            is UpdateState.Error -> {
+                triggeredManualCheck = false
+                Toast.makeText(context, updateState.message, Toast.LENGTH_SHORT).show()
+            }
+            else -> Unit
+        }
+    }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
@@ -45,64 +65,26 @@ fun AboutOtiumCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Otium Mobile",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    Text(text = stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "قارئ PDF أصيل وسريع بدون تتبع",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Text(text = stringResource(R.string.about_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
 
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.clickable(enabled = !isChecking) {
-                            isChecking = true
-                            scope.launch {
-                                updateManager.checkForUpdates(silentOnNetworkError = false).collect { st ->
-                                    when (st) {
-                                        is UpdateState.UpToDate -> {
-                                            isChecking = false
-                                            Toast.makeText(context, "أنت تستخدم أحدث إصدار (v${st.currentVersion})", Toast.LENGTH_SHORT).show()
-                                        }
-                                        is UpdateState.Available -> {
-                                            isChecking = false
-                                            Toast.makeText(context, "يتوفر تحديث جديد v${st.update.version}", Toast.LENGTH_LONG).show()
-                                        }
-                                        is UpdateState.Error -> {
-                                            isChecking = false
-                                            Toast.makeText(context, "تعذر الاتصال للتحقق من التحديثات", Toast.LENGTH_SHORT).show()
-                                        }
-                                        else -> Unit
-                                    }
-                                }
-                            }
+                        modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).clickable(enabled = !isChecking) {
+                            triggeredManualCheck = true
+                            onCheckUpdates()
                         }
                     ) {
-                        Box(modifier = Modifier.padding(7.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
                             if (isChecking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
                             } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.Refresh,
-                                    contentDescription = "فحص التحديثات",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.check_updates), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                             }
                         }
                     }
@@ -118,44 +100,20 @@ fun AboutOtiumCard(
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
                         )
                     }
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 12.dp),
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shield,
-                        contentDescription = null,
-                        tint = Color(0xFF10B981),
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Text(
-                        text = "الخصوصية",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
+                    Text(text = stringResource(R.string.privacy_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text(
-                    text = "محلي 100% بدون اتصال",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFF10B981)
-                )
+                Text(text = stringResource(R.string.privacy_value), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFF10B981))
             }
         }
     }
@@ -164,32 +122,23 @@ fun AboutOtiumCard(
         AlertDialog(
             onDismissRequest = { showTechDetails = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = {
-                Text("التفاصيل التقنية", style = MaterialTheme.typography.titleMedium)
-            },
+            title = { Text(stringResource(R.string.tech_specs_title), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TechSpecRow("الإصدار", "v${BuildConfig.VERSION_NAME}")
-                    TechSpecRow("الواجهة", "Kotlin + Jetpack Compose")
-                    TechSpecRow("محرك البحث العربي", "Rust Native Bridge")
-                    TechSpecRow("معمارية المعالج", Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
+                    TechSpecRow(stringResource(R.string.spec_version), "v${BuildConfig.VERSION_NAME}")
+                    TechSpecRow(stringResource(R.string.spec_ui), "Kotlin + Jetpack Compose")
+                    TechSpecRow(stringResource(R.string.spec_search), "Rust Native Bridge")
+                    TechSpecRow(stringResource(R.string.spec_arch), Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { showTechDetails = false }) {
-                    Text("إغلاق")
-                }
-            }
+            confirmButton = { TextButton(onClick = { showTechDetails = false }) { Text(stringResource(R.string.close)) } }
         )
     }
 }
 
 @Composable
 private fun TechSpecRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween
-    ) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)
     }

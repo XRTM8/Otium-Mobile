@@ -1,30 +1,32 @@
 package com.otium.lab.pdf.model
 
+import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
+import com.otium.lab.R
 
 enum class PageColorMode(
-    val labelAr: String,
+    @StringRes val labelResId: Int,
     val containerBg: Color,
     val barBg: Color,
     val textColor: Color,
     val cardBg: Color
 ) {
     ORIGINAL(
-        labelAr = "أبيض طبيعي",
+        labelResId = R.string.page_color_original,
         containerBg = Color(0xFFF1F5F9),
         barBg = Color(0xFFF8FAFC),
         textColor = Color(0xFF0F172A),
         cardBg = Color.White
     ),
     AMOLED_BLACK(
-        labelAr = "أموليـد أسود",
+        labelResId = R.string.page_color_amoled,
         containerBg = Color(0xFF0A0B0E),
         barBg = Color(0xFF14151B),
         textColor = Color(0xFFF5F6F8),
         cardBg = Color.Black
     ),
     SEPIA(
-        labelAr = "سيبيا ورقي",
+        labelResId = R.string.page_color_sepia,
         containerBg = Color(0xFFFBF7EE),
         barBg = Color(0xFFF4EBD9),
         textColor = Color(0xFF2C2416),
