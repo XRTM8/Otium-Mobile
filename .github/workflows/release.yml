@@ -79,6 +79,16 @@ jobs:
       - name: Run Android Unit Tests
         run: ./gradlew testReleaseUnitTest --no-daemon --stacktrace
 
+      - name: Decode Release Keystore from Secret
+        shell: bash
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            mkdir -p app/signing
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/signing/otium-lab.jks
+          fi
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+
       - name: Build Android Release APKs
         run: ./gradlew assembleRelease --no-daemon --stacktrace
         env:
