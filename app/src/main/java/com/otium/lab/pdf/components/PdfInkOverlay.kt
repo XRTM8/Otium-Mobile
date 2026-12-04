@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import com.otium.lab.pdf.model.NormalizedPoint
 import com.otium.lab.pdf.model.PdfInkStroke
-import kotlin.math.hypot
+import com.otium.lab.pdf.util.PdfInkEraserMath
 
 /**
  * Independent freehand ink / signature overlay for a single PDF page.
@@ -28,19 +28,19 @@ fun PdfInkOverlay(
     activeWidthNorm: Float = 0.004f,
     isEraserActive: Boolean = false,
     onStrokeCompleted: (PdfInkStroke) -> Unit,
-    onEraseStroke: (String) -> Unit = {},
+    onReplaceErasedStroke: (String, List<PdfInkStroke>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var activePoints by remember(pageIndex) { mutableStateOf<List<NormalizedPoint>>(emptyList()) }
 
     fun eraseNear(normX: Float, normY: Float) {
-        val threshold = 0.032f
-        val hit = strokes.firstOrNull { stroke ->
-            stroke.points.any { pt ->
-                hypot((pt.x - normX).toDouble(), (pt.y - normY).toDouble()) <= threshold
+        for (stroke in strokes) {
+            val replacement = PdfInkEraserMath.eraseFromStroke(stroke, normX, normY)
+            if (replacement != null) {
+                onReplaceErasedStroke(stroke.id, replacement)
+                break
             }
         }
-        if (hit != null) onEraseStroke(hit.id)
     }
 
     Box(

@@ -302,13 +302,16 @@ class PdfViewerState(
 
     fun undoLastInkStroke(scope: CoroutineScope, pageIndex: Int) {
         val lastOnPage = allInkStrokes.lastOrNull { it.pageIndex == pageIndex } ?: return
-        deleteInkStroke(scope, lastOnPage.id)
+        replaceErasedInkStroke(scope, lastOnPage.id, emptyList())
     }
 
-    fun deleteInkStroke(scope: CoroutineScope, strokeId: String) {
+    fun replaceErasedInkStroke(scope: CoroutineScope, oldStrokeId: String, replacements: List<PdfInkStroke>) {
         scope.launch {
             allInkStrokes = withContext(Dispatchers.IO) {
-                inkAnnotationStore.deleteStroke(strokeId)
+                inkAnnotationStore.deleteStroke(oldStrokeId)
+                for (s in replacements) {
+                    inkAnnotationStore.saveStroke(activeUri, s)
+                }
                 inkAnnotationStore.getAllStrokes(activeUri)
             }
         }

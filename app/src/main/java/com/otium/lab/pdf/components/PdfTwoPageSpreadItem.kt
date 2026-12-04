@@ -41,7 +41,7 @@ fun PdfTwoPageSpreadItem(
     onTapHighlight: (PdfHighlight) -> Unit,
     onClearSelection: () -> Unit,
     onStrokeCompleted: (PdfInkStroke) -> Unit,
-    onEraseStroke: (String) -> Unit = {}
+    onReplaceErasedStroke: (String, List<PdfInkStroke>) -> Unit = { _, _ -> }
 ) {
     val firstPage = spreadIndex * 2
     val secondPage = firstPage + 1
@@ -81,7 +81,7 @@ fun PdfTwoPageSpreadItem(
                 onTapHighlight = onTapHighlight,
                 onClearSelection = onClearSelection,
                 onStrokeCompleted = onStrokeCompleted,
-                onEraseStroke = onEraseStroke
+                onReplaceErasedStroke = onReplaceErasedStroke
             )
         }
         if (rightPage >= 0) {
@@ -111,7 +111,7 @@ fun PdfTwoPageSpreadItem(
                     onTapHighlight = onTapHighlight,
                     onClearSelection = onClearSelection,
                     onStrokeCompleted = onStrokeCompleted,
-                    onEraseStroke = onEraseStroke
+                    onReplaceErasedStroke = onReplaceErasedStroke
                 )
             }
         }

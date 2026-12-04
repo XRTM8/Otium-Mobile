@@ -61,7 +61,7 @@ fun PdfContentCanvas(
     onSelectSpans: (Int, List<PdfTextSpan>) -> Unit, onTapHighlight: (PdfHighlight) -> Unit,
     onClearSelection: () -> Unit,
     onStrokeCompleted: (PdfInkStroke) -> Unit = {},
-    onEraseStroke: (String) -> Unit = {},
+    onReplaceErasedStroke: (String, List<PdfInkStroke>) -> Unit = { _, _ -> },
     onTap: () -> Unit,
     onTapNextPage: () -> Unit = {}, onTapPrevPage: () -> Unit = {},
     onDoubleTap: (Offset) -> Unit,
@@ -235,7 +235,7 @@ fun PdfContentCanvas(
                         onSelectSpans = { spans -> onSelectSpans(pageIndex, spans) },
                         onTapHighlight = onTapHighlight, onClearSelection = onClearSelection,
                         onStrokeCompleted = onStrokeCompleted,
-                        onEraseStroke = onEraseStroke
+                        onReplaceErasedStroke = onReplaceErasedStroke
                     )
                 }
 
@@ -284,7 +284,7 @@ fun PdfContentCanvas(
                                     onTapHighlight = onTapHighlight,
                                     onClearSelection = onClearSelection,
                                     onStrokeCompleted = onStrokeCompleted,
-                                    onEraseStroke = onEraseStroke
+                                    onReplaceErasedStroke = onReplaceErasedStroke
                                 )
                             } else {
                                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { pageItemContent(pagerIndex) }

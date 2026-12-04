@@ -5,8 +5,6 @@ import com.otium.lab.pdf.model.PdfSearchMatch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import uniffi.otium_bridge.bridgeArabicStem
-import uniffi.otium_bridge.bridgeFindArabicMatches
 
 object PdfSearchEngine {
 
@@ -29,42 +27,22 @@ object PdfSearchEngine {
             if (pageText.isBlank()) continue
             val beforeSize = results.size
 
-            try {
-                val matches = bridgeFindArabicMatches(pageText, trimmed)
-                for (m in matches) {
-                    val start = m.startOffset.toInt().coerceIn(0, pageText.length)
-                    val end = m.endOffset.toInt().coerceIn(start, pageText.length)
-                    val snippet = if (end > start) pageText.substring(start, end) else trimmed
-                    results.add(
-                        PdfSearchMatch(
-                            pageIndex = page,
-                            matchText = snippet,
-                            startOffset = start,
-                            endOffset = end
-                        )
+            val matches = ArabicSearchMatcher.findArabicMatches(pageText, trimmed)
+            for (m in matches) {
+                val start = m.startOffset.coerceIn(0, pageText.length)
+                val end = m.endOffset.coerceIn(start, pageText.length)
+                val snippet = if (end > start) pageText.substring(start, end) else trimmed
+                results.add(
+                    PdfSearchMatch(
+                        pageIndex = page,
+                        matchText = snippet,
+                        startOffset = start,
+                        endOffset = end
                     )
-                    if (results.size >= maxResults) {
-                        onProgress?.let { cb -> withContext(Dispatchers.Main) { cb(results.toList()) } }
-                        return@withContext results
-                    }
-                }
-            } catch (_: Throwable) {
-                // Fallback substring matching when native bridge is unavailable
-                var idx = pageText.indexOf(trimmed, ignoreCase = true)
-                while (idx >= 0) {
-                    results.add(
-                        PdfSearchMatch(
-                            pageIndex = page,
-                            matchText = trimmed,
-                            startOffset = idx,
-                            endOffset = idx + trimmed.length
-                        )
-                    )
-                    if (results.size >= maxResults) {
-                        onProgress?.let { cb -> withContext(Dispatchers.Main) { cb(results.toList()) } }
-                        return@withContext results
-                    }
-                    idx = pageText.indexOf(trimmed, idx + 1, ignoreCase = true)
+                )
+                if (results.size >= maxResults) {
+                    onProgress?.let { cb -> withContext(Dispatchers.Main) { cb(results.toList()) } }
+                    return@withContext results
                 }
             }
             if (results.size > beforeSize && onProgress != null) {
@@ -88,12 +66,8 @@ object PdfSearchEngine {
                 return true
             }
         }
-        return try {
-            val qTokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
-            val spanStem = bridgeArabicStem(cleanSpan)
-            spanStem.isNotEmpty() && qTokens.any { bridgeArabicStem(it) == spanStem }
-        } catch (_: Throwable) {
-            false
-        }
+        val qTokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val spanStem = ArabicSearchMatcher.arabicLightStem(cleanSpan)
+        return spanStem.isNotEmpty() && qTokens.any { ArabicSearchMatcher.arabicLightStem(it) == spanStem }
     }
 }

@@ -8,7 +8,7 @@ plugins {
 
 val versionMajor = 3
 val versionMinor = 6
-val versionPatch = 3
+val versionPatch = 4
 val baseVersionCode = (versionMajor * 1_000_000) + (versionMinor * 10_000) + (versionPatch * 100)
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
@@ -124,9 +124,6 @@ dependencies {
     implementation(libs.androidx.ui.tooling.preview)
     implementation(libs.androidx.material3)
     implementation(libs.androidx.material.icons.extended)
-
-    // Native Bridge UniFFI (JNA)
-    implementation(libs.jna)
 
     // PDFBox Android (Offline Text Extraction & Positioning)
     implementation(libs.pdfbox.android)

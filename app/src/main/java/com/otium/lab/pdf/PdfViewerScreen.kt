@@ -211,7 +211,7 @@ fun PdfViewerScreen(
             onTapHighlight = { h -> state.lastOverlayInteractionMs = System.currentTimeMillis(); state.selectedPage = h.pageIndex; state.selectedSpans = emptyList(); state.selectedHighlight = h },
             onClearSelection = { state.clearSelection() },
             onStrokeCompleted = { stroke -> state.saveInkStroke(scope, stroke) },
-            onEraseStroke = { strokeId -> state.deleteInkStroke(scope, strokeId) },
+            onReplaceErasedStroke = { oldId, replacements -> state.replaceErasedInkStroke(scope, oldId, replacements) },
             onTap = { if (System.currentTimeMillis() - state.lastOverlayInteractionMs > 180L) state.showControls = !state.showControls },
             onTapNextPage = { if (currentPage < state.renderer.pageCount) scrollTo(currentPage) },
             onTapPrevPage = { if (currentPage > 1) scrollTo(currentPage - 2) },

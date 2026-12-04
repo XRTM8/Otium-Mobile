@@ -18,10 +18,12 @@ import com.otium.lab.pdf.model.PdfInkStroke
 import com.otium.lab.pdf.model.PdfTextSpan
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.text.ArabicSearchMatcher
 import com.otium.lab.pdf.text.PdfBackgroundIndexer
 import com.otium.lab.pdf.text.PdfColumnLayoutAnalyzer
 import com.otium.lab.pdf.text.PdfTextCacheStore
 import com.otium.lab.pdf.util.PdfCropCoordinateMapper
+import com.otium.lab.pdf.util.PdfInkEraserMath
 import com.otium.lab.pdf.util.PdfMarginCropper
 import com.otium.lab.pdf.util.PdfViewportTileMath
 import org.junit.Assert.assertEquals
@@ -273,5 +275,37 @@ class Plan3FeaturesTest {
         val order = PdfBackgroundIndexer.buildSpiralOrder(startPageIndex = 3, pageCount = 6)
         assertEquals(listOf(3, 4, 2, 5, 1, 0), order)
         assertTrue(PdfBackgroundIndexer.buildSpiralOrder(0, 0).isEmpty())
+    }
+
+    @Test
+    fun partialInkEraserSplitsStrokeCleanlyWithoutDeletingUnrelatedSegments() {
+        val stroke = PdfInkStroke(
+            id = "split-1",
+            pageIndex = 0,
+            colorArgb = 0xFFEF4444L,
+            points = listOf(
+                NormalizedPoint(0.10f, 0.50f),
+                NormalizedPoint(0.20f, 0.50f),
+                NormalizedPoint(0.50f, 0.50f), // Erased middle point
+                NormalizedPoint(0.80f, 0.50f),
+                NormalizedPoint(0.90f, 0.50f)
+            )
+        )
+        val result = PdfInkEraserMath.eraseFromStroke(stroke, eraseX = 0.50f, eraseY = 0.50f)!!
+        assertEquals(2, result.size)
+        assertEquals(2, result[0].points.size)
+        assertEquals(2, result[1].points.size)
+        assertEquals(0.10f, result[0].points[0].x, 0.001f)
+        assertEquals(0.80f, result[1].points[0].x, 0.001f)
+    }
+
+    @Test
+    fun pureKotlinArabicSearchMatcherHandlesDiacriticsAndStemming() {
+        val text = "إِنَّ الكِتَابَ مُفِيدٌ وَالمَكْتَبَةُ كَبِيرَةٌ"
+        val matches = ArabicSearchMatcher.findArabicMatches(text, "الكتاب")
+        assertEquals(1, matches.size)
+        assertTrue(text.substring(matches[0].startOffset, matches[0].endOffset).contains("ال"))
+        assertEquals("كتاب", ArabicSearchMatcher.arabicLightStem("والكتاب"))
+        assertEquals("مدرس", ArabicSearchMatcher.arabicLightStem("المدرسة"))
     }
 }

@@ -71,7 +71,7 @@ fun PdfPageItem(
     onTapHighlight: (PdfHighlight) -> Unit = {},
     onClearSelection: () -> Unit = {},
     onStrokeCompleted: (PdfInkStroke) -> Unit = {},
-    onEraseStroke: (String) -> Unit = {}
+    onReplaceErasedStroke: (String, List<PdfInkStroke>) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -307,7 +307,12 @@ fun PdfPageItem(
                     onStrokeCompleted = { displayStroke ->
                         onStrokeCompleted(PdfCropCoordinateMapper.mapStrokeToFull(displayStroke, activeCropBounds))
                     },
-                    onEraseStroke = onEraseStroke,
+                    onReplaceErasedStroke = { oldId, displayReplacements ->
+                        val mappedBack = displayReplacements.map {
+                            PdfCropCoordinateMapper.mapStrokeToFull(it, activeCropBounds)
+                        }
+                        onReplaceErasedStroke(oldId, mappedBack)
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
