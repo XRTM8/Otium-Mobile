@@ -154,6 +154,21 @@ class LibraryViewModel(
         }
     }
 
+    fun relinkDocument(context: Context, oldDoc: StoredDocument, newUri: Uri, onDone: (Uri, String) -> Unit) {
+        viewModelScope.launch {
+            val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(newUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: Exception) {}
+                documentStore.relinkDocument(oldDoc.uri, newUri, oldDoc.title)
+            }
+            _uiState.update { state ->
+                state.copy(deadUriCount = (state.deadUriCount - 1).coerceAtLeast(0))
+            }
+            onDone(finalUri, resolvedTitle)
+        }
+    }
+
     fun deleteSelected() {
         val selected = _uiState.value.selectedUris
         val targets = _uiState.value.documents.filter { it.uriString in selected }

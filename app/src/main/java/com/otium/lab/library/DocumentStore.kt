@@ -80,6 +80,8 @@ class DocumentStore(private val context: Context) {
         val colorIdx = getColumnIndex(OtiumDbHelper.COL_DOC_COLOR_MODE)
         val cropIdx = getColumnIndex(OtiumDbHelper.COL_DOC_CROP_MARGINS)
         val hashIdx = getColumnIndex(OtiumDbHelper.COL_DOC_HASH)
+        val contrastIdx = getColumnIndex(OtiumDbHelper.COL_DOC_CONTRAST)
+        val lockPanIdx = getColumnIndex(OtiumDbHelper.COL_DOC_LOCK_PAN)
         return StoredDocument(
             uriString = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_URI)),
             title = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_TITLE)),
@@ -92,7 +94,9 @@ class DocumentStore(private val context: Context) {
             readingLayout = if (layoutIdx >= 0) getString(layoutIdx) ?: "" else "",
             colorMode = if (colorIdx >= 0) getString(colorIdx) ?: "" else "",
             cropMargins = cropIdx >= 0 && getInt(cropIdx) == 1,
-            fileHash = if (hashIdx >= 0) getString(hashIdx) ?: "" else ""
+            fileHash = if (hashIdx >= 0) getString(hashIdx) ?: "" else "",
+            contrastLevel = if (contrastIdx >= 0) getFloat(contrastIdx).coerceIn(1.0f, 1.8f) else 1.0f,
+            lockHorizontalPan = lockPanIdx >= 0 && getInt(lockPanIdx) == 1
         )
     }
 
@@ -139,7 +143,9 @@ class DocumentStore(private val context: Context) {
                         readingLayout = saved?.readingLayout ?: "",
                         colorMode = saved?.colorMode ?: "",
                         cropMargins = saved?.cropMargins == true,
-                        fileHash = saved?.fileHash ?: ""
+                        fileHash = saved?.fileHash ?: "",
+                        contrastLevel = saved?.contrastLevel ?: 1.0f,
+                        lockHorizontalPan = saved?.lockHorizontalPan == true
                     )
                 )
             }
@@ -283,12 +289,16 @@ class DocumentStore(private val context: Context) {
         uri: Uri,
         readingLayout: String? = null,
         colorMode: String? = null,
-        cropMargins: Boolean? = null
+        cropMargins: Boolean? = null,
+        contrastLevel: Float? = null,
+        lockHorizontalPan: Boolean? = null
     ) {
         val values = ContentValues()
         if (readingLayout != null) values.put(OtiumDbHelper.COL_DOC_LAYOUT, readingLayout)
         if (colorMode != null) values.put(OtiumDbHelper.COL_DOC_COLOR_MODE, colorMode)
         if (cropMargins != null) values.put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (cropMargins) 1 else 0)
+        if (contrastLevel != null) values.put(OtiumDbHelper.COL_DOC_CONTRAST, contrastLevel.coerceIn(1.0f, 1.8f))
+        if (lockHorizontalPan != null) values.put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (lockHorizontalPan) 1 else 0)
         if (values.size() == 0) return
         val db = dbHelper.writableDatabase
         val rows = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
@@ -323,6 +333,8 @@ class DocumentStore(private val context: Context) {
                 put(OtiumDbHelper.COL_DOC_LAYOUT, oldDoc?.readingLayout ?: "")
                 put(OtiumDbHelper.COL_DOC_COLOR_MODE, oldDoc?.colorMode ?: "")
                 put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (oldDoc?.cropMargins == true) 1 else 0)
+                put(OtiumDbHelper.COL_DOC_CONTRAST, oldDoc?.contrastLevel ?: 1.0f)
+                put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (oldDoc?.lockHorizontalPan == true) 1 else 0)
             }
             db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
 

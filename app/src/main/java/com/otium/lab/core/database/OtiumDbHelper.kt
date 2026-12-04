@@ -10,7 +10,7 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 7
+        const val DATABASE_VERSION = 8
         private const val PREF_MIGRATION_STATE = "otium_db_migration"
         private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
@@ -27,6 +27,8 @@ class OtiumDbHelper(private val context: Context) :
         const val COL_DOC_COLOR_MODE = "color_mode"
         const val COL_DOC_CROP_MARGINS = "crop_margins"
         const val COL_DOC_HASH = "file_hash"
+        const val COL_DOC_CONTRAST = "contrast_level"
+        const val COL_DOC_LOCK_PAN = "lock_horizontal_pan"
 
         const val TABLE_INK_STROKES = "ink_strokes"
         const val COL_INK_ID = "id"
@@ -95,7 +97,9 @@ class OtiumDbHelper(private val context: Context) :
                 $COL_DOC_LAYOUT TEXT NOT NULL DEFAULT '',
                 $COL_DOC_COLOR_MODE TEXT NOT NULL DEFAULT '',
                 $COL_DOC_CROP_MARGINS INTEGER NOT NULL DEFAULT 0,
-                $COL_DOC_HASH TEXT NOT NULL DEFAULT ''
+                $COL_DOC_HASH TEXT NOT NULL DEFAULT '',
+                $COL_DOC_CONTRAST REAL NOT NULL DEFAULT 1.0,
+                $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0
             );
             """.trimIndent()
         )
@@ -164,6 +168,14 @@ class OtiumDbHelper(private val context: Context) :
             } catch (_: Exception) {}
             try {
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_docs_hash ON $TABLE_DOCUMENTS ($COL_DOC_HASH);")
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 8) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_CONTRAST REAL NOT NULL DEFAULT 1.0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0")
             } catch (_: Exception) {}
         }
     }

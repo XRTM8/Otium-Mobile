@@ -1,6 +1,8 @@
 package com.otium.lab.ui
 
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -13,13 +15,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.lab.core.database.BackupManager
 import com.otium.lab.ui.components.UpdateBanner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.otium.lab.ui.settings.SettingsViewModel
 import com.otium.lab.ui.settings.components.*
 import com.otium.lab.ui.theme.ThemePreferences
@@ -32,9 +39,31 @@ fun SettingsScreen(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val updateState by viewModel.updateState.collectAsState()
     val cacheBytes by viewModel.cacheBytes.collectAsState()
     val importedBytes by viewModel.importedBytes.collectAsState()
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) { BackupManager.exportToUri(context, uri) }
+                Toast.makeText(context, context.getString(if (ok) R.string.backup_export_success else R.string.backup_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val importBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val res = withContext(Dispatchers.IO) { BackupManager.importFromUri(context, uri) }
+                val msg = res.fold(
+                    onSuccess = { count -> context.getString(R.string.backup_import_success, count) },
+                    onFailure = { context.getString(R.string.backup_failed) }
+                )
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.refreshCacheSize()
@@ -103,6 +132,10 @@ fun SettingsScreen(
                     Toast.makeText(context, context.getString(R.string.cleanup_imported_done, removedCount), Toast.LENGTH_SHORT).show()
                 }
             }
+        )
+        BackupRestoreCard(
+            onExportBackup = { exportBackupLauncher.launch("otium_backup.json") },
+            onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
         )
 
         SettingsSectionLabel(text = stringResource(R.string.section_about))

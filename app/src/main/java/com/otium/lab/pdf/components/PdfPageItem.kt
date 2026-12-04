@@ -31,6 +31,7 @@ import com.otium.lab.pdf.model.PdfSearchMatch
 import com.otium.lab.pdf.model.PdfTextSpan
 import com.otium.lab.pdf.model.ReadingLayout
 import com.otium.lab.pdf.model.SepiaColorMatrix
+import com.otium.lab.pdf.model.buildPageColorMatrix
 import com.otium.lab.pdf.text.PdfSearchEngine
 import com.otium.lab.pdf.text.PdfTextExtractor
 import com.otium.lab.pdf.util.PdfCropCoordinateMapper
@@ -67,6 +68,7 @@ fun PdfPageItem(
     inkWidthNorm: Float = 0.004f,
     isInkEraserActive: Boolean = false,
     cropMargins: Boolean = false,
+    contrastLevel: Float = 1.0f,
     onSelectSpans: (List<PdfTextSpan>) -> Unit = {},
     onTapHighlight: (PdfHighlight) -> Unit = {},
     onClearSelection: () -> Unit = {},
@@ -175,10 +177,8 @@ fun PdfPageItem(
         }
     }
 
-    val colorFilter = when (pageColorMode) {
-        PageColorMode.AMOLED_BLACK -> ColorFilter.colorMatrix(InvertColorMatrix)
-        PageColorMode.SEPIA -> ColorFilter.colorMatrix(SepiaColorMatrix)
-        PageColorMode.ORIGINAL -> null
+    val colorFilter = remember(pageColorMode, contrastLevel) {
+        buildPageColorMatrix(pageColorMode, contrastLevel)?.let { ColorFilter.colorMatrix(it) }
     }
 
     val isHorizontal = readingLayout == ReadingLayout.HORIZONTAL

@@ -47,6 +47,7 @@ fun DocumentCard(
     onFolder: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onRelink: () -> Unit = {},
     onDelete: () -> Unit,
     onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -144,7 +145,7 @@ fun DocumentCard(
                         Text(text = dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
-                Box { DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onDelete = onDelete) }
+                Box { DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onRelink = if (thumbLoadFailed) onRelink else null, onDelete = onDelete) }
             }
             if (doc.totalPages > 0 && doc.lastPage > 1) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -176,6 +177,7 @@ fun DocumentGridCard(
     onFolder: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onRelink: () -> Unit = {},
     onDelete: () -> Unit,
     onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -223,7 +225,9 @@ fun DocumentGridCard(
                     modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
                 ) {
                     DocumentCardMenu(
-                        onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onDelete = onDelete,
+                        onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,
+                        onRelink = if (thumbLoadFailed) onRelink else null,
+                        onDelete = onDelete,
                         iconTint = Color.White
                     )
                 }

@@ -37,9 +37,11 @@ fun PdfDisplayOptionsSheet(
     isInkModeActive: Boolean = false,
     isTwoPageSpread: Boolean = false,
     cropMargins: Boolean = false,
+    contrastLevel: Float = 1.0f,
     isTtsSpeaking: Boolean = false,
     lockHorizontalPan: Boolean,
     onSelectColorMode: (PageColorMode) -> Unit,
+    onContrastChange: (Float) -> Unit = {},
     onSelectReadingLayout: (ReadingLayout) -> Unit,
     onToggleHorizontalDirection: () -> Unit,
     onToggleTwoPageSpread: () -> Unit = {},
@@ -116,6 +118,29 @@ fun PdfDisplayOptionsSheet(
                     }
                 }
             }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.contrast_boost_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (contrastLevel > 1.02f) {
+                    TextButton(onClick = { onContrastChange(1.0f) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text(text = stringResource(R.string.contrast_reset), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            Slider(
+                value = contrastLevel.coerceIn(1.0f, 1.8f),
+                onValueChange = onContrastChange,
+                valueRange = 1.0f..1.8f,
+                steps = 7
+            )
 
             Text(text = stringResource(R.string.reading_layout_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

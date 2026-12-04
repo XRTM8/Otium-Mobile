@@ -14,6 +14,7 @@ fun DocumentCardMenu(
     onRename: () -> Unit,
     onFolder: () -> Unit,
     onExport: () -> Unit,
+    onRelink: (() -> Unit)? = null,
     onDelete: () -> Unit,
     iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
@@ -31,6 +32,9 @@ fun DocumentCardMenu(
         DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, onClick = { showMenu = false; onFolder() }, leadingIcon = { Icon(Icons.Rounded.CreateNewFolder, contentDescription = null) })
         DropdownMenuItem(text = { Text(stringResource(R.string.rename_document)) }, onClick = { showMenu = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) })
         DropdownMenuItem(text = { Text(stringResource(R.string.export_downloads)) }, onClick = { showMenu = false; onExport() }, leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) })
+        if (onRelink != null) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.relink_file)) }, onClick = { showMenu = false; onRelink() }, leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) })
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         DropdownMenuItem(
             text = { Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error) },

@@ -246,4 +246,13 @@
     <string name="done">تم</string>
     <string name="dead_uris_banner">يوجد %1$d ملفات منتهية الصلاحية</string>
     <string name="clean_now">تنظيف</string>
+    <string name="contrast_boost_label">تعزيز التباين (للملازم المصورة)</string>
+    <string name="contrast_reset">إعادة ضبط</string>
+    <string name="backup_title">النسخ الاحتياطي والاستعادة</string>
+    <string name="backup_subtitle">حفظ أو استعادة المكتبة والتظليلات والملاحظات والرسوم</string>
+    <string name="backup_export_btn">تصدير نسخة</string>
+    <string name="backup_import_btn">استعادة</string>
+    <string name="backup_export_success">تم حفظ النسخة الاحتياطية بنجاح</string>
+    <string name="backup_import_success">تمت استعادة %1$d مستندات بنجاح</string>
+    <string name="backup_failed">تعذر إتمام عملية النسخ الاحتياطي</string>
 </resources>

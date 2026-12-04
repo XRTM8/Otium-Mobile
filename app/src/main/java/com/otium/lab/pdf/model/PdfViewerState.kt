@@ -72,6 +72,7 @@ class PdfViewerState(
     var isInkEraserActive by mutableStateOf(false)
     var isTwoPageSpread by mutableStateOf(false)
     var cropMargins by mutableStateOf(false)
+    var contrastLevel by mutableFloatStateOf(1.0f)
     var lockHorizontalPan by mutableStateOf(false)
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
@@ -432,6 +433,8 @@ fun rememberPdfViewerState(
                     }
                 }
                 state.cropMargins = storedDoc.cropMargins
+                state.contrastLevel = storedDoc.contrastLevel
+                state.lockHorizontalPan = storedDoc.lockHorizontalPan
             }
             val lastPage = storedDoc?.lastPage ?: 1
             val lastOffset = storedDoc?.scrollOffset ?: 0

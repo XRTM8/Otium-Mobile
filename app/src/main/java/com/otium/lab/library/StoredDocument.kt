@@ -17,7 +17,9 @@ data class StoredDocument(
     val readingLayout: String = "",
     val colorMode: String = "",
     val cropMargins: Boolean = false,
-    val fileHash: String = ""
+    val fileHash: String = "",
+    val contrastLevel: Float = 1.0f,
+    val lockHorizontalPan: Boolean = false
 ) {
     val uri: Uri get() = Uri.parse(uriString)
 }

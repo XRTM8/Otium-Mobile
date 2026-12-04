@@ -207,6 +207,7 @@ fun PdfViewerScreen(
             isInkEraserActive = state.isInkEraserActive,
             isTwoPageSpread = state.isTwoPageSpread,
             cropMargins = state.cropMargins,
+            contrastLevel = state.contrastLevel,
             selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, selectedPage = state.selectedPage,
             onViewportSizeChanged = { state.viewportSize = it },
             onSelectSpans = { p, spans -> state.lastOverlayInteractionMs = System.currentTimeMillis(); state.selectedPage = p; state.selectedHighlight = null; state.selectedSpans = spans },
@@ -272,6 +273,7 @@ fun PdfViewerScreen(
             isInkEraserActive = state.isInkEraserActive,
             isTwoPageSpread = state.isTwoPageSpread,
             cropMargins = state.cropMargins,
+            contrastLevel = state.contrastLevel,
             isTtsSpeaking = ttsController.isSpeaking,
             lockHorizontalPan = state.lockHorizontalPan, isBookmarked = isCurrentBookmarked,
             isSavedToLibrary = state.isSavedToLibrary,
@@ -326,6 +328,14 @@ fun PdfViewerScreen(
                     }
                 }
             },
+            onContrastChange = { newContrast ->
+                state.contrastLevel = newContrast.coerceIn(1.0f, 1.8f)
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, contrastLevel = state.contrastLevel)
+                    }
+                }
+            },
             onToggleHorizontalDirection = { state.isHorizontalRtl = !state.isHorizontalRtl },
             onToggleTwoPageSpread = {
                 pendingLayoutRestorePage = currentPage
@@ -365,7 +375,16 @@ fun PdfViewerScreen(
                     }
                 }
             },
-            onToggleLockHorizontalPan = { state.lockHorizontalPan = !state.lockHorizontalPan; if (state.lockHorizontalPan) state.offsetX = 0f },
+            onToggleLockHorizontalPan = {
+                val next = !state.lockHorizontalPan
+                state.lockHorizontalPan = next
+                if (next) state.offsetX = 0f
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, lockHorizontalPan = next)
+                    }
+                }
+            },
             onToggleBookmark = { state.toggleBookmark(scope, currentPage - 1) }, onDeleteBookmark = { state.deleteBookmark(scope, it) },
             onShareDocument = { state.shareDocument(scope) },
             onExportToDownloads = {

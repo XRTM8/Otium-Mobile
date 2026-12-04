@@ -246,4 +246,13 @@
     <string name="done">Done</string>
     <string name="dead_uris_banner">%1$d expired links found</string>
     <string name="clean_now">Clean up</string>
+    <string name="contrast_boost_label">Contrast Boost</string>
+    <string name="contrast_reset">Reset</string>
+    <string name="backup_title">Backup &amp; Restore</string>
+    <string name="backup_subtitle">Save or restore your library, highlights, notes, and drawings</string>
+    <string name="backup_export_btn">Export Backup</string>
+    <string name="backup_import_btn">Restore</string>
+    <string name="backup_export_success">Backup saved successfully</string>
+    <string name="backup_import_success">Restored %1$d documents</string>
+    <string name="backup_failed">Backup operation failed</string>
 </resources>

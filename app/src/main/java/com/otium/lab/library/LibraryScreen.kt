@@ -29,6 +29,7 @@ fun LibraryScreen(
     var documentToRename by remember { mutableStateOf<StoredDocument?>(null) }
     var documentToDelete by remember { mutableStateOf<StoredDocument?>(null) }
     var documentToFolder by remember { mutableStateOf<StoredDocument?>(null) }
+    var documentToRelink by remember { mutableStateOf<StoredDocument?>(null) }
     var showBatchFolderDialog by remember { mutableStateOf(false) }
 
     BackHandler(enabled = uiState.selectedUris.isNotEmpty()) { viewModel.clearSelection() }
@@ -36,6 +37,15 @@ fun LibraryScreen(
     val openPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             viewModel.importAndOpenDocument(context, uri, onOpenPdf)
+        }
+    }
+    val relinkPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val target = documentToRelink
+        documentToRelink = null
+        if (uri != null && target != null) {
+            viewModel.relinkDocument(context, target, uri) { finalUri, resolvedTitle ->
+                onOpenPdf(finalUri, resolvedTitle)
+            }
         }
     }
 
@@ -78,7 +88,9 @@ fun LibraryScreen(
                 doc = doc, isSelected = isSelected, modifier = modifier,
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
-                onExport = onDocExport, onDelete = { documentToDelete = doc },
+                onExport = onDocExport,
+                onRelink = { documentToRelink = doc; relinkPdfLauncher.launch(arrayOf("application/pdf")) },
+                onDelete = { documentToDelete = doc },
                 onThumbFailed = { viewModel.markUriInaccessible(doc.uriString) }
             )
         } else {
@@ -86,7 +98,9 @@ fun LibraryScreen(
                 doc = doc, isSelected = isSelected, modifier = modifier,
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
-                onExport = onDocExport, onDelete = { documentToDelete = doc },
+                onExport = onDocExport,
+                onRelink = { documentToRelink = doc; relinkPdfLauncher.launch(arrayOf("application/pdf")) },
+                onDelete = { documentToDelete = doc },
                 onThumbFailed = { viewModel.markUriInaccessible(doc.uriString) }
             )
         }
