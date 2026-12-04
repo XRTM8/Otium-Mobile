@@ -244,4 +244,6 @@
     <string name="permission_expired_badge">يحتاج إعادة ربط</string>
     <string name="grid_view_toggle">تبديل عرض الشبكة</string>
     <string name="done">تم</string>
+    <string name="dead_uris_banner">يوجد %1$d ملفات منتهية الصلاحية</string>
+    <string name="clean_now">تنظيف</string>
 </resources>

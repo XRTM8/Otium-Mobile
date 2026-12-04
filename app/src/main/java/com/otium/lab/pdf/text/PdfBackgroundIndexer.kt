@@ -39,7 +39,8 @@ object PdfBackgroundIndexer {
         uri: Uri,
         startPageIndex: Int,
         pageCount: Int,
-        maxPagesToPreindex: Int = 250
+        maxPagesToPreindex: Int = 250,
+        isBusyProvider: () -> Boolean = { false }
     ): Job {
         return scope.launch(Dispatchers.IO) {
             try {
@@ -50,6 +51,10 @@ object PdfBackgroundIndexer {
                 var processed = 0
                 for (pageIdx in order) {
                     if (!isActive || processed >= maxPagesToPreindex) break
+                    while (isActive && isBusyProvider()) {
+                        delay(220)
+                    }
+                    if (!isActive) break
                     if (pageIdx in alreadyCached) continue
                     extractor.extractPageText(uri, pageIdx)
                     processed++

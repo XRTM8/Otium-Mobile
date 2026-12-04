@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import com.otium.lab.R
 
@@ -13,12 +14,13 @@ fun DocumentCardMenu(
     onRename: () -> Unit,
     onFolder: () -> Unit,
     onExport: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    iconTint: Color = MaterialTheme.colorScheme.onSurfaceVariant
 ) {
     var showMenu by remember { mutableStateOf(false) }
 
     IconButton(onClick = { showMenu = true }) {
-        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.options), tint = iconTint)
     }
     DropdownMenu(
         expanded = showMenu,

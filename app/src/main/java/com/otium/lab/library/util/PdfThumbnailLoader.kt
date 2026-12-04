@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -18,6 +20,7 @@ object PdfThumbnailLoader {
 
     // In-memory cache for up to 60 fast document thumbnails (only ~50KB per thumbnail)
     private val memoryCache = LruCache<String, Bitmap>(60)
+    private val renderSemaphore = Semaphore(2)
 
     private fun getCacheKey(uri: Uri): String {
         val bytes = MessageDigest.getInstance("MD5").digest(uri.toString().toByteArray())
@@ -45,52 +48,54 @@ object PdfThumbnailLoader {
             } catch (_: Exception) {}
         }
 
-        // 2. Render page 0 using Android PdfRenderer
-        var pfd: ParcelFileDescriptor? = null
-        var renderer: PdfRenderer? = null
-        try {
-            pfd = if (uri.scheme == "file") {
-                ParcelFileDescriptor.open(File(uri.path ?: ""), ParcelFileDescriptor.MODE_READ_ONLY)
-            } else {
-                context.contentResolver.openFileDescriptor(uri, "r")
-            } ?: return@withContext null
-
-            renderer = PdfRenderer(pfd)
-            if (renderer.pageCount <= 0) return@withContext null
-
-            val page = renderer.openPage(0)
-            val bitmap = try {
-                val aspect = page.height.toFloat() / page.width.toFloat()
-                val width = targetWidth.coerceIn(120, 400)
-                val height = (width * aspect).toInt().coerceIn(120, 600)
-
-                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.WHITE)
-                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                bmp
-            } finally {
-                try { page.close() } catch (_: Exception) {}
-            }
-
-            // Save to disk cache atomically
+        // 2. Render page 0 using Android PdfRenderer (throttled to 2 concurrent renders)
+        renderSemaphore.withPermit {
+            var pfd: ParcelFileDescriptor? = null
+            var renderer: PdfRenderer? = null
             try {
-                val tmpFile = File(thumbDir, "$key.tmp")
-                FileOutputStream(tmpFile).use { out ->
-                    bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
-                }
-                if (!tmpFile.renameTo(diskFile)) {
-                    tmpFile.copyTo(diskFile, overwrite = true)
-                    tmpFile.delete()
-                }
-            } catch (_: Exception) {}
+                pfd = if (uri.scheme == "file") {
+                    ParcelFileDescriptor.open(File(uri.path ?: ""), ParcelFileDescriptor.MODE_READ_ONLY)
+                } else {
+                    context.contentResolver.openFileDescriptor(uri, "r")
+                } ?: return@withPermit null
 
-            memoryCache.put(key, bitmap)
-            bitmap
-        } catch (_: Exception) {
-            null
-        } finally {
-            try { renderer?.close() } catch (_: Exception) {}
-            try { pfd?.close() } catch (_: Exception) {}
+                renderer = PdfRenderer(pfd)
+                if (renderer.pageCount <= 0) return@withPermit null
+
+                val page = renderer.openPage(0)
+                val bitmap = try {
+                    val aspect = page.height.toFloat() / page.width.toFloat()
+                    val width = targetWidth.coerceIn(120, 400)
+                    val height = (width * aspect).toInt().coerceIn(120, 600)
+
+                    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    bmp
+                } finally {
+                    try { page.close() } catch (_: Exception) {}
+                }
+
+                // Save to disk cache atomically
+                try {
+                    val tmpFile = File(thumbDir, "$key.tmp")
+                    FileOutputStream(tmpFile).use { out ->
+                        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    }
+                    if (!tmpFile.renameTo(diskFile)) {
+                        tmpFile.copyTo(diskFile, overwrite = true)
+                        tmpFile.delete()
+                    }
+                } catch (_: Exception) {}
+
+                memoryCache.put(key, bitmap)
+                bitmap
+            } catch (_: Exception) {
+                null
+            } finally {
+                try { renderer?.close() } catch (_: Exception) {}
+                try { pfd?.close() } catch (_: Exception) {}
+            }
         }
     }
 

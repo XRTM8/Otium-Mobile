@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.otium.lab.library.util.DocumentExporter
 import com.otium.lab.library.util.PdfMerger
+import com.otium.lab.library.util.StorageCleanupHelper
 import com.otium.lab.ui.theme.ThemePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,7 @@ data class LibraryUiState(
     val selectedFolder: String? = null,
     val sortByName: Boolean = false,
     val isGridView: Boolean = false,
+    val deadUriCount: Int = 0,
     val selectedUris: Set<String> = emptySet(),
     val isMerging: Boolean = false
 ) {
@@ -42,6 +44,7 @@ class LibraryViewModel(
         LibraryUiState(isGridView = themePreferences?.libraryGridView?.value ?: false)
     )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
+    private val inaccessibleUris = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -56,10 +59,13 @@ class LibraryViewModel(
             val docs = withContext(Dispatchers.IO) { documentStore.getDocuments() }
             _uiState.update { state ->
                 val activeFolder = state.selectedFolder?.takeIf { folder -> docs.any { it.folder == folder } }
+                val activeUriSet = docs.map { it.uriString }.toSet()
+                inaccessibleUris.retainAll(activeUriSet)
                 state.copy(
                     documents = docs,
                     isInitialLoading = false,
-                    selectedFolder = activeFolder
+                    selectedFolder = activeFolder,
+                    deadUriCount = inaccessibleUris.size
                 )
             }
         }
@@ -84,6 +90,23 @@ class LibraryViewModel(
         val next = !it.isGridView
         themePreferences?.setLibraryGridView(next)
         it.copy(isGridView = next)
+    }
+
+    fun markUriInaccessible(uriString: String) {
+        if (inaccessibleUris.add(uriString)) {
+            _uiState.update { it.copy(deadUriCount = inaccessibleUris.size) }
+        }
+    }
+
+    fun cleanupDeadLinks(context: Context, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                StorageCleanupHelper.cleanupUnannotatedImportedAndDeadUris(context, documentStore)
+            }
+            inaccessibleUris.clear()
+            _uiState.update { it.copy(deadUriCount = 0) }
+            onDone(res.removedFiles + res.prunedDeadUris)
+        }
     }
 
     fun toggleSelection(uriString: String) = _uiState.update { state ->

@@ -1,14 +1,16 @@
 package com.otium.lab.library.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,6 +35,7 @@ fun LibraryPortraitContent(
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
     onToggleSort: () -> Unit,
+    onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
 ) {
@@ -68,6 +71,11 @@ fun LibraryPortraitContent(
                 )
             }
         }
+        if (uiState.deadUriCount > 0) {
+            item {
+                DeadLinksBanner(count = uiState.deadUriCount, onCleanup = onCleanupDeadLinks)
+            }
+        }
         if (uiState.isInitialLoading) {
             item { Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
         } else if (uiState.documents.isEmpty()) {
@@ -82,15 +90,46 @@ fun LibraryPortraitContent(
             }
             if (uiState.isGridView) {
                 items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->
-                    Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).animateItem(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         rowDocs.forEach { doc ->
-                            Box(modifier = Modifier.weight(1f)) { renderCard(doc, Modifier) }
+                            Box(modifier = Modifier.weight(1f).fillMaxHeight()) { renderCard(doc, Modifier) }
                         }
                         if (rowDocs.size == 1) Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             } else {
                 items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeadLinksBanner(count: Int, onCleanup: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = stringResource(R.string.dead_uris_banner, count),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            TextButton(onClick = onCleanup) {
+                Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(text = stringResource(R.string.clean_now), style = MaterialTheme.typography.labelMedium)
             }
         }
     }
@@ -111,6 +150,7 @@ fun LibraryLandscapeContent(
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
     onToggleSort: () -> Unit,
+    onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
 ) {
@@ -143,13 +183,19 @@ fun LibraryLandscapeContent(
                         sortByName = uiState.sortByName, showSortChip = uiState.documents.size > 1,
                         onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onToggleSort = onToggleSort
                     )
+                    if (uiState.deadUriCount > 0) {
+                        DeadLinksBanner(count = uiState.deadUriCount, onCleanup = onCleanupDeadLinks)
+                    }
                     if (filtered.isEmpty()) EmptyLibraryState(isFilteredEmpty = true)
                     else LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (uiState.isGridView) {
                             items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->
-                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).animateItem(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
                                     rowDocs.forEach { doc ->
-                                        Box(modifier = Modifier.weight(1f)) { renderCard(doc, Modifier) }
+                                        Box(modifier = Modifier.weight(1f).fillMaxHeight()) { renderCard(doc, Modifier) }
                                     }
                                     if (rowDocs.size == 1) Spacer(modifier = Modifier.weight(1f))
                                 }

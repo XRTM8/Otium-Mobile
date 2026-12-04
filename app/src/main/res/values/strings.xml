@@ -244,4 +244,6 @@
     <string name="permission_expired_badge">Relink needed</string>
     <string name="grid_view_toggle">Toggle grid view</string>
     <string name="done">Done</string>
+    <string name="dead_uris_banner">%1$d expired links found</string>
+    <string name="clean_now">Clean up</string>
 </resources>

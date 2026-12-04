@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +48,7 @@ fun DocumentCard(
     onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
+    onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -58,7 +61,9 @@ fun DocumentCard(
     LaunchedEffect(doc.uriString) {
         val loaded = PdfThumbnailLoader.loadThumbnail(context, doc.uri, targetWidth = 180)
         thumbnail = loaded
-        thumbLoadFailed = loaded == null && doc.uri.scheme == "content"
+        val failed = loaded == null && doc.uri.scheme == "content"
+        thumbLoadFailed = failed
+        if (failed) onThumbFailed()
     }
 
     Surface(
@@ -96,13 +101,13 @@ fun DocumentCard(
                         if (thumbLoadFailed) {
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
-                                color = MaterialTheme.colorScheme.errorContainer
+                                color = MaterialTheme.colorScheme.surfaceVariant
                             ) {
                                 Text(
                                     text = stringResource(R.string.permission_expired_badge),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     maxLines = 1
                                 )
@@ -172,6 +177,7 @@ fun DocumentGridCard(
     onRename: () -> Unit,
     onExport: () -> Unit,
     onDelete: () -> Unit,
+    onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -183,17 +189,19 @@ fun DocumentGridCard(
     LaunchedEffect(doc.uriString) {
         val loaded = PdfThumbnailLoader.loadThumbnail(context, doc.uri, targetWidth = 260)
         thumbnail = loaded
-        thumbLoadFailed = loaded == null && doc.uri.scheme == "content"
+        val failed = loaded == null && doc.uri.scheme == "content"
+        thumbLoadFailed = failed
+        if (failed) onThumbFailed()
     }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
         border = BorderStroke(if (isSelected) 1.5.dp else 0.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth().pressScale(scale).clip(RoundedCornerShape(16.dp))
+        modifier = modifier.fillMaxSize().pressScale(scale).clip(RoundedCornerShape(16.dp))
             .combinedClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick, onLongClick = onLongClick)
     ) {
-        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -209,8 +217,15 @@ fun DocumentGridCard(
                 } else {
                     Icon(if (doc.isScanned) Icons.Rounded.CameraAlt else Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
                 }
-                Box(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)) {
-                    DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onDelete = onDelete)
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.52f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
+                ) {
+                    DocumentCardMenu(
+                        onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onDelete = onDelete,
+                        iconTint = Color.White
+                    )
                 }
             }
             Text(
@@ -218,26 +233,33 @@ fun DocumentGridCard(
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
-            if (thumbLoadFailed) {
-                Text(
-                    text = stringResource(R.string.permission_expired_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 1
-                )
-            } else if (doc.totalPages > 0) {
-                val progress = (doc.lastPage.toFloat() / doc.totalPages.toFloat()).coerceIn(0f, 1f)
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    gapSize = 0.dp,
-                    drawStopIndicator = {}
-                )
+            Box(
+                modifier = Modifier.fillMaxWidth().height(18.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (thumbLoadFailed) {
+                    Text(
+                        text = stringResource(R.string.permission_expired_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                } else if (doc.totalPages > 0) {
+                    val progress = (doc.lastPage.toFloat() / doc.totalPages.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
+                }
             }
         }
     }

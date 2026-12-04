@@ -78,14 +78,16 @@ fun LibraryScreen(
                 doc = doc, isSelected = isSelected, modifier = modifier,
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
-                onExport = onDocExport, onDelete = { documentToDelete = doc }
+                onExport = onDocExport, onDelete = { documentToDelete = doc },
+                onThumbFailed = { viewModel.markUriInaccessible(doc.uriString) }
             )
         } else {
             DocumentCard(
                 doc = doc, isSelected = isSelected, modifier = modifier,
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
-                onExport = onDocExport, onDelete = { documentToDelete = doc }
+                onExport = onDocExport, onDelete = { documentToDelete = doc },
+                onThumbFailed = { viewModel.markUriInaccessible(doc.uriString) }
             )
         }
     }
@@ -118,6 +120,11 @@ fun LibraryScreen(
                 onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder, onToggleSort = viewModel::toggleSort,
+                onCleanupDeadLinks = {
+                    viewModel.cleanupDeadLinks(context) { removed ->
+                        Toast.makeText(context, context.getString(R.string.cleanup_imported_done, removed), Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }
             )
         } else {
@@ -126,6 +133,11 @@ fun LibraryScreen(
                 onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder, onToggleSort = viewModel::toggleSort,
+                onCleanupDeadLinks = {
+                    viewModel.cleanupDeadLinks(context) { removed ->
+                        Toast.makeText(context, context.getString(R.string.cleanup_imported_done, removed), Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }
             )
         }

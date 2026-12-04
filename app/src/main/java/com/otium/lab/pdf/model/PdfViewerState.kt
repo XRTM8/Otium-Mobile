@@ -463,6 +463,26 @@ fun rememberPdfViewerState(
         }
     }
 
+    LaunchedEffect(state.isLoaded, state.showControls) {
+        if (state.isLoaded && state.showControls) {
+            delay(2200)
+            val hasActiveUi = state.showSearch ||
+                state.showThumbnailsGrid ||
+                state.showReflowDialog ||
+                state.showJumpDialog ||
+                state.showNoteDialog ||
+                state.showTocDialog ||
+                state.showDisplaySheet ||
+                state.isSelectionModeActive ||
+                state.isInkModeActive ||
+                state.openError != null ||
+                state.isDraggingSlider
+            if (!hasActiveUi && System.currentTimeMillis() - state.lastOverlayInteractionMs >= 2000L) {
+                state.showControls = false
+            }
+        }
+    }
+
     LaunchedEffect(state.effectiveUri, state.isLoaded) {
         if (state.isLoaded) {
             delay(450)
@@ -472,7 +492,12 @@ fun rememberPdfViewerState(
                 extractor = textExtractor,
                 uri = state.effectiveUri,
                 startPageIndex = (state.savedPage - 1).coerceAtLeast(0),
-                pageCount = renderer.pageCount
+                pageCount = renderer.pageCount,
+                isBusyProvider = {
+                    listState.isScrollInProgress ||
+                        pagerState.isScrollInProgress ||
+                        state.targetScale > 1.05f
+                }
             )
         }
     }
