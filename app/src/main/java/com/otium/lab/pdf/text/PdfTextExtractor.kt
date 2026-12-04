@@ -47,7 +47,7 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
     override fun setPassword(password: String?) {
         if (documentPassword != password) {
             documentPassword = password
-            closeDocument()
+            closeDocument(deleteTempFile = true)
         }
     }
 
@@ -56,7 +56,7 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
         idleCloseJob = idleScope.launch {
             delay(30_000L)
             mutex.withLock {
-                closeDocument()
+                closeDocument(deleteTempFile = false)
             }
         }
     }
@@ -72,7 +72,7 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
             scheduleIdleClose()
             return cachedDocument
         }
-        closeDocument()
+        closeDocument(deleteTempFile = cachedUri != null && cachedUri != uri)
         return try {
             val pwd = documentPassword ?: ""
             val doc = if (uri.scheme == "file" && uri.path != null) {
@@ -95,11 +95,13 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
     private fun loadFromResolver(uri: Uri, password: String): PDDocument? {
         val cacheFile = tempFileFor(uri)
         return try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                java.io.FileOutputStream(cacheFile).use { output ->
-                    input.copyTo(output)
-                }
-            } ?: return null
+            if (!cacheFile.exists() || cacheFile.length() == 0L) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    java.io.FileOutputStream(cacheFile).use { output ->
+                        input.copyTo(output)
+                    }
+                } ?: return null
+            }
             cachedTempFile = cacheFile
             PDDocument.load(cacheFile, password, MemoryUsageSetting.setupTempFileOnly())
         } catch (_: Exception) {
@@ -109,12 +111,14 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
         }
     }
 
-    private fun closeDocument() {
+    private fun closeDocument(deleteTempFile: Boolean = false) {
         try { cachedDocument?.close() } catch (_: Exception) {}
         cachedDocument = null
         cachedUri = null
-        try { cachedTempFile?.delete() } catch (_: Exception) {}
-        cachedTempFile = null
+        if (deleteTempFile) {
+            try { cachedTempFile?.delete() } catch (_: Exception) {}
+            cachedTempFile = null
+        }
     }
 
     suspend fun <T> withDocument(uri: Uri, block: (PDDocument) -> T): T? = withContext(Dispatchers.IO) {
@@ -173,7 +177,7 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
         idleCloseJob?.cancel()
         pageSpanCache.evictAll()
         pageTextCache.evictAll()
-        closeDocument()
+        closeDocument(deleteTempFile = true)
     }
 
     companion object {

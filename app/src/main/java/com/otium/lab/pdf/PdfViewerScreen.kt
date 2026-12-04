@@ -143,8 +143,10 @@ fun PdfViewerScreen(
     }
     LaunchedEffect(currentPage, state.isLoaded, state.renderer.pageCount) {
         if (state.isLoaded && state.renderer.pageCount > 0) {
-            state.renderer.prefetchPage(currentPage)
-            state.renderer.prefetchPage(currentPage - 2)
+            delay(180)
+            val prefetchWidth = (state.viewportSize.width.takeIf { it > 0 } ?: 1080).coerceIn(720, 2048)
+            state.renderer.prefetchPage(currentPage, prefetchWidth)
+            state.renderer.prefetchPage(currentPage - 2, prefetchWidth)
         }
     }
     LaunchedEffect(state.activeUri, state.isLoaded, state.hasRestoredPosition, state.isSavedToLibrary) {

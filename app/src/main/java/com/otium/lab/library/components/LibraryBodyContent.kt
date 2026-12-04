@@ -89,7 +89,11 @@ fun LibraryPortraitContent(
                 }
             }
             if (uiState.isGridView) {
-                items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->
+                items(
+                    items = listDocuments.chunked(2),
+                    key = { row -> row.joinToString("_") { it.uriString } },
+                    contentType = { "doc_grid_row" }
+                ) { rowDocs ->
                     Row(
                         modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max).animateItem(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -101,7 +105,11 @@ fun LibraryPortraitContent(
                     }
                 }
             } else {
-                items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+                items(
+                    items = listDocuments,
+                    key = { it.uriString },
+                    contentType = { "doc_list_item" }
+                ) { doc -> renderCard(doc, Modifier.animateItem()) }
             }
         }
     }

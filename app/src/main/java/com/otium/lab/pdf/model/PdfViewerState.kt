@@ -455,8 +455,31 @@ fun rememberPdfViewerState(
             state.errorMessage = e.localizedMessage ?: context.getString(R.string.error_invalid_pdf)
         }
     }
-    DisposableEffect(uri) {
+    DisposableEffect(context, uri) {
+        val callbacks = object : android.content.ComponentCallbacks2 {
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onTrimMemory(level: Int) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+                ) {
+                    val keepIdx = (listState.firstVisibleItemIndex).coerceAtLeast(0)
+                    renderer.trimMemory(keepPageIndex = keepIdx)
+                    com.otium.lab.library.util.PdfThumbnailLoader.trimMemory()
+                }
+            }
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {}
+
+            @Suppress("OVERRIDE_DEPRECATION")
+            override fun onLowMemory() {
+                renderer.trimMemory(keepPageIndex = null)
+                com.otium.lab.library.util.PdfThumbnailLoader.trimMemory()
+            }
+        }
+        context.registerComponentCallbacks(callbacks)
         onDispose {
+            context.unregisterComponentCallbacks(callbacks)
             state.searchJob?.cancel()
             renderer.close()
             textExtractor.clearCache()

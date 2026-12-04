@@ -21,7 +21,8 @@ import java.io.FileOutputStream
 class OtiumReaderInstrumentationTest {
 
     @Test
-    fun nativePdfRendererOpensRendersAndCropsRealPdf() = runBlocking {
+    fun nativePdfRendererOpensRendersAndCropsRealPdf() {
+        runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sampleFile = File(context.cacheDir, "inst_sample.pdf")
         val doc = PdfDocument()
@@ -53,6 +54,7 @@ class OtiumReaderInstrumentationTest {
         } finally {
             renderer.close()
             sampleFile.delete()
+        }
         }
     }
 }

@@ -37,10 +37,13 @@ object PdfThumbnailLoader {
         val thumbDir = File(context.cacheDir, "pdf_thumbnails").apply { if (!exists()) mkdirs() }
         val diskFile = File(thumbDir, "$key.jpg")
 
-        // 1. Try loading from disk cache
+        // 1. Try loading from disk cache (RGB_565 uses half the RAM of ARGB_8888)
         if (diskFile.exists() && diskFile.length() > 0) {
             try {
-                val diskBitmap = BitmapFactory.decodeFile(diskFile.absolutePath)
+                val opts = BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+                val diskBitmap = BitmapFactory.decodeFile(diskFile.absolutePath, opts)
                 if (diskBitmap != null) {
                     memoryCache.put(key, diskBitmap)
                     return@withContext diskBitmap

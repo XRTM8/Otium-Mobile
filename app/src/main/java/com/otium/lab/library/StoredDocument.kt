@@ -1,7 +1,9 @@
 package com.otium.lab.library
 
 import android.net.Uri
+import androidx.compose.runtime.Immutable
 
+@Immutable
 data class StoredDocument(
     val uriString: String,
     val title: String,
