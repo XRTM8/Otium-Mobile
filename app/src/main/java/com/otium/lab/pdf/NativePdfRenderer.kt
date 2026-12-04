@@ -38,7 +38,7 @@ sealed class PdfOpenException(message: String, cause: Throwable? = null) : Excep
         PdfOpenException(message, cause)
 }
 
-class NativePdfRenderer(private val context: Context) : AutoCloseable {
+class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
 
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var renderer: PdfRenderer? = null
@@ -66,10 +66,10 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
     var defaultAspectRatio by mutableFloatStateOf(0.707f)
         private set
 
-    var pageCount by mutableIntStateOf(0)
+    override var pageCount by mutableIntStateOf(0)
         private set
 
-    var documentUri: Uri? = null
+    override var documentUri: Uri? = null
         private set
 
     var effectiveUri: Uri? = null
@@ -78,9 +78,9 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
     var documentName: String = ""
         private set
 
-    fun getAspectRatio(pageIndex: Int): Float = aspectRatios[pageIndex] ?: defaultAspectRatio
+    override fun getAspectRatio(pageIndex: Int): Float = aspectRatios[pageIndex] ?: defaultAspectRatio
 
-    fun open(uri: Uri, name: String = "Untitled PDF", password: String? = null) {
+    override fun open(uri: Uri, name: String, password: String?) {
         close()
         renderExecutor = Executors.newSingleThreadExecutor()
         renderDispatcher = renderExecutor.asCoroutineDispatcher()
@@ -92,7 +92,6 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         val useNativeAndroid15Password = password != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
         if (password != null && !useNativeAndroid15Password) {
             openTargetUri = decryptToTempUri(uri, password)
-            this.effectiveUri = openTargetUri
         }
 
         val pfd = try {
@@ -108,12 +107,20 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
                     ?: throw PdfOpenException.PermissionDenied()
             }
         } catch (e: PdfOpenException) {
+            runCatching { decryptedTempFile?.delete() }
+            decryptedTempFile = null
             throw e
         } catch (e: SecurityException) {
+            runCatching { decryptedTempFile?.delete() }
+            decryptedTempFile = null
             throw PdfOpenException.PermissionDenied(e)
         } catch (e: FileNotFoundException) {
+            runCatching { decryptedTempFile?.delete() }
+            decryptedTempFile = null
             throw PdfOpenException.PermissionDenied(e)
         } catch (e: Exception) {
+            runCatching { decryptedTempFile?.delete() }
+            decryptedTempFile = null
             val msg = e.message.orEmpty()
             if (openTargetUri.scheme == "content" ||
                 msg.contains("No content provider", ignoreCase = true) ||
@@ -124,6 +131,9 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
             }
             throw PdfOpenException.InvalidDocument(e.localizedMessage ?: "Failed to open document", e)
         }
+        // Unlink temporary decrypted file from cacheDir immediately while open ParcelFileDescriptor keeps the inode alive
+        runCatching { decryptedTempFile?.delete() }
+        decryptedTempFile = null
 
         try {
             val r = if (useNativeAndroid15Password && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
@@ -162,7 +172,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun renderPage(pageIndex: Int, targetWidth: Int = 1080): Bitmap {
+    override suspend fun renderPage(pageIndex: Int, targetWidth: Int): Bitmap {
         val clampedWidth = targetWidth.coerceIn(300, 3200)
         val cached = pageCache.get(pageIndex)
         if (cached != null && !cached.isRecycled && cached.width >= (clampedWidth * 0.85f).toInt()) {
@@ -202,13 +212,13 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun renderRegion(
+    override suspend fun renderRegion(
         pageIndex: Int,
         normLeft: Float,
         normTop: Float,
         normRight: Float,
         normBottom: Float,
-        targetWidth: Int = 1440
+        targetWidth: Int
     ): Bitmap? {
         if (renderExecutor.isShutdown) return null
         val l = normLeft.coerceIn(0f, 0.95f)
@@ -246,7 +256,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun renderThumbnail(pageIndex: Int, targetWidth: Int = 220): Bitmap {
+    override suspend fun renderThumbnail(pageIndex: Int, targetWidth: Int): Bitmap {
         val cached = thumbCache.get(pageIndex)
         if (cached != null && !cached.isRecycled) return cached
         if (renderExecutor.isShutdown) throw IllegalStateException("PdfRenderer is closed")
@@ -312,7 +322,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         runCatching { renderPage(pageIndex, targetWidth) }
     }
 
-    fun trimMemory(keepPageIndex: Int? = null) {
+    override fun trimMemory(keepPageIndex: Int?) {
         thumbCache.evictAll()
         tileCache.evictAll()
         if (keepPageIndex == null) {

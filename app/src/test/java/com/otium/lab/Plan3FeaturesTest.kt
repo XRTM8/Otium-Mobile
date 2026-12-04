@@ -18,6 +18,7 @@ import com.otium.lab.pdf.model.PdfInkStroke
 import com.otium.lab.pdf.model.PdfTextSpan
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.text.PdfBackgroundIndexer
 import com.otium.lab.pdf.text.PdfColumnLayoutAnalyzer
 import com.otium.lab.pdf.text.PdfTextCacheStore
 import com.otium.lab.pdf.util.PdfCropCoordinateMapper
@@ -265,5 +266,12 @@ class Plan3FeaturesTest {
         assertNull(textCacheStore.getPageText(oldUri, 0))
 
         documentStore.deleteDocument(documentStore.getDocument(newUri)!!)
+    }
+
+    @Test
+    fun backgroundIndexerSpiralOrderCoversAllPagesFromCenter() {
+        val order = PdfBackgroundIndexer.buildSpiralOrder(startPageIndex = 3, pageCount = 6)
+        assertEquals(listOf(3, 4, 2, 5, 1, 0), order)
+        assertTrue(PdfBackgroundIndexer.buildSpiralOrder(0, 0).isEmpty())
     }
 }

@@ -80,6 +80,13 @@ object StorageCleanupHelper {
             }
         }
 
+        // Also prune any orphaned annotations whose parent document no longer exists
+        runCatching {
+            db.execSQL("DELETE FROM ${OtiumDbHelper.TABLE_HIGHLIGHTS} WHERE ${OtiumDbHelper.COL_HL_URI} NOT IN (SELECT ${OtiumDbHelper.COL_DOC_URI} FROM ${OtiumDbHelper.TABLE_DOCUMENTS})")
+            db.execSQL("DELETE FROM ${OtiumDbHelper.TABLE_BOOKMARKS} WHERE ${OtiumDbHelper.COL_BM_URI} NOT IN (SELECT ${OtiumDbHelper.COL_DOC_URI} FROM ${OtiumDbHelper.TABLE_DOCUMENTS})")
+            db.execSQL("DELETE FROM ${OtiumDbHelper.TABLE_INK_STROKES} WHERE ${OtiumDbHelper.COL_INK_URI} NOT IN (SELECT ${OtiumDbHelper.COL_DOC_URI} FROM ${OtiumDbHelper.TABLE_DOCUMENTS})")
+        }
+
         return CleanupResult(removedFiles, freedBytes, prunedDeadUris)
     }
 

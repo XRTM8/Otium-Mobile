@@ -63,12 +63,19 @@ fun PdfViewerScreen(
         }
     }
 
+    var spreadFocusOffset by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state.pagerState.currentPage) {
+        if (state.pagerState.isScrollInProgress) {
+            spreadFocusOffset = 0
+        }
+    }
+
     val currentPage by remember {
         derivedStateOf {
             if (state.renderer.pageCount <= 0) 1
             else if (state.readingLayout == ReadingLayout.VERTICAL) (state.listState.firstVisibleItemIndex + 1).coerceAtMost(state.renderer.pageCount)
             else {
-                val pageNum = if (state.isTwoPageSpread) (state.pagerState.currentPage * 2) + 1 else state.pagerState.currentPage + 1
+                val pageNum = if (state.isTwoPageSpread) (state.pagerState.currentPage * 2) + 1 + spreadFocusOffset else state.pagerState.currentPage + 1
                 pageNum.coerceAtMost(state.renderer.pageCount)
             }
         }
@@ -77,6 +84,7 @@ fun PdfViewerScreen(
 
     fun scrollTo(idx: Int) {
         val target = idx.coerceIn(0, (state.renderer.pageCount - 1).coerceAtLeast(0))
+        spreadFocusOffset = if (state.isTwoPageSpread) target % 2 else 0
         scope.launch {
             if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.animateScrollToItem(target)
             else {
@@ -106,7 +114,10 @@ fun PdfViewerScreen(
         if (state.isLoaded && restorePage != null && state.renderer.pageCount > 0) {
             val idx = (restorePage - 1).coerceIn(0, state.renderer.pageCount - 1)
             if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.scrollToItem(idx)
-            else state.pagerState.scrollToPage(if (state.isTwoPageSpread) idx / 2 else idx)
+            else {
+                spreadFocusOffset = if (state.isTwoPageSpread) idx % 2 else 0
+                state.pagerState.scrollToPage(if (state.isTwoPageSpread) idx / 2 else idx)
+            }
             pendingLayoutRestorePage = null
         }
     }

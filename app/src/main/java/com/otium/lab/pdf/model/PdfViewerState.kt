@@ -25,6 +25,7 @@ import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.PdfOpenException
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.text.PdfBackgroundIndexer
 import com.otium.lab.pdf.text.PdfOutlineExtractor
 import com.otium.lab.pdf.text.PdfSearchEngine
 import com.otium.lab.pdf.text.PdfTextExtractor
@@ -397,6 +398,7 @@ fun rememberPdfViewerState(
         try {
             val targetUri = state.activeUri
             val password = state.pdfPassword
+            textExtractor.setPassword(password)
             val (storedDoc, highlights, bookmarks, strokes) = withContext(Dispatchers.IO) {
                 renderer.open(targetUri, title, password)
                 val doc = container.documentStore.getDocument(targetUri)
@@ -462,6 +464,13 @@ fun rememberPdfViewerState(
         if (state.isLoaded) {
             delay(450)
             state.outline = PdfOutlineExtractor.extractOutline(textExtractor, state.effectiveUri)
+            PdfBackgroundIndexer.startIndexing(
+                scope = this,
+                extractor = textExtractor,
+                uri = state.effectiveUri,
+                startPageIndex = (state.savedPage - 1).coerceAtLeast(0),
+                pageCount = renderer.pageCount
+            )
         }
     }
 

@@ -30,3 +30,6 @@ Cargo.lock.backup
 # Signing keystores (keep out of git)
 *.jks
 *.keystore
+
+# Local agent attachments
+.codex-attachments/

@@ -3,13 +3,19 @@ package com.otium.lab.pdf.text
 import android.content.Context
 import android.net.Uri
 import android.util.LruCache
+import com.otium.lab.pdf.PdfTextBackend
 import com.otium.lab.pdf.model.PdfTextSpan
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -19,7 +25,7 @@ import java.security.MessageDigest
 import kotlin.math.max
 import kotlin.math.min
 
-class PdfTextExtractor(private val context: Context) : AutoCloseable {
+class PdfTextExtractor(private val context: Context) : PdfTextBackend {
 
     init {
         try {
@@ -28,12 +34,32 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     }
 
     private val mutex = Mutex()
+    private val idleScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private var idleCloseJob: Job? = null
+    private var documentPassword: String? = null
     private val textCacheStore = PdfTextCacheStore(context)
     private val pageSpanCache = LruCache<Int, List<PdfTextSpan>>(40)
     private val pageTextCache = LruCache<Int, String>(200)
     private var cachedDocument: PDDocument? = null
     private var cachedUri: Uri? = null
     private var cachedTempFile: File? = null
+
+    override fun setPassword(password: String?) {
+        if (documentPassword != password) {
+            documentPassword = password
+            closeDocument()
+        }
+    }
+
+    private fun scheduleIdleClose() {
+        idleCloseJob?.cancel()
+        idleCloseJob = idleScope.launch {
+            delay(30_000L)
+            mutex.withLock {
+                closeDocument()
+            }
+        }
+    }
 
     private fun tempFileFor(uri: Uri): File {
         val digest = MessageDigest.getInstance("MD5").digest(uri.toString().toByteArray())
@@ -42,18 +68,23 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     }
 
     private fun getOrLoadDocument(uri: Uri): PDDocument? {
-        if (cachedUri == uri && cachedDocument != null) return cachedDocument
+        if (cachedUri == uri && cachedDocument != null) {
+            scheduleIdleClose()
+            return cachedDocument
+        }
         closeDocument()
         return try {
+            val pwd = documentPassword ?: ""
             val doc = if (uri.scheme == "file" && uri.path != null) {
                 val f = File(uri.path!!)
-                if (f.exists()) PDDocument.load(f, MemoryUsageSetting.setupTempFileOnly()) else loadFromResolver(uri)
+                if (f.exists()) PDDocument.load(f, pwd, MemoryUsageSetting.setupTempFileOnly()) else loadFromResolver(uri, pwd)
             } else {
-                loadFromResolver(uri)
+                loadFromResolver(uri, pwd)
             }
             if (doc != null) {
                 cachedDocument = doc
                 cachedUri = uri
+                scheduleIdleClose()
             }
             doc
         } catch (_: Exception) {
@@ -61,7 +92,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         }
     }
 
-    private fun loadFromResolver(uri: Uri): PDDocument? {
+    private fun loadFromResolver(uri: Uri, password: String): PDDocument? {
         val cacheFile = tempFileFor(uri)
         return try {
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -70,7 +101,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
                 }
             } ?: return null
             cachedTempFile = cacheFile
-            PDDocument.load(cacheFile, MemoryUsageSetting.setupTempFileOnly())
+            PDDocument.load(cacheFile, password, MemoryUsageSetting.setupTempFileOnly())
         } catch (_: Exception) {
             runCatching { cacheFile.delete() }
             cachedTempFile = null
@@ -97,7 +128,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun extractPageText(uri: Uri, pageIndex: Int): String = withContext(Dispatchers.IO) {
+    override suspend fun extractPageText(uri: Uri, pageIndex: Int): String = withContext(Dispatchers.IO) {
         if (cachedUri == uri) {
             pageTextCache.get(pageIndex)?.let { return@withContext it }
         }
@@ -108,7 +139,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         cachedMapOrLoad(uri, pageIndex)
     }
 
-    fun getBulkCachedTexts(uri: Uri): Map<Int, String> = textCacheStore.getAllPagesForDocument(uri)
+    override fun getBulkCachedTexts(uri: Uri): Map<Int, String> = textCacheStore.getAllPagesForDocument(uri)
 
     private suspend fun cachedMapOrLoad(uri: Uri, pageIndex: Int): String = mutex.withLock {
         if (cachedUri == uri) {
@@ -138,7 +169,8 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         }
     }
 
-    fun clearCache() {
+    override fun clearCache() {
+        idleCloseJob?.cancel()
         pageSpanCache.evictAll()
         pageTextCache.evictAll()
         closeDocument()
@@ -158,7 +190,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
 
     override fun close() = clearCache()
 
-    suspend fun extractPageSpans(uri: Uri, pageIndex: Int): List<PdfTextSpan> = withContext(Dispatchers.IO) {
+    override suspend fun extractPageSpans(uri: Uri, pageIndex: Int): List<PdfTextSpan> = withContext(Dispatchers.IO) {
         if (cachedUri == uri) {
             pageSpanCache.get(pageIndex)?.let { return@withContext it }
         }

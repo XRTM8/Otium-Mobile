@@ -82,6 +82,13 @@ fun PdfPageItem(
     var isLoading by remember(uri, pageIndex) { mutableStateOf(true) }
     var pageSpans by remember(uri, pageIndex) { mutableStateOf<List<PdfTextSpan>>(emptyList()) }
 
+    DisposableEffect(uri, pageIndex) {
+        onDispose {
+            zoomTileBitmap = null
+            zoomTileRegion = null
+        }
+    }
+
     LaunchedEffect(uri, pageIndex, renderTargetWidth, cropMargins) {
         if (pageBitmap == null) isLoading = true
         try {
