@@ -5,8 +5,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -25,6 +27,8 @@ fun UpdateBanner(
     updateState: UpdateState,
     onDownload: (UpdateInfo) -> Unit,
     onInstall: (File) -> Unit,
+    onRetry: () -> Unit = {},
+    onDismiss: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -66,12 +70,17 @@ fun UpdateBanner(
                                 )
                                 if (updateState.update.notes.isNotBlank()) {
                                     Text(
-                                        text = updateState.update.notes.take(80),
+                                        text = updateState.update.notes.trim(),
+                                        maxLines = 2,
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(36.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dismiss), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
                             Button(
                                 onClick = { onDownload(updateState.update) },
                                 shape = RoundedCornerShape(10.dp),
@@ -86,19 +95,24 @@ fun UpdateBanner(
                     }
                     is UpdateState.Downloading -> {
                         Column {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = stringResource(R.string.update_downloading),
                                     style = MaterialTheme.typography.bodySmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                Text(
-                                    text = "${updateState.downloadedMb} / ${updateState.totalMb} MB",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.update_size_mb, updateState.downloadedMb, updateState.totalMb),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    TextButton(onClick = onDismiss, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp), modifier = Modifier.height(28.dp)) {
+                                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                }
                             }
                             Spacer(modifier = Modifier.height(10.dp))
                             LinearProgressIndicator(
@@ -136,7 +150,22 @@ fun UpdateBanner(
                         }
                     }
                     is UpdateState.Error -> {
-                        Text(updateState.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                updateState.message,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onRetry, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.retry), style = MaterialTheme.typography.labelMedium)
+                            }
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.dismiss), modifier = Modifier.size(16.dp))
+                            }
+                        }
                     }
                     else -> Unit
                 }

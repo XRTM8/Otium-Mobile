@@ -10,7 +10,7 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 8
+        const val DATABASE_VERSION = 9
         private const val PREF_MIGRATION_STATE = "otium_db_migration"
         private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
@@ -29,6 +29,9 @@ class OtiumDbHelper(private val context: Context) :
         const val COL_DOC_HASH = "file_hash"
         const val COL_DOC_CONTRAST = "contrast_level"
         const val COL_DOC_LOCK_PAN = "lock_horizontal_pan"
+        const val COL_DOC_FAVORITE = "is_favorite"
+        const val COL_DOC_HORIZONTAL_RTL = "horizontal_rtl"
+        const val COL_DOC_TWO_PAGE_SPREAD = "two_page_spread"
 
         const val TABLE_INK_STROKES = "ink_strokes"
         const val COL_INK_ID = "id"
@@ -99,7 +102,10 @@ class OtiumDbHelper(private val context: Context) :
                 $COL_DOC_CROP_MARGINS INTEGER NOT NULL DEFAULT 0,
                 $COL_DOC_HASH TEXT NOT NULL DEFAULT '',
                 $COL_DOC_CONTRAST REAL NOT NULL DEFAULT 1.0,
-                $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0
+                $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0,
+                $COL_DOC_FAVORITE INTEGER NOT NULL DEFAULT 0,
+                $COL_DOC_HORIZONTAL_RTL INTEGER NOT NULL DEFAULT -1,
+                $COL_DOC_TWO_PAGE_SPREAD INTEGER NOT NULL DEFAULT 0
             );
             """.trimIndent()
         )
@@ -176,6 +182,17 @@ class OtiumDbHelper(private val context: Context) :
             } catch (_: Exception) {}
             try {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 9) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_FAVORITE INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_HORIZONTAL_RTL INTEGER NOT NULL DEFAULT -1")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_TWO_PAGE_SPREAD INTEGER NOT NULL DEFAULT 0")
             } catch (_: Exception) {}
         }
     }

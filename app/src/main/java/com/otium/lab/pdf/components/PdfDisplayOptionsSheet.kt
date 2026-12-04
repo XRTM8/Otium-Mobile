@@ -5,13 +5,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,17 +39,22 @@ fun PdfDisplayOptionsSheet(
     isTwoPageSpread: Boolean = false,
     cropMargins: Boolean = false,
     contrastLevel: Float = 1.0f,
+    brightnessOverride: Float? = null,
+    keepScreenOn: Boolean = false,
+    isOrientationLocked: Boolean = false,
     isTtsSpeaking: Boolean = false,
     lockHorizontalPan: Boolean,
     onSelectColorMode: (PageColorMode) -> Unit,
     onContrastChange: (Float) -> Unit = {},
+    onBrightnessChange: (Float?) -> Unit = {},
+    onToggleKeepScreenOn: () -> Unit = {},
+    onToggleOrientationLock: () -> Unit = {},
     onSelectReadingLayout: (ReadingLayout) -> Unit,
     onToggleHorizontalDirection: () -> Unit,
     onToggleTwoPageSpread: () -> Unit = {},
     onToggleCropMargins: () -> Unit = {},
     onToggleSelectionMode: () -> Unit,
     onToggleInkMode: () -> Unit = {},
-    onUndoInkStroke: () -> Unit = {},
     onToggleTts: () -> Unit = {},
     onToggleLockHorizontalPan: () -> Unit,
     onOpenSearch: () -> Unit,
@@ -57,9 +63,16 @@ fun PdfDisplayOptionsSheet(
     onExportToDownloads: () -> Unit = {},
     onPrintDocument: () -> Unit = {},
     onShareDocument: () -> Unit,
+    onOpenInLibrary: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -142,6 +155,28 @@ fun PdfDisplayOptionsSheet(
                 steps = 7
             )
 
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.brightness_label),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (brightnessOverride != null) {
+                    TextButton(onClick = { onBrightnessChange(null) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                        Text(text = stringResource(R.string.brightness_auto), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+            }
+            Slider(
+                value = (brightnessOverride ?: 0.5f).coerceIn(0.05f, 1.0f),
+                onValueChange = { onBrightnessChange(it) },
+                valueRange = 0.05f..1.0f
+            )
+
             Text(text = stringResource(R.string.reading_layout_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 ReadingLayout.entries.forEach { layout ->
@@ -199,21 +234,26 @@ fun PdfDisplayOptionsSheet(
                 checked = isInkModeActive,
                 onToggle = { onToggleInkMode(); onDismiss() }
             )
-            if (isInkModeActive) {
-                SheetActionRow(
-                    icon = Icons.AutoMirrored.Rounded.Undo,
-                    title = stringResource(R.string.ink_undo),
-                    subtitle = stringResource(R.string.ink_mode_title),
-                    active = false,
-                    onClick = { onUndoInkStroke() }
-                )
-            }
             SheetSwitchRow(
                 icon = Icons.Rounded.Lock,
                 title = stringResource(R.string.pan_lock_title),
                 subtitle = stringResource(R.string.pan_lock_subtitle),
                 checked = lockHorizontalPan,
                 onToggle = onToggleLockHorizontalPan
+            )
+            SheetSwitchRow(
+                icon = Icons.Rounded.WbSunny,
+                title = stringResource(R.string.pref_keep_screen_on),
+                subtitle = stringResource(R.string.pref_keep_screen_on_sub),
+                checked = keepScreenOn,
+                onToggle = onToggleKeepScreenOn
+            )
+            SheetSwitchRow(
+                icon = Icons.Rounded.ScreenLockRotation,
+                title = stringResource(R.string.orientation_lock_title),
+                subtitle = stringResource(R.string.orientation_lock_subtitle),
+                checked = isOrientationLocked,
+                onToggle = onToggleOrientationLock
             )
             SheetActionRow(
                 icon = Icons.Rounded.Download,
@@ -225,7 +265,7 @@ fun PdfDisplayOptionsSheet(
             SheetActionRow(
                 icon = Icons.Rounded.Print,
                 title = stringResource(R.string.print_document),
-                subtitle = stringResource(R.string.share_doc_subtitle),
+                subtitle = stringResource(R.string.print_doc_subtitle),
                 active = false,
                 onClick = { onDismiss(); onPrintDocument() }
             )
@@ -236,6 +276,15 @@ fun PdfDisplayOptionsSheet(
                 active = false,
                 onClick = { onDismiss(); onShareDocument() }
             )
+            if (onOpenInLibrary != null) {
+                SheetActionRow(
+                    icon = Icons.Rounded.LibraryBooks,
+                    title = stringResource(R.string.open_in_library),
+                    subtitle = stringResource(R.string.library),
+                    active = false,
+                    onClick = { onDismiss(); onOpenInLibrary() }
+                )
+            }
         }
     }
 }
@@ -283,7 +332,10 @@ private fun SheetSwitchRow(icon: ImageVector, title: String, subtitle: String, c
         shape = RoundedCornerShape(14.dp),
         color = if (checked) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         border = BorderStroke(1.dp, if (checked) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f) else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onToggle)
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .toggleable(value = checked, role = Role.Switch, onValueChange = { onToggle() })
     ) {
         Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Row(modifier = Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -294,7 +346,7 @@ private fun SheetSwitchRow(icon: ImageVector, title: String, subtitle: String, c
                     Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Switch(checked = checked, onCheckedChange = { onToggle() })
+            Switch(checked = checked, onCheckedChange = null)
         }
     }
 }

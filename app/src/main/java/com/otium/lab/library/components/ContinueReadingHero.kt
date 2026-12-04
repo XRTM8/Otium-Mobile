@@ -45,15 +45,14 @@ fun ContinueReadingHero(mostRecent: StoredDocument, onOpenPdf: (StoredDocument) 
     val targetProgress = if (mostRecent.totalPages > 0) (mostRecent.lastPage.toFloat() / mostRecent.totalPages.toFloat()).coerceIn(0f, 1f) else 0f
     val animatedProgress by animateFloatAsState(targetValue = targetProgress, animationSpec = tween(450, easing = FastOutSlowInEasing), label = "hero_progress")
 
-    val isDark = MaterialTheme.colorScheme.background == Color.Black
-    val cardBrush = if (isDark) Brush.verticalGradient(listOf(Color(0xFF220810), Color(0xFF14151B)))
-    else Brush.verticalGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceContainer))
-    val borderBrush = if (isDark) Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), Color(0x33E02447)))
-    else Brush.horizontalGradient(listOf(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), MaterialTheme.colorScheme.outlineVariant))
-
     Surface(
-        shape = RoundedCornerShape(22.dp), color = Color.Transparent, border = BorderStroke(1.dp, borderBrush),
-        modifier = modifier.fillMaxWidth().pressScale(scale).clip(RoundedCornerShape(22.dp)).background(cardBrush)
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        modifier = modifier
+            .fillMaxWidth()
+            .pressScale(scale)
+            .clip(RoundedCornerShape(22.dp))
             .clickable(interactionSource = interactionSource, indication = ripple(), onClick = { onOpenPdf(mostRecent) })
     ) {
         Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {

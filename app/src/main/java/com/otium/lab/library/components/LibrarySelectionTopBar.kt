@@ -6,6 +6,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -20,6 +21,7 @@ fun LibrarySelectionTopBar(
     selectedCount: Int,
     isMerging: Boolean,
     onClearSelection: () -> Unit,
+    onSelectAll: () -> Unit = {},
     onBatchFolder: () -> Unit,
     onMergeSelected: () -> Unit,
     onDeleteSelected: () -> Unit
@@ -38,6 +40,9 @@ fun LibrarySelectionTopBar(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(onClick = onSelectAll) {
+                    Icon(Icons.Rounded.SelectAll, contentDescription = stringResource(R.string.select_all))
+                }
                 IconButton(onClick = onBatchFolder) {
                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.move_to_folder))
                 }

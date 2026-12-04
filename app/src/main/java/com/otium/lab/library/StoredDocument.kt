@@ -19,7 +19,10 @@ data class StoredDocument(
     val cropMargins: Boolean = false,
     val fileHash: String = "",
     val contrastLevel: Float = 1.0f,
-    val lockHorizontalPan: Boolean = false
+    val lockHorizontalPan: Boolean = false,
+    val isFavorite: Boolean = false,
+    val horizontalRtl: Boolean? = null,
+    val twoPageSpread: Boolean = false
 ) {
     val uri: Uri get() = Uri.parse(uriString)
 }

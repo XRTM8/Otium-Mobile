@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ fun DocumentCard(
     onExport: () -> Unit,
     onRelink: () -> Unit = {},
     onDelete: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
     onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -145,6 +148,14 @@ fun DocumentCard(
                         Text(text = dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = stringResource(R.string.favorite_toggle),
+                        tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
                 Box { DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onRelink = if (thumbLoadFailed) onRelink else null, onDelete = onDelete) }
             }
             if (doc.totalPages > 0 && doc.lastPage > 1) {
@@ -179,6 +190,7 @@ fun DocumentGridCard(
     onExport: () -> Unit,
     onRelink: () -> Unit = {},
     onDelete: () -> Unit,
+    onToggleFavorite: () -> Unit = {},
     onThumbFailed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -222,7 +234,21 @@ fun DocumentGridCard(
                 Surface(
                     shape = CircleShape,
                     color = Color.Black.copy(alpha = 0.52f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(36.dp)
+                ) {
+                    IconButton(onClick = onToggleFavorite, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                            contentDescription = stringResource(R.string.favorite_toggle),
+                            tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Black.copy(alpha = 0.52f),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp)
                 ) {
                     DocumentCardMenu(
                         onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,

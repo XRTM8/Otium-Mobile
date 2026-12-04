@@ -14,8 +14,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.otium.lab.pdf.model.PdfHighlight
 import com.otium.lab.pdf.model.PdfTextSpan
@@ -33,17 +31,18 @@ fun PdfTextSelectionOverlay(
     selectedSpans: List<PdfTextSpan>,
     selectedHighlight: PdfHighlight?,
     searchMatchedSpans: List<PdfTextSpan> = emptyList(),
+    activeSearchMatchedSpans: List<PdfTextSpan> = emptyList(),
     isSelectionModeActive: Boolean,
     isDarkPage: Boolean = false,
     onSelectSpans: (List<PdfTextSpan>) -> Unit,
     onTapHighlight: (PdfHighlight) -> Unit,
     onClearSelection: () -> Unit,
     onRequestSpansForLongPress: ((normX: Float, normY: Float) -> Unit)? = null,
+    onNoSelectableText: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var dragStartOffset by remember { mutableStateOf<Offset?>(null) }
     var dragCurrentOffset by remember { mutableStateOf<Offset?>(null) }
-    var boxSize by remember { mutableStateOf(IntSize.Zero) }
 
     val orderedSpans = remember(spans) {
         val hasArabic = spans.any { s -> s.text.any { it in '\u0600'..'\u06FF' } }
@@ -71,7 +70,6 @@ fun PdfTextSelectionOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onSizeChanged { boxSize = it }
             .pointerInput(pageIndex, spans, highlights, isSelectionModeActive, selectedSpans, selectedHighlight) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -130,10 +128,7 @@ fun PdfTextSelectionOverlay(
                         } else {
                             val hitSpan = spans.firstOrNull { it.contains(normX, normY) }
                             if (hitSpan != null) onSelectSpans(listOf(hitSpan))
-                            else if (spans.isNotEmpty()) {
-                                val w = 0.16f; val h = 0.035f
-                                onSelectSpans(listOf(PdfTextSpan("...", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
-                            }
+                            else onNoSelectableText?.invoke()
                         }
                     }
                 }
@@ -198,7 +193,7 @@ fun PdfTextSelectionOverlay(
                                         val matched = spans.filter { it.intersects(rL, rT, rR, rB) }
                                             .sortedWith(compareBy({ it.lineIndex }, { it.charStart }))
                                         if (matched.isNotEmpty()) onSelectSpans(matched)
-                                        else onSelectSpans(listOf(PdfTextSpan("P.${pageIndex + 1}", pageIndex, rL.coerceIn(0f, 1f), rT.coerceIn(0f, 1f), rR.coerceIn(0f, 1f), rB.coerceIn(0f, 1f))))
+                                        else onNoSelectableText?.invoke()
                                     }
                                 }
                                 dragStartOffset = null; dragCurrentOffset = null
@@ -235,13 +230,22 @@ fun PdfTextSelectionOverlay(
                 }
             }
 
-            // 1.5 Draw active search match highlights
-            val searchColor = Color(0xFFF59E0B).copy(alpha = 0.48f)
+            // 1.5 Draw search match highlights (distinguish active match from other matches)
+            val searchColor = Color(0xFFF59E0B).copy(alpha = 0.36f)
             searchMatchedSpans.forEach { span ->
                 val left = span.normLeft * canvasWidth; val top = span.normTop * canvasHeight
                 val width = (span.normRight - span.normLeft) * canvasWidth; val height = (span.normBottom - span.normTop) * canvasHeight
                 drawRoundRect(
                     color = searchColor, topLeft = Offset(left, top), size = Size(width, height),
+                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                )
+            }
+            val activeSearchColor = Color(0xFFEA580C).copy(alpha = 0.56f)
+            activeSearchMatchedSpans.forEach { span ->
+                val left = span.normLeft * canvasWidth; val top = span.normTop * canvasHeight
+                val width = (span.normRight - span.normLeft) * canvasWidth; val height = (span.normBottom - span.normTop) * canvasHeight
+                drawRoundRect(
+                    color = activeSearchColor, topLeft = Offset(left, top), size = Size(width, height),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                 )
             }

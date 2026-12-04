@@ -14,9 +14,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.lab.library.LibrarySortMode
 import com.otium.lab.library.LibraryUiState
 import com.otium.lab.library.StoredDocument
 
@@ -34,7 +36,8 @@ fun LibraryPortraitContent(
     onOpenSettings: () -> Unit,
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
-    onToggleSort: () -> Unit,
+    onSelectSortMode: (LibrarySortMode) -> Unit,
+    onClearFilters: () -> Unit = {},
     onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
@@ -70,9 +73,10 @@ fun LibraryPortraitContent(
             item {
                 DocumentFilterChips(
                     selectedFilterIndex = uiState.selectedFilterIndex, totalCount = uiState.documents.size,
+                    deadUriCount = uiState.deadUriCount,
                     folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
-                    sortByName = uiState.sortByName, showSortChip = uiState.documents.size > 1,
-                    onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onToggleSort = onToggleSort
+                    sortMode = uiState.sortMode, showSortChip = uiState.documents.size > 1,
+                    onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onSelectSortMode = onSelectSortMode
                 )
             }
         }
@@ -86,7 +90,7 @@ fun LibraryPortraitContent(
         } else if (uiState.documents.isEmpty()) {
             item { EmptyLibraryState(isFilteredEmpty = false, onOpenPdfPicker = onOpenPdfPicker) }
         } else if (filtered.isEmpty()) {
-            item { EmptyLibraryState(isFilteredEmpty = true) }
+            item { EmptyLibraryState(isFilteredEmpty = true, onClearFilters = onClearFilters) }
         } else if (listDocuments.isNotEmpty()) {
             if (heroDoc != null) {
                 item {
@@ -135,7 +139,7 @@ private fun DeadLinksBanner(count: Int, onCleanup: () -> Unit) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = stringResource(R.string.dead_uris_banner, count),
+                text = pluralStringResource(R.plurals.dead_uris_plural, count, count),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f)
@@ -163,7 +167,8 @@ fun LibraryLandscapeContent(
     onOpenSettings: () -> Unit,
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
-    onToggleSort: () -> Unit,
+    onSelectSortMode: (LibrarySortMode) -> Unit,
+    onClearFilters: () -> Unit = {},
     onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
@@ -193,14 +198,15 @@ fun LibraryLandscapeContent(
                 Column(modifier = Modifier.weight(if (heroDoc != null) 0.60f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DocumentFilterChips(
                         selectedFilterIndex = uiState.selectedFilterIndex, totalCount = uiState.documents.size,
+                        deadUriCount = uiState.deadUriCount,
                         folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
-                        sortByName = uiState.sortByName, showSortChip = uiState.documents.size > 1,
-                        onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onToggleSort = onToggleSort
+                        sortMode = uiState.sortMode, showSortChip = uiState.documents.size > 1,
+                        onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onSelectSortMode = onSelectSortMode
                     )
                     if (uiState.deadUriCount > 0) {
                         DeadLinksBanner(count = uiState.deadUriCount, onCleanup = onCleanupDeadLinks)
                     }
-                    if (filtered.isEmpty()) EmptyLibraryState(isFilteredEmpty = true)
+                    if (filtered.isEmpty()) EmptyLibraryState(isFilteredEmpty = true, onClearFilters = onClearFilters)
                     else LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (uiState.isGridView) {
                             items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->

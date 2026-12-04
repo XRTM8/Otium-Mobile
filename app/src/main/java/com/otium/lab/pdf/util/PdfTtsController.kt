@@ -5,12 +5,14 @@ import android.os.Bundle
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Locale
 
 /**
  * Independent Text-to-Speech (TTS) controller for reading PDF pages aloud.
+ * Supports multi-chunk queuing for long pages, pause/resume, and speech rate control.
  */
 class PdfTtsController(
     context: Context,
@@ -21,9 +23,21 @@ class PdfTtsController(
     private var tts: TextToSpeech? = null
     private var isReady = false
     private var pendingText: String? = null
+    private var currentPageChunks: List<String> = emptyList()
+    private var currentChunkIndex = 0
+    private var lastUtteranceId: String? = null
 
     var isSpeaking by mutableStateOf(false)
         private set
+
+    var isPaused by mutableStateOf(false)
+        private set
+
+    var speechRate by mutableFloatStateOf(1.0f)
+        private set
+
+    val isActive: Boolean
+        get() = isSpeaking || isPaused
 
     private fun ensureInitialized(onInitialized: () -> Unit) {
         if (tts != null) {
@@ -36,11 +50,17 @@ class PdfTtsController(
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
                         isSpeaking = true
+                        isPaused = false
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        isSpeaking = false
-                        onPageFinished()
+                        if (utteranceId != null && utteranceId == lastUtteranceId) {
+                            isSpeaking = false
+                            isPaused = false
+                            onPageFinished()
+                        } else {
+                            currentChunkIndex = (currentChunkIndex + 1).coerceAtMost(currentPageChunks.lastIndex.coerceAtLeast(0))
+                        }
                     }
 
                     @Deprecated("Deprecated in Java")
@@ -64,12 +84,45 @@ class PdfTtsController(
     fun speak(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        isPaused = false
         if (!isReady) {
             pendingText = clean
             ensureInitialized {}
             return
         }
         speakNow(clean)
+    }
+
+    fun pause() {
+        if (!isSpeaking) return
+        isSpeaking = false
+        isPaused = true
+        runCatching { tts?.stop() }
+    }
+
+    fun resume() {
+        if (!isPaused || currentPageChunks.isEmpty()) return
+        val remaining = currentPageChunks.drop(currentChunkIndex).joinToString(" ")
+        if (remaining.isBlank()) {
+            stop()
+            return
+        }
+        isPaused = false
+        speakNow(remaining)
+    }
+
+    fun cycleSpeed() {
+        speechRate = when {
+            speechRate < 0.9f -> 1.0f
+            speechRate < 1.15f -> 1.25f
+            speechRate < 1.4f -> 1.5f
+            else -> 0.75f
+        }
+        runCatching { tts?.setSpeechRate(speechRate) }
+        if (isSpeaking && currentPageChunks.isNotEmpty()) {
+            val remaining = currentPageChunks.drop(currentChunkIndex).joinToString(" ")
+            if (remaining.isNotBlank()) speakNow(remaining)
+        }
     }
 
     private fun speakNow(text: String) {
@@ -81,15 +134,48 @@ class PdfTtsController(
             if (res >= TextToSpeech.LANG_AVAILABLE) {
                 engine.language = targetLocale
             }
+            engine.setSpeechRate(speechRate)
         }
-        val params = Bundle()
+        val chunks = splitIntoChunks(text, maxLen = 3500)
+        currentPageChunks = chunks
+        currentChunkIndex = 0
+        val batchId = System.nanoTime()
+        lastUtteranceId = "otium_tts_${batchId}_${chunks.lastIndex}"
         isSpeaking = true
-        engine.speak(text.take(3800), TextToSpeech.QUEUE_FLUSH, params, "otium_tts_${System.nanoTime()}")
+        isPaused = false
+        chunks.forEachIndexed { idx, chunk ->
+            val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            engine.speak(chunk, mode, Bundle(), "otium_tts_${batchId}_$idx")
+        }
+    }
+
+    private fun splitIntoChunks(text: String, maxLen: Int): List<String> {
+        if (text.length <= maxLen) return listOf(text)
+        val result = mutableListOf<String>()
+        var start = 0
+        while (start < text.length) {
+            val end = (start + maxLen).coerceAtMost(text.length)
+            if (end == text.length) {
+                result.add(text.substring(start).trim())
+                break
+            }
+            val splitAt = text.lastIndexOf('.', end).takeIf { it > start + maxLen / 2 }
+                ?: text.lastIndexOf(' ', end).takeIf { it > start + maxLen / 2 }
+                ?: end
+            result.add(text.substring(start, splitAt).trim())
+            start = splitAt
+            while (start < text.length && text[start].isWhitespace()) start++
+        }
+        return result.filter { it.isNotEmpty() }
     }
 
     fun stop() {
         pendingText = null
+        currentPageChunks = emptyList()
+        currentChunkIndex = 0
+        lastUtteranceId = null
         isSpeaking = false
+        isPaused = false
         runCatching { tts?.stop() }
     }
 

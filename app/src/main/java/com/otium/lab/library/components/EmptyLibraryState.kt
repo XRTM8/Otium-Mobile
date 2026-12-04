@@ -17,7 +17,12 @@ import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 
 @Composable
-fun EmptyLibraryState(isFilteredEmpty: Boolean = false, onOpenPdfPicker: () -> Unit = {}, modifier: Modifier = Modifier) {
+fun EmptyLibraryState(
+    isFilteredEmpty: Boolean = false,
+    onOpenPdfPicker: () -> Unit = {},
+    onClearFilters: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
     Surface(
         shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -38,7 +43,15 @@ fun EmptyLibraryState(isFilteredEmpty: Boolean = false, onOpenPdfPicker: () -> U
                 text = stringResource(if (isFilteredEmpty) R.string.empty_filtered_subtitle else R.string.empty_library_subtitle),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
             )
-            if (!isFilteredEmpty) {
+            if (isFilteredEmpty) {
+                Spacer(modifier = Modifier.height(16.dp))
+                OutlinedButton(
+                    onClick = onClearFilters,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(stringResource(R.string.clear_filters), style = MaterialTheme.typography.labelLarge)
+                }
+            } else {
                 Spacer(modifier = Modifier.height(18.dp))
                 Button(
                     onClick = onOpenPdfPicker, shape = RoundedCornerShape(12.dp),

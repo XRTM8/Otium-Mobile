@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Otium</string>
     <string name="app_brand_title">Otium</string>
-    <string name="app_tagline">Fast, native offline PDF reader</string>
+    <string name="app_tagline">Offline PDF Reader</string>
     <string name="library">Library</string>
     <string name="settings">Settings</string>
     <string name="library_count_subtitle">Library · %1$d local documents</string>
@@ -140,7 +140,7 @@
     <string name="pan_lock_title">Lock horizontal pan when zoomed</string>
     <string name="pan_lock_subtitle">Prevents sideways drift while reading zoomed pages</string>
     <string name="search_in_doc_title">Search in document</string>
-    <string name="search_in_doc_subtitle">Smart Arabic root &amp; text search across pages</string>
+    <string name="search_in_doc_subtitle">Find words and Arabic roots across pages</string>
     <string name="share_doc_subtitle">Share PDF including saved highlights</string>
 
     <!-- Reader Errors -->
@@ -177,15 +177,15 @@
     <string name="cache_size_kb">%.1f KB · Clearable</string>
     <string name="cache_clear_btn">Clear</string>
     <string name="cache_cleared_toast">Temporary cache cleared</string>
-    <string name="about_title">Otium Mobile</string>
-    <string name="about_subtitle">Native, fast, zero-tracking PDF reader</string>
+    <string name="about_title">Otium</string>
+    <string name="about_subtitle">Local PDF reader without tracking</string>
     <string name="privacy_label">Privacy</string>
-    <string name="privacy_value">100% Local · No Tracking</string>
-    <string name="tech_specs_title">Technical Details</string>
+    <string name="privacy_value">Local · No Tracking</string>
+    <string name="tech_specs_title">App Info</string>
     <string name="spec_version">Version</string>
-    <string name="spec_ui">UI Engine</string>
-    <string name="spec_search">Arabic Search Engine</string>
-    <string name="spec_arch">CPU Architecture</string>
+    <string name="spec_ui">Build</string>
+    <string name="spec_search">Package</string>
+    <string name="spec_arch">Architecture</string>
 
     <!-- Updates -->
     <string name="check_updates">Check for updates</string>
@@ -230,8 +230,8 @@
     <string name="tts_read_aloud">Read page aloud</string>
     <string name="tts_stop_reading">Stop reading</string>
     <string name="tts_no_text">No readable text on this page</string>
-    <string name="cleanup_imported_btn">Clean Unused</string>
-    <string name="cleanup_imported_done">Removed %1$d unused files</string>
+    <string name="cleanup_imported_btn">Clean Unannotated</string>
+    <string name="cleanup_imported_done">Removed %1$d files</string>
     <string name="reflow_mode_title">Text Reflow Mode</string>
     <string name="reflow_mode_subtitle">Read extracted text like an e-book</string>
     <string name="filter_reading">Reading</string>
@@ -249,10 +249,108 @@
     <string name="contrast_boost_label">Contrast Boost</string>
     <string name="contrast_reset">Reset</string>
     <string name="backup_title">Backup &amp; Restore</string>
-    <string name="backup_subtitle">Save or restore your library, highlights, notes, and drawings</string>
+    <string name="backup_subtitle">Export or restore library metadata, highlights, notes, and drawings (PDF files are not included)</string>
     <string name="backup_export_btn">Export Backup</string>
     <string name="backup_import_btn">Restore</string>
     <string name="backup_export_success">Backup saved successfully</string>
     <string name="backup_import_success">Restored %1$d documents</string>
     <string name="backup_failed">Backup operation failed</string>
+
+    <!-- Plurals & Overhaul Additions -->
+    <plurals name="library_count_plural">
+        <item quantity="one">Library · %1$d document</item>
+        <item quantity="other">Library · %1$d documents</item>
+    </plurals>
+    <plurals name="delete_selected_plural">
+        <item quantity="one">Delete %1$d document?</item>
+        <item quantity="other">Delete %1$d documents?</item>
+    </plurals>
+    <plurals name="backup_import_plural">
+        <item quantity="one">Restored %1$d document</item>
+        <item quantity="other">Restored %1$d documents</item>
+    </plurals>
+    <plurals name="cleanup_imported_plural">
+        <item quantity="one">Removed %1$d file</item>
+        <item quantity="other">Removed %1$d files</item>
+    </plurals>
+    <plurals name="dead_uris_plural">
+        <item quantity="one">%1$d expired link found</item>
+        <item quantity="other">%1$d expired links found</item>
+    </plurals>
+
+    <string name="undo">Undo</string>
+    <string name="select_all">Select all</string>
+    <string name="clear_filters">Clear filters</string>
+    <string name="favorite_toggle">Favorite</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_unread">Unread</string>
+    <string name="filter_annotated">Highlighted</string>
+    <string name="filter_broken">Needs relink</string>
+    <string name="sort_recent_desc">Newest</string>
+    <string name="sort_recent_asc">Oldest</string>
+    <string name="sort_name_asc">A–Z</string>
+    <string name="sort_name_desc">Z–A</string>
+    <string name="sort_progress_desc">Progress</string>
+    <string name="sort_pages_desc">Pages</string>
+    <string name="delete_selected_confirm">Permanently delete the selected documents, highlights, and drawings? This cannot be undone.</string>
+    <string name="document_deleted_toast">Document deleted</string>
+    <string name="document_renamed_toast">Document renamed</string>
+    <string name="folder_updated_toast">Folder updated</string>
+    <string name="relink_success_toast">File relinked successfully</string>
+    <string name="import_failed_toast">Could not import PDF file</string>
+    <string name="importing_pdf">Importing PDF…</string>
+    <string name="retry">Retry</string>
+    <string name="dismiss">Dismiss</string>
+    <string name="print_doc_subtitle">Send document to a printer or save as PDF</string>
+    <string name="brightness_label">Reader brightness</string>
+    <string name="brightness_auto">System</string>
+    <string name="orientation_lock_title">Lock screen orientation</string>
+    <string name="orientation_lock_subtitle">Keep current portrait or landscape orientation while reading</string>
+    <string name="ink_redo">Redo stroke</string>
+    <string name="ink_width_toggle">Toggle stroke width</string>
+    <string name="ink_eraser_toggle">Toggle eraser</string>
+    <string name="tts_pause">Pause</string>
+    <string name="tts_resume">Resume</string>
+    <string name="tts_speed">Speed %1$.1fx</string>
+    <string name="tts_reading_page">Reading page %1$d of %2$d</string>
+    <string name="search_no_matches">No matches found</string>
+    <string name="search_toc_hint">Filter contents…</string>
+    <string name="no_text_layer_toast">No selectable text on this area</string>
+    <string name="password_toggle_visibility">Toggle password visibility</string>
+    <string name="reflow_line_spacing">Cycle line spacing</string>
+    <string name="reflow_text_smaller">Decrease text size</string>
+    <string name="reflow_text_larger">Increase text size</string>
+    <string name="back_to_page">Back to p. %1$d</string>
+    <string name="previous_page_label">Previous page</string>
+    <string name="next_page_label">Next page</string>
+    <string name="edit_bookmark_title">Edit bookmark</string>
+    <string name="bookmark_title_hint">Bookmark label</string>
+    <string name="cleanup_confirm_title">Clean unannotated files?</string>
+    <string name="cleanup_confirm_body">This will permanently delete %1$d imported PDF(s) (%2$s) that have no highlights, bookmarks, or drawings, plus any expired links.</string>
+    <string name="cleanup_nothing_to_clean">No unannotated imported files or expired links to remove</string>
+    <string name="storage_total_label">Total app storage: %1$s</string>
+    <string name="storage_scans_label">Scans: %1$s</string>
+    <string name="storage_imported_label">Imported PDFs: %1$s</string>
+    <string name="cache_includes_search_note">Includes thumbnails &amp; search index</string>
+    <string name="backup_restore_confirm_title">Restore backup?</string>
+    <string name="backup_restore_confirm_body">Backup contains %1$d documents, %2$d highlights, %3$d bookmarks, and %4$d drawings. Existing matching records will be updated.</string>
+    <string name="backup_restore_replace">Restore &amp; Merge</string>
+    <string name="update_unknown_sources_hint">Enable "Allow from this source", then return to install</string>
+    <string name="update_changelog_title">What\'s New</string>
+    <string name="update_size_mb">%1$s / %2$s MB</string>
+    <string name="about_github">Source on GitHub</string>
+    <string name="about_version_copied">Version copied</string>
+    <string name="pref_default_direction">Default horizontal direction</string>
+    <string name="pref_default_page_color">Default page color</string>
+    <string name="pref_reset_defaults">Reset to defaults</string>
+    <string name="pref_reset_done">Preferences reset to defaults</string>
+    <string name="section_updates">Updates</string>
+    <string name="open_in_library">Open in Library</string>
+    <string name="merge_order_title">Merge %1$d PDFs</string>
+    <string name="merge_filename_label">Output file name</string>
+    <string name="merge_move_up">Move up</string>
+    <string name="merge_move_down">Move down</string>
+    <string name="manage_folders">Folders</string>
+    <string name="rename_folder_title">Rename folder</string>
+    <string name="delete_folder_action">Remove folder tag</string>
 </resources>

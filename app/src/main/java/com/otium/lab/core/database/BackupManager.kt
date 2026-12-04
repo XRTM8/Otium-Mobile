@@ -11,6 +11,36 @@ object BackupManager {
 
     private const val BACKUP_VERSION = 1
 
+    data class BackupSummary(
+        val version: Int,
+        val exportedAt: Long,
+        val docsCount: Int,
+        val highlightsCount: Int,
+        val bookmarksCount: Int,
+        val strokesCount: Int
+    )
+
+    fun inspectJson(jsonStr: String): BackupSummary {
+        val root = JSONObject(jsonStr)
+        val version = root.optInt("version", 0)
+        require(version >= 1) { "Unsupported backup format" }
+        return BackupSummary(
+            version = version,
+            exportedAt = root.optLong("exportedAt", 0L),
+            docsCount = root.optJSONArray("documents")?.length() ?: 0,
+            highlightsCount = root.optJSONArray("highlights")?.length() ?: 0,
+            bookmarksCount = root.optJSONArray("bookmarks")?.length() ?: 0,
+            strokesCount = root.optJSONArray("ink_strokes")?.length() ?: 0
+        )
+    }
+
+    fun inspectUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
+        val json = context.contentResolver.openInputStream(uri)?.use { input ->
+            input.bufferedReader(Charsets.UTF_8).readText()
+        } ?: error("Cannot read backup file")
+        inspectJson(json)
+    }
+
     fun exportToJson(dbHelper: OtiumDbHelper): String {
         val db = dbHelper.readableDatabase
         val root = JSONObject()
@@ -118,6 +148,9 @@ object BackupManager {
                     put(OtiumDbHelper.COL_DOC_HASH, obj.optString(OtiumDbHelper.COL_DOC_HASH, ""))
                     put(OtiumDbHelper.COL_DOC_CONTRAST, obj.optDouble(OtiumDbHelper.COL_DOC_CONTRAST, 1.0))
                     put(OtiumDbHelper.COL_DOC_LOCK_PAN, obj.optInt(OtiumDbHelper.COL_DOC_LOCK_PAN, 0))
+                    put(OtiumDbHelper.COL_DOC_FAVORITE, obj.optInt(OtiumDbHelper.COL_DOC_FAVORITE, 0))
+                    put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, obj.optInt(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, -1))
+                    put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, obj.optInt(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, 0))
                 }
                 db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
                 restoredDocs++

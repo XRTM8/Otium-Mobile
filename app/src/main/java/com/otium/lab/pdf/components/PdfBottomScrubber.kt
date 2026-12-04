@@ -88,7 +88,7 @@ fun PdfBottomScrubber(
                                     .width(64.dp)
                                     .height(88.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(Color.White)
+                                    .background(MaterialTheme.colorScheme.surface)
                             )
                             Spacer(modifier = Modifier.height(6.dp))
                         }

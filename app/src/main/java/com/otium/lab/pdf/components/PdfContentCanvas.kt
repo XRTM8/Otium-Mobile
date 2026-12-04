@@ -98,29 +98,28 @@ fun PdfContentCanvas(
                 viewportSizePx = it
                 onViewportSizeChanged(it)
             }
-            .then(
-                if (!isSelectionModeActive && !isInkModeActive) {
-                    Modifier.pointerInput(isZoomed, readingLayout, pagerDirection) {
-                        detectPdfViewerGestures(
-                            isZoomed = isZoomed,
-                            onTransform = onTransform,
-                            onTap = { tapOffset ->
-                                if (readingLayout == ReadingLayout.HORIZONTAL && !isZoomed && viewportWidthPx > 0) {
-                                    val xNorm = tapOffset.x / viewportWidthPx.toFloat()
-                                    when {
-                                        xNorm < 0.22f -> if (isHorizontalRtl) onTapNextPage() else onTapPrevPage()
-                                        xNorm > 0.78f -> if (isHorizontalRtl) onTapPrevPage() else onTapNextPage()
-                                        else -> onTap()
-                                    }
-                                } else {
-                                    onTap()
-                                }
-                            },
-                            onDoubleTap = onDoubleTap
-                        )
+            .pointerInput(isZoomed, readingLayout, pagerDirection, isSelectionModeActive, isInkModeActive) {
+                detectPdfViewerGestures(
+                    isZoomed = isZoomed,
+                    onTransform = onTransform,
+                    onTap = { tapOffset ->
+                        if (isSelectionModeActive || isInkModeActive) return@detectPdfViewerGestures
+                        if (readingLayout == ReadingLayout.HORIZONTAL && !isZoomed && viewportWidthPx > 0) {
+                            val xNorm = tapOffset.x / viewportWidthPx.toFloat()
+                            when {
+                                xNorm < 0.22f -> if (isHorizontalRtl) onTapNextPage() else onTapPrevPage()
+                                xNorm > 0.78f -> if (isHorizontalRtl) onTapPrevPage() else onTapNextPage()
+                                else -> onTap()
+                            }
+                        } else {
+                            onTap()
+                        }
+                    },
+                    onDoubleTap = { offset ->
+                        if (!isSelectionModeActive && !isInkModeActive) onDoubleTap(offset)
                     }
-                } else Modifier
-            )
+                )
+            }
     ) {
         when {
             errorMessage != null -> {
@@ -169,7 +168,7 @@ fun PdfContentCanvas(
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
                                         imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = null
+                                        contentDescription = stringResource(R.string.password_toggle_visibility)
                                     )
                                 }
                             },

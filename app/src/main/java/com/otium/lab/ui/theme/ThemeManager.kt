@@ -136,6 +136,14 @@ fun ColorScheme.animated(): ColorScheme {
     val aSurfaceContainerLow by animateColorAsState(surfaceContainerLow, animSpec, label = "surfaceContainerLow")
     val aSurfaceContainer by animateColorAsState(surfaceContainer, animSpec, label = "surfaceContainer")
     val aSurfaceContainerHigh by animateColorAsState(surfaceContainerHigh, animSpec, label = "surfaceContainerHigh")
+    val aSurfaceContainerHighest by animateColorAsState(surfaceContainerHighest, animSpec, label = "surfaceContainerHighest")
+    val aError by animateColorAsState(error, animSpec, label = "error")
+    val aOnError by animateColorAsState(onError, animSpec, label = "onError")
+    val aErrorContainer by animateColorAsState(errorContainer, animSpec, label = "errorContainer")
+    val aOnErrorContainer by animateColorAsState(onErrorContainer, animSpec, label = "onErrorContainer")
+    val aInverseSurface by animateColorAsState(inverseSurface, animSpec, label = "inverseSurface")
+    val aInverseOnSurface by animateColorAsState(inverseOnSurface, animSpec, label = "inverseOnSurface")
+    val aScrim by animateColorAsState(scrim, animSpec, label = "scrim")
     val aOutline by animateColorAsState(outline, animSpec, label = "outline")
     val aOutlineVariant by animateColorAsState(outlineVariant, animSpec, label = "outlineVariant")
 
@@ -157,6 +165,14 @@ fun ColorScheme.animated(): ColorScheme {
         surfaceContainerLow = aSurfaceContainerLow,
         surfaceContainer = aSurfaceContainer,
         surfaceContainerHigh = aSurfaceContainerHigh,
+        surfaceContainerHighest = aSurfaceContainerHighest,
+        error = aError,
+        onError = aOnError,
+        errorContainer = aErrorContainer,
+        onErrorContainer = aOnErrorContainer,
+        inverseSurface = aInverseSurface,
+        inverseOnSurface = aInverseOnSurface,
+        scrim = aScrim,
         outline = aOutline,
         outlineVariant = aOutlineVariant
     )

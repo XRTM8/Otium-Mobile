@@ -2,6 +2,8 @@ package com.otium.lab.pdf.model
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.view.WindowManager
 import android.widget.Toast
@@ -38,7 +40,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+private data class LoadedDocData(
+    val doc: com.otium.lab.library.StoredDocument?,
+    val highlights: List<PdfHighlight>,
+    val bookmarks: List<PdfBookmark>,
+    val strokes: List<PdfInkStroke>
+)
+
+private data class InkHistoryEntry(
+    val deleted: List<PdfInkStroke>,
+    val added: List<PdfInkStroke>
+)
 
 @Stable
 class PdfViewerState(
@@ -68,11 +80,18 @@ class PdfViewerState(
     var isSelectionModeActive by mutableStateOf(false)
     var isInkModeActive by mutableStateOf(false)
     var inkColorArgb by mutableLongStateOf(0xFFEF4444L)
-    var inkWidthNorm by mutableFloatStateOf(0.004f)
+    var inkWidthNorm by mutableFloatStateOf(0.003f)
     var isInkEraserActive by mutableStateOf(false)
+    private var inkUndoStack by mutableStateOf<List<InkHistoryEntry>>(emptyList())
+    private var inkRedoStack by mutableStateOf<List<InkHistoryEntry>>(emptyList())
+    val canUndoInk: Boolean get() = inkUndoStack.isNotEmpty() || allInkStrokes.isNotEmpty()
+    val canRedoInk: Boolean get() = inkRedoStack.isNotEmpty()
     var isTwoPageSpread by mutableStateOf(false)
     var cropMargins by mutableStateOf(false)
     var contrastLevel by mutableFloatStateOf(1.0f)
+    var brightnessOverride by mutableStateOf<Float?>(null)
+    var keepScreenOnOverride by mutableStateOf<Boolean?>(null)
+    var isOrientationLocked by mutableStateOf(false)
     var lockHorizontalPan by mutableStateOf(false)
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
@@ -284,16 +303,20 @@ class PdfViewerState(
 
     fun saveInkStroke(scope: CoroutineScope, stroke: PdfInkStroke) {
         scope.launch {
-            val targetUri = if (!isSavedToLibrary) {
+            val isNewSave = !isSavedToLibrary
+            val targetUri = if (isNewSave) {
                 val (importedUri, _) = withContext(Dispatchers.IO) {
                     documentStore.importExternalAndSave(activeUri, title)
                 }
                 activeUri = importedUri
                 isSavedToLibrary = true
+                Toast.makeText(context, context.getString(R.string.saved_to_library_toast), Toast.LENGTH_SHORT).show()
                 importedUri
             } else {
                 activeUri
             }
+            inkUndoStack = inkUndoStack + InkHistoryEntry(deleted = emptyList(), added = listOf(stroke))
+            inkRedoStack = emptyList()
             allInkStrokes = withContext(Dispatchers.IO) {
                 inkAnnotationStore.saveStroke(targetUri, stroke)
                 inkAnnotationStore.getAllStrokes(targetUri)
@@ -302,11 +325,44 @@ class PdfViewerState(
     }
 
     fun undoLastInkStroke(scope: CoroutineScope, pageIndex: Int) {
-        val lastOnPage = allInkStrokes.lastOrNull { it.pageIndex == pageIndex } ?: return
+        val entry = inkUndoStack.lastOrNull()
+        if (entry != null) {
+            inkUndoStack = inkUndoStack.dropLast(1)
+            inkRedoStack = inkRedoStack + entry
+            scope.launch {
+                allInkStrokes = withContext(Dispatchers.IO) {
+                    entry.added.forEach { inkAnnotationStore.deleteStroke(it.id) }
+                    entry.deleted.forEach { inkAnnotationStore.saveStroke(activeUri, it) }
+                    inkAnnotationStore.getAllStrokes(activeUri)
+                }
+            }
+            return
+        }
+        val lastOnPage = allInkStrokes.lastOrNull { it.pageIndex == pageIndex }
+            ?: allInkStrokes.lastOrNull()
+            ?: return
         replaceErasedInkStroke(scope, lastOnPage.id, emptyList())
     }
 
+    fun redoLastInkStroke(scope: CoroutineScope) {
+        val entry = inkRedoStack.lastOrNull() ?: return
+        inkRedoStack = inkRedoStack.dropLast(1)
+        inkUndoStack = inkUndoStack + entry
+        scope.launch {
+            allInkStrokes = withContext(Dispatchers.IO) {
+                entry.deleted.forEach { inkAnnotationStore.deleteStroke(it.id) }
+                entry.added.forEach { inkAnnotationStore.saveStroke(activeUri, it) }
+                inkAnnotationStore.getAllStrokes(activeUri)
+            }
+        }
+    }
+
     fun replaceErasedInkStroke(scope: CoroutineScope, oldStrokeId: String, replacements: List<PdfInkStroke>) {
+        val deletedStroke = allInkStrokes.firstOrNull { it.id == oldStrokeId }
+        if (deletedStroke != null) {
+            inkUndoStack = inkUndoStack + InkHistoryEntry(deleted = listOf(deletedStroke), added = replacements)
+            inkRedoStack = emptyList()
+        }
         scope.launch {
             allInkStrokes = withContext(Dispatchers.IO) {
                 inkAnnotationStore.deleteStroke(oldStrokeId)
@@ -370,19 +426,54 @@ fun rememberPdfViewerState(
         isTwoPageSpreadState = state.isTwoPageSpread
     }
 
-    val keepScreenOn by themePreferences.keepScreenOn
-    DisposableEffect(keepScreenOn) {
+    val globalKeepScreenOn by themePreferences.keepScreenOn
+    val effectiveKeepScreenOn = state.keepScreenOnOverride ?: globalKeepScreenOn
+    DisposableEffect(effectiveKeepScreenOn) {
         val window = context.findActivity()?.window
-        if (keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (effectiveKeepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+    DisposableEffect(state.brightnessOverride) {
+        val window = context.findActivity()?.window
+        if (window != null) {
+            val lp = window.attributes
+            lp.screenBrightness = state.brightnessOverride ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            window.attributes = lp
+        }
+        onDispose {
+            val w = context.findActivity()?.window
+            if (w != null) {
+                val lp = w.attributes
+                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                w.attributes = lp
+            }
+        }
+    }
+    DisposableEffect(state.isOrientationLocked) {
+        val activity = context.findActivity()
+        if (activity != null) {
+            activity.requestedOrientation = if (state.isOrientationLocked) {
+                val currentOrient = activity.resources.configuration.orientation
+                if (currentOrient == Configuration.ORIENTATION_LANDSCAPE) {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                }
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+        }
+        onDispose {
+            context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        }
     }
     DisposableEffect(state.showControls) {
         val window = context.findActivity()?.window
         val insets = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
         insets?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (state.showControls) {
-            insets?.show(WindowInsetsCompat.Type.statusBars())
+            insets?.show(WindowInsetsCompat.Type.systemBars())
         } else {
             insets?.hide(WindowInsetsCompat.Type.systemBars())
         }
@@ -405,18 +496,11 @@ fun rememberPdfViewerState(
             textExtractor.setPassword(password)
             val (storedDoc, highlights, bookmarks, strokes) = withContext(Dispatchers.IO) {
                 renderer.open(targetUri, title, password)
-                val doc = container.documentStore.getDocument(targetUri)
-                val hls = container.annotationStore.getAllHighlights(targetUri)
-                val bms = container.annotationStore.getBookmarks(targetUri)
-                val inks = container.inkAnnotationStore.getAllStrokes(targetUri)
-                listOf(doc, hls, bms, inks)
-            }.let {
-                @Suppress("UNCHECKED_CAST")
-                Quadruple(
-                    it[0] as com.otium.lab.library.StoredDocument?,
-                    it[1] as List<PdfHighlight>,
-                    it[2] as List<PdfBookmark>,
-                    it[3] as List<PdfInkStroke>
+                LoadedDocData(
+                    doc = container.documentStore.getDocument(targetUri),
+                    highlights = container.annotationStore.getAllHighlights(targetUri),
+                    bookmarks = container.annotationStore.getBookmarks(targetUri),
+                    strokes = container.inkAnnotationStore.getAllStrokes(targetUri)
                 )
             }
             state.effectiveUri = renderer.effectiveUri ?: targetUri
@@ -435,6 +519,8 @@ fun rememberPdfViewerState(
                 state.cropMargins = storedDoc.cropMargins
                 state.contrastLevel = storedDoc.contrastLevel
                 state.lockHorizontalPan = storedDoc.lockHorizontalPan
+                storedDoc.horizontalRtl?.let { state.isHorizontalRtl = it }
+                state.isTwoPageSpread = storedDoc.twoPageSpread
             }
             val lastPage = storedDoc?.lastPage ?: 1
             val lastOffset = storedDoc?.scrollOffset ?: 0
@@ -489,7 +575,7 @@ fun rememberPdfViewerState(
         }
     }
 
-    LaunchedEffect(state.isLoaded, state.showControls) {
+    LaunchedEffect(state.isLoaded, state.showControls, state.lastOverlayInteractionMs) {
         if (state.isLoaded && state.showControls) {
             val waitMs = if (state.lastOverlayInteractionMs == 0L) 2200L else 3600L
             delay(waitMs)

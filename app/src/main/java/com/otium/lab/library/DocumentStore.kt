@@ -24,7 +24,7 @@ class DocumentStore(private val context: Context) {
     private val _changesTick = MutableStateFlow(0L)
     val changesTick: StateFlow<Long> = _changesTick.asStateFlow()
 
-    private fun notifyChanged() {
+    fun notifyChanged() {
         _changesTick.value = System.nanoTime()
     }
 
@@ -41,6 +41,15 @@ class DocumentStore(private val context: Context) {
                 if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
             }
             total += getCacheUsageBytes()
+        } catch (_: Exception) {}
+        return total
+    }
+
+    fun getScansUsageBytes(): Long {
+        var total = 0L
+        try {
+            val dir = File(context.filesDir, "scans")
+            if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
         } catch (_: Exception) {}
         return total
     }
@@ -68,7 +77,9 @@ class DocumentStore(private val context: Context) {
     fun clearTemporaryCache() {
         try {
             context.cacheDir.listFiles()?.forEach { entry ->
-                entry.deleteRecursively()
+                if (entry.name != "updates") {
+                    entry.deleteRecursively()
+                }
             }
             PdfTextCacheStore(context).clearAll()
         } catch (_: Exception) {}
@@ -82,6 +93,10 @@ class DocumentStore(private val context: Context) {
         val hashIdx = getColumnIndex(OtiumDbHelper.COL_DOC_HASH)
         val contrastIdx = getColumnIndex(OtiumDbHelper.COL_DOC_CONTRAST)
         val lockPanIdx = getColumnIndex(OtiumDbHelper.COL_DOC_LOCK_PAN)
+        val favIdx = getColumnIndex(OtiumDbHelper.COL_DOC_FAVORITE)
+        val rtlIdx = getColumnIndex(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+        val spreadIdx = getColumnIndex(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD)
+        val rtlRaw = if (rtlIdx >= 0) getInt(rtlIdx) else -1
         return StoredDocument(
             uriString = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_URI)),
             title = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_TITLE)),
@@ -96,7 +111,14 @@ class DocumentStore(private val context: Context) {
             cropMargins = cropIdx >= 0 && getInt(cropIdx) == 1,
             fileHash = if (hashIdx >= 0) getString(hashIdx) ?: "" else "",
             contrastLevel = if (contrastIdx >= 0) getFloat(contrastIdx).coerceIn(1.0f, 1.8f) else 1.0f,
-            lockHorizontalPan = lockPanIdx >= 0 && getInt(lockPanIdx) == 1
+            lockHorizontalPan = lockPanIdx >= 0 && getInt(lockPanIdx) == 1,
+            isFavorite = favIdx >= 0 && getInt(favIdx) == 1,
+            horizontalRtl = when (rtlRaw) {
+                1 -> true
+                0 -> false
+                else -> null
+            },
+            twoPageSpread = spreadIdx >= 0 && getInt(spreadIdx) == 1
         )
     }
 
@@ -285,13 +307,46 @@ class DocumentStore(private val context: Context) {
         return cursor.use { if (it.moveToFirst()) it.toStoredDocument() else null }
     }
 
+    fun toggleFavorite(uri: Uri): Boolean {
+        val current = getDocument(uri) ?: return false
+        val newFav = !current.isFavorite
+        val values = ContentValues().apply {
+            put(OtiumDbHelper.COL_DOC_FAVORITE, if (newFav) 1 else 0)
+        }
+        val rows = dbHelper.writableDatabase.update(
+            OtiumDbHelper.TABLE_DOCUMENTS,
+            values,
+            "${OtiumDbHelper.COL_DOC_URI} = ?",
+            arrayOf(uri.toString())
+        )
+        if (rows > 0) notifyChanged()
+        return newFav
+    }
+
+    fun renameFolder(oldFolder: String, newFolder: String): Int {
+        val cleanOld = oldFolder.trim()
+        val cleanNew = newFolder.trim()
+        if (cleanOld.isBlank()) return 0
+        val values = ContentValues().apply { put(OtiumDbHelper.COL_DOC_FOLDER, cleanNew) }
+        val rows = dbHelper.writableDatabase.update(
+            OtiumDbHelper.TABLE_DOCUMENTS,
+            values,
+            "${OtiumDbHelper.COL_DOC_FOLDER} = ?",
+            arrayOf(cleanOld)
+        )
+        if (rows > 0) notifyChanged()
+        return rows
+    }
+
     fun updateDocumentPreferences(
         uri: Uri,
         readingLayout: String? = null,
         colorMode: String? = null,
         cropMargins: Boolean? = null,
         contrastLevel: Float? = null,
-        lockHorizontalPan: Boolean? = null
+        lockHorizontalPan: Boolean? = null,
+        horizontalRtl: Boolean? = null,
+        twoPageSpread: Boolean? = null
     ) {
         val values = ContentValues()
         if (readingLayout != null) values.put(OtiumDbHelper.COL_DOC_LAYOUT, readingLayout)
@@ -299,6 +354,8 @@ class DocumentStore(private val context: Context) {
         if (cropMargins != null) values.put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (cropMargins) 1 else 0)
         if (contrastLevel != null) values.put(OtiumDbHelper.COL_DOC_CONTRAST, contrastLevel.coerceIn(1.0f, 1.8f))
         if (lockHorizontalPan != null) values.put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (lockHorizontalPan) 1 else 0)
+        if (horizontalRtl != null) values.put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (horizontalRtl) 1 else 0)
+        if (twoPageSpread != null) values.put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (twoPageSpread) 1 else 0)
         if (values.size() == 0) return
         val db = dbHelper.writableDatabase
         val rows = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))

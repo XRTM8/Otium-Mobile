@@ -1,6 +1,6 @@
 package com.otium.lab.ui.settings.components
 
-import android.widget.Toast
+import android.text.format.Formatter
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -26,14 +26,16 @@ import com.otium.lab.R
 fun StorageCacheCard(
     cacheBytes: Long,
     importedBytes: Long = 0L,
-    onClearCache: (() -> Unit) -> Unit,
+    scansBytes: Long = 0L,
+    onClearCache: () -> Unit,
     onCleanupImported: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val totalBytes = cacheBytes + importedBytes + scansBytes
 
-    val formattedSize = if (cacheBytes > 1024 * 1024) {
+    val formattedCache = if (cacheBytes >= 1024 * 1024) {
         stringResource(R.string.cache_size_mb, cacheBytes / (1024.0 * 1024.0))
     } else {
         stringResource(R.string.cache_size_kb, cacheBytes / 1024.0)
@@ -58,15 +60,40 @@ fun StorageCacheCard(
                     Icon(Icons.Rounded.Storage, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(19.dp))
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(text = stringResource(R.string.cache_title), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(text = formattedSize, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.storage_total_label, Formatter.formatShortFileSize(context, totalBytes)),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${stringResource(R.string.cache_title)}: $formattedCache",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = stringResource(R.string.cache_includes_search_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     if (importedBytes > 0L) {
                         Text(
-                            text = stringResource(R.string.imported_docs_size, importedBytes / (1024.0 * 1024.0)),
+                            text = stringResource(R.string.storage_imported_label, Formatter.formatShortFileSize(context, importedBytes)),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (scansBytes > 0L) {
+                        Text(
+                            text = stringResource(R.string.storage_scans_label, Formatter.formatShortFileSize(context, scansBytes)),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -76,22 +103,21 @@ fun StorageCacheCard(
 
             Spacer(modifier = Modifier.width(10.dp))
 
-            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilledTonalButton(
+                    enabled = cacheBytes > 0L,
                     onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onClearCache {
-                            Toast.makeText(context, context.getString(R.string.cache_cleared_toast), Toast.LENGTH_SHORT).show()
-                        }
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClearCache()
                     },
                     shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = if (cacheBytes > 0L) 0.28f else 0.1f)),
                     colors = ButtonDefaults.filledTonalButtonColors(
                         containerColor = MaterialTheme.colorScheme.primaryContainer,
                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                     ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 44.dp)
                 ) {
                     Icon(Icons.Rounded.CleaningServices, contentDescription = null, modifier = Modifier.size(15.dp))
                     Spacer(modifier = Modifier.width(5.dp))
@@ -100,12 +126,12 @@ fun StorageCacheCard(
                 if (importedBytes > 0L && onCleanupImported != null) {
                     OutlinedButton(
                         onClick = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onCleanupImported()
                         },
                         shape = RoundedCornerShape(10.dp),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
-                        modifier = Modifier.heightIn(min = 34.dp)
+                        modifier = Modifier.heightIn(min = 44.dp)
                     ) {
                         Text(text = stringResource(R.string.cleanup_imported_btn), style = MaterialTheme.typography.labelSmall)
                     }

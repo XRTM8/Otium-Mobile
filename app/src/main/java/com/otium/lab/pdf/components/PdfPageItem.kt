@@ -91,7 +91,8 @@ fun PdfPageItem(
         }
     }
 
-    LaunchedEffect(uri, pageIndex, renderTargetWidth, cropMargins) {
+    var retryTick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(uri, pageIndex, renderTargetWidth, cropMargins, retryTick) {
         if (pageBitmap == null) isLoading = true
         try {
             val baseBmp = renderer.renderPage(pageIndex, targetWidth = renderTargetWidth)
@@ -197,7 +198,7 @@ fun PdfPageItem(
                 val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                 Image(
                     bitmap = imageBitmap,
-                    contentDescription = "صفحة ${pageIndex + 1}",
+                    contentDescription = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_label, pageIndex + 1),
                     colorFilter = colorFilter,
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize()
@@ -276,6 +277,9 @@ fun PdfPageItem(
                             onTapHighlight(originalHl)
                         },
                         onClearSelection = onClearSelection,
+                        onNoSelectableText = {
+                            Toast.makeText(context, context.getString(R.string.no_text_layer_toast), Toast.LENGTH_SHORT).show()
+                        },
                         onRequestSpansForLongPress = { normX, normY ->
                             val targetUri = uri ?: renderer.effectiveUri ?: renderer.documentUri
                             if (targetUri != null && textExtractor != null) {
@@ -332,11 +336,16 @@ fun PdfPageItem(
                         strokeWidth = 2.dp
                     )
                 } else {
-                    Text(
-                        text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_load_failed),
-                        color = Color.Gray,
-                        fontSize = 12.sp
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_load_failed),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp
+                        )
+                        androidx.compose.material3.TextButton(onClick = { retryTick++ }) {
+                            Text(text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.retry))
+                        }
+                    }
                 }
             }
         }

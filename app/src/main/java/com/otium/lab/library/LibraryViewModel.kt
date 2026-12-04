@@ -19,17 +19,28 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+enum class LibrarySortMode(val labelResId: Int) {
+    RECENT_DESC(com.otium.lab.R.string.sort_recent_desc),
+    RECENT_ASC(com.otium.lab.R.string.sort_recent_asc),
+    NAME_ASC(com.otium.lab.R.string.sort_name_asc),
+    NAME_DESC(com.otium.lab.R.string.sort_name_desc),
+    PROGRESS_DESC(com.otium.lab.R.string.sort_progress_desc),
+    PAGES_DESC(com.otium.lab.R.string.sort_pages_desc)
+}
+
 @Immutable
 data class LibraryUiState(
     val documents: List<StoredDocument> = emptyList(),
     val isInitialLoading: Boolean = true,
+    val isImporting: Boolean = false,
     val searchQuery: String = "",
     val isSearchExpanded: Boolean = false,
     val selectedFilterIndex: Int = 0,
     val selectedFolder: String? = null,
-    val sortByName: Boolean = false,
+    val sortMode: LibrarySortMode = LibrarySortMode.RECENT_DESC,
     val isGridView: Boolean = false,
     val deadUriCount: Int = 0,
+    val inaccessibleUris: Set<String> = emptySet(),
     val selectedUris: Set<String> = emptySet(),
     val isMerging: Boolean = false
 ) {
@@ -67,7 +78,8 @@ class LibraryViewModel(
                     documents = docs,
                     isInitialLoading = false,
                     selectedFolder = activeFolder,
-                    deadUriCount = inaccessibleUris.size
+                    deadUriCount = inaccessibleUris.size,
+                    inaccessibleUris = inaccessibleUris.toSet()
                 )
             }
         }
@@ -86,7 +98,21 @@ class LibraryViewModel(
         it.copy(selectedFolder = if (it.selectedFolder == folder) null else folder)
     }
 
-    fun toggleSort() = _uiState.update { it.copy(sortByName = !it.sortByName) }
+    fun selectSortMode(mode: LibrarySortMode) = _uiState.update { it.copy(sortMode = mode) }
+
+    fun clearFilters() = _uiState.update {
+        it.copy(selectedFilterIndex = 0, selectedFolder = null, searchQuery = "")
+    }
+
+    fun toggleFavorite(doc: StoredDocument) {
+        viewModelScope.launch(Dispatchers.IO) {
+            documentStore.toggleFavorite(doc.uri)
+        }
+    }
+
+    fun selectAll(visibleUris: List<String>) = _uiState.update {
+        it.copy(selectedUris = visibleUris.toSet())
+    }
 
     fun toggleGridView() = _uiState.update {
         val next = !it.isGridView
@@ -96,7 +122,9 @@ class LibraryViewModel(
 
     fun markUriInaccessible(uriString: String) {
         if (inaccessibleUris.add(uriString)) {
-            _uiState.update { it.copy(deadUriCount = inaccessibleUris.size) }
+            _uiState.update {
+                it.copy(deadUriCount = inaccessibleUris.size, inaccessibleUris = inaccessibleUris.toSet())
+            }
         }
     }
 
@@ -106,7 +134,7 @@ class LibraryViewModel(
                 StorageCleanupHelper.cleanupUnannotatedImportedAndDeadUris(context, documentStore)
             }
             inaccessibleUris.clear()
-            _uiState.update { it.copy(deadUriCount = 0) }
+            _uiState.update { it.copy(deadUriCount = 0, inaccessibleUris = emptySet()) }
             onDone(res.removedFiles + res.prunedDeadUris)
         }
     }
@@ -118,12 +146,40 @@ class LibraryViewModel(
 
     fun clearSelection() = _uiState.update { it.copy(selectedUris = emptySet()) }
 
-    fun importAndOpenDocument(context: Context, uri: Uri, onReady: (Uri, String) -> Unit) {
+    fun importMultipleDocuments(
+        context: Context,
+        uris: List<Uri>,
+        onSingleReady: (Uri, String) -> Unit,
+        onBatchDone: (Int) -> Unit,
+        onError: () -> Unit
+    ) {
+        if (uris.isEmpty()) return
+        _uiState.update { it.copy(isImporting = true) }
         viewModelScope.launch {
-            val (finalUri, title) = withContext(Dispatchers.IO) {
-                documentStore.importExternalAndSave(uri)
+            try {
+                if (uris.size == 1) {
+                    val (finalUri, title) = withContext(Dispatchers.IO) {
+                        documentStore.importExternalAndSave(uris.first())
+                    }
+                    _uiState.update { it.copy(isImporting = false) }
+                    onSingleReady(finalUri, title)
+                } else {
+                    var imported = 0
+                    withContext(Dispatchers.IO) {
+                        uris.forEach { uri ->
+                            runCatching {
+                                documentStore.importExternalAndSave(uri)
+                                imported++
+                            }
+                        }
+                    }
+                    _uiState.update { it.copy(isImporting = false) }
+                    onBatchDone(imported)
+                }
+            } catch (_: Exception) {
+                _uiState.update { it.copy(isImporting = false) }
+                onError()
             }
-            onReady(finalUri, title)
         }
     }
 

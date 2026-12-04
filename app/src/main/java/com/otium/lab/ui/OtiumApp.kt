@@ -7,6 +7,8 @@ import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.net.Uri
+import android.text.TextUtils
+import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -15,11 +17,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -70,7 +82,7 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         val tag = appLanguage.languageTag
         if (tag != null) Locale(tag) else Resources.getSystem().configuration.locales[0]
     }
-    val isRtl = effectiveLocale.language.equals("ar", ignoreCase = true)
+    val isRtl = TextUtils.getLayoutDirectionFromLocale(effectiveLocale) == View.LAYOUT_DIRECTION_RTL
     val localizedConfig = remember(baseConfig, effectiveLocale) {
         Configuration(baseConfig).apply {
             setLocale(effectiveLocale)
@@ -82,12 +94,16 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         LocalizedContextWrapper(baseContext, res)
     }
 
-    var currentDestination by remember { mutableStateOf(AppDestination.LIBRARY) }
-    var activePdfUri by remember { mutableStateOf<Uri?>(null) }
-    var activePdfTitle by remember { mutableStateOf("") }
-    var openedFromExternalIntent by remember { mutableStateOf(false) }
-    var isSavedInLibrary by remember { mutableStateOf(true) }
-    var lastBackPressedTime by remember { mutableLongStateOf(0L) }
+    var currentDestinationName by rememberSaveable { mutableStateOf(AppDestination.LIBRARY.name) }
+    val currentDestination = remember(currentDestinationName) {
+        runCatching { AppDestination.valueOf(currentDestinationName) }.getOrDefault(AppDestination.LIBRARY)
+    }
+    var activePdfUriString by rememberSaveable { mutableStateOf<String?>(null) }
+    val activePdfUri = remember(activePdfUriString) { activePdfUriString?.let { Uri.parse(it) } }
+    var activePdfTitle by rememberSaveable { mutableStateOf("") }
+    var openedFromExternalIntent by rememberSaveable { mutableStateOf(false) }
+    var isSavedInLibrary by rememberSaveable { mutableStateOf(true) }
+    var isImportingExternal by remember { mutableStateOf(false) }
     val currentTheme = themePreferences.currentTheme.value
 
     LaunchedEffect(Unit) {
@@ -112,33 +128,40 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
     LaunchedEffect(incomingRequest?.requestId) {
         if (incomingRequest != null) {
             openedFromExternalIntent = true
-            if (themePreferences.autoImportExternalPdfs.value) {
-                val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
-                    documentStore.importExternalAndSave(incomingRequest.uri, incomingRequest.title)
-                }
-                isSavedInLibrary = true
-                activePdfTitle = resolvedTitle
-                activePdfUri = finalUri
-            } else {
-                val (resolvedUri, resolvedTitle, saved) = withContext(Dispatchers.IO) {
-                    val directDoc = documentStore.getDocument(incomingRequest.uri)
-                    if (directDoc != null) {
-                        Triple(directDoc.uri, directDoc.title, true)
-                    } else {
-                        val hash = DocumentImportHelper.computeSha256(baseContext, incomingRequest.uri)
-                        val matched = if (!hash.isNullOrBlank()) documentStore.findDocumentByHash(hash) else null
-                        if (matched != null) {
-                            Triple(matched.uri, matched.title, true)
+            isImportingExternal = true
+            try {
+                if (themePreferences.autoImportExternalPdfs.value) {
+                    val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
+                        documentStore.importExternalAndSave(incomingRequest.uri, incomingRequest.title)
+                    }
+                    isSavedInLibrary = true
+                    activePdfTitle = resolvedTitle
+                    activePdfUriString = finalUri.toString()
+                } else {
+                    val (resolvedUri, resolvedTitle, saved) = withContext(Dispatchers.IO) {
+                        val directDoc = documentStore.getDocument(incomingRequest.uri)
+                        if (directDoc != null) {
+                            Triple(directDoc.uri, directDoc.title, true)
                         } else {
-                            val previewUri = DocumentImportHelper.copyToPreviewCache(baseContext, incomingRequest.uri, hash) ?: incomingRequest.uri
-                            val smartTitle = DocumentNameResolver.resolveSmartPdfTitle(baseContext, previewUri, incomingRequest.title)
-                            Triple(previewUri, smartTitle, false)
+                            val hash = DocumentImportHelper.computeSha256(baseContext, incomingRequest.uri)
+                            val matched = if (!hash.isNullOrBlank()) documentStore.findDocumentByHash(hash) else null
+                            if (matched != null) {
+                                Triple(matched.uri, matched.title, true)
+                            } else {
+                                val previewUri = DocumentImportHelper.copyToPreviewCache(baseContext, incomingRequest.uri, hash) ?: incomingRequest.uri
+                                val smartTitle = DocumentNameResolver.resolveSmartPdfTitle(baseContext, previewUri, incomingRequest.title)
+                                Triple(previewUri, smartTitle, false)
+                            }
                         }
                     }
+                    isSavedInLibrary = saved
+                    activePdfTitle = resolvedTitle
+                    activePdfUriString = resolvedUri.toString()
                 }
-                isSavedInLibrary = saved
-                activePdfTitle = resolvedTitle
-                activePdfUri = resolvedUri
+            } catch (_: Exception) {
+                Toast.makeText(localizedContext, localizedContext.getString(R.string.import_failed_toast), Toast.LENGTH_SHORT).show()
+            } finally {
+                isImportingExternal = false
             }
         }
     }
@@ -147,21 +170,13 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         if (openedFromExternalIntent) {
             (baseContext.findActivity() as? Activity)?.finish()
         } else {
-            activePdfUri = null
+            activePdfUriString = null
         }
     }
 
     BackHandler(enabled = activePdfUri != null) { closePdfViewer() }
     BackHandler(enabled = activePdfUri == null && currentDestination == AppDestination.SETTINGS) {
-        currentDestination = AppDestination.LIBRARY
-    }
-    BackHandler(enabled = activePdfUri == null && currentDestination == AppDestination.LIBRARY) {
-        val now = System.currentTimeMillis()
-        if (now - lastBackPressedTime < 2000L) (baseContext.findActivity() as? Activity)?.finish()
-        else {
-            lastBackPressedTime = now
-            Toast.makeText(localizedContext, localizedContext.getString(R.string.exit_prompt), Toast.LENGTH_SHORT).show()
-        }
+        currentDestinationName = AppDestination.LIBRARY.name
     }
 
     CompositionLocalProvider(
@@ -195,17 +210,38 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
                             isSavedToLibrary = isSavedInLibrary,
                             onMarkSavedToLibrary = { newUri, newTitle ->
                                 isSavedInLibrary = true
-                                activePdfUri = newUri
+                                activePdfUriString = newUri.toString()
                                 activePdfTitle = newTitle
                             },
-                            onClose = closePdfViewer
+                            onClose = closePdfViewer,
+                            onOpenInLibrary = if (openedFromExternalIntent) {
+                                {
+                                    openedFromExternalIntent = false
+                                    activePdfUriString = null
+                                    currentDestinationName = AppDestination.LIBRARY.name
+                                }
+                            } else null
                         )
+                    } else if (isImportingExternal) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = stringResource(R.string.importing_pdf),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                     } else {
                         val isLandscape = localizedConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
                         AppNavigationShell(
                             currentDestination = currentDestination,
                             isLandscape = isLandscape,
-                            onSelectDestination = { currentDestination = it }
+                            onSelectDestination = { currentDestinationName = it.name }
                         ) {
                             AnimatedContent(
                                 targetState = currentDestination,
@@ -216,19 +252,19 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
                                     AppDestination.LIBRARY -> LibraryScreen(
                                         viewModel = libraryViewModel,
                                         isLandscape = isLandscape,
-                                        onOpenSettings = { currentDestination = AppDestination.SETTINGS },
+                                        onOpenSettings = { currentDestinationName = AppDestination.SETTINGS.name },
                                         onOpenPdf = { uri, title ->
                                             openedFromExternalIntent = false
                                             isSavedInLibrary = true
                                             activePdfTitle = title
-                                            activePdfUri = uri
+                                            activePdfUriString = uri.toString()
                                         }
                                     )
                                     AppDestination.SETTINGS -> SettingsScreen(
                                         viewModel = settingsViewModel,
                                         themePreferences = themePreferences,
                                         isLandscape = isLandscape,
-                                        onBack = { currentDestination = AppDestination.LIBRARY }
+                                        onBack = { currentDestinationName = AppDestination.LIBRARY.name }
                                     )
                                 }
                             }

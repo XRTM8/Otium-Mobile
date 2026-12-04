@@ -26,12 +26,19 @@ fun PdfViewerOverlays(
     isSelectionModeActive: Boolean,
     isInkModeActive: Boolean = false,
     inkColorArgb: Long = 0xFFEF4444L,
-    inkWidthNorm: Float = 0.004f,
+    inkWidthNorm: Float = 0.003f,
     isInkEraserActive: Boolean = false,
+    canUndoInk: Boolean = false,
+    canRedoInk: Boolean = false,
     isTwoPageSpread: Boolean = false,
     cropMargins: Boolean = false,
     contrastLevel: Float = 1.0f,
+    brightnessOverride: Float? = null,
+    keepScreenOn: Boolean = false,
+    isOrientationLocked: Boolean = false,
+    ttsActive: Boolean = false,
     isTtsSpeaking: Boolean = false,
+    ttsSpeechRate: Float = 1.0f,
     lockHorizontalPan: Boolean,
     isBookmarked: Boolean,
     isSavedToLibrary: Boolean = true,
@@ -68,6 +75,9 @@ fun PdfViewerOverlays(
     onOpenDisplayOptions: () -> Unit = {}, onDismissDisplayOptions: () -> Unit = {},
     onSelectReadingLayout: (ReadingLayout) -> Unit = {}, onSelectColorMode: (PageColorMode) -> Unit = {},
     onContrastChange: (Float) -> Unit = {},
+    onBrightnessChange: (Float?) -> Unit = {},
+    onToggleKeepScreenOn: () -> Unit = {},
+    onToggleOrientationLock: () -> Unit = {},
     onToggleHorizontalDirection: () -> Unit = {},
     onToggleTwoPageSpread: () -> Unit = {},
     onToggleCropMargins: () -> Unit = {},
@@ -76,12 +86,18 @@ fun PdfViewerOverlays(
     onToggleInkWidth: () -> Unit = {},
     onToggleInkEraser: () -> Unit = {},
     onUndoInkStroke: () -> Unit = {},
+    onRedoInkStroke: () -> Unit = {},
     onToggleTts: () -> Unit = {},
+    onToggleTtsPlayPause: () -> Unit = {},
+    onCycleTtsSpeed: () -> Unit = {},
+    onStopTts: () -> Unit = {},
     onToggleLockHorizontalPan: () -> Unit = {},
     onToggleBookmark: () -> Unit = {}, onDeleteBookmark: (PdfBookmark) -> Unit = {},
     onShareDocument: () -> Unit = {},
     onExportToDownloads: () -> Unit = {},
     onPrintDocument: () -> Unit = {},
+    onOpenInLibrary: (() -> Unit)? = null,
+    onOverlayInteraction: () -> Unit = {},
     onShareSelectedText: () -> Unit = {},
     onToggleSelectionMode: () -> Unit, onClose: () -> Unit,
     onCopyText: () -> Unit, onApplyHighlight: (Long) -> Unit, onDeleteHighlight: () -> Unit,
@@ -92,12 +108,14 @@ fun PdfViewerOverlays(
     onOpenJumpDialog: () -> Unit, onDismissJumpDialog: () -> Unit, onConfirmJump: (Int) -> Unit
 ) {
     val hasSelection = selectedSpans.isNotEmpty() || selectedHighlight != null
+    val scrubberVisible = showControls && pageCount > 0 && !hasSelection && !isInkModeActive
+    val floatingBottomPadding = if (scrubberVisible) 80.dp else 16.dp
     val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
         .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
 
     Box(modifier = Modifier.fillMaxSize()) {
         PdfTopOverlay(
-            visible = showControls,
+            visible = showControls && !showSearch,
             title = title,
             currentPage = currentPage,
             pageCount = pageCount,
@@ -106,10 +124,11 @@ fun PdfViewerOverlays(
             isBookmarked = isBookmarked,
             isSavedToLibrary = isSavedToLibrary,
             onSaveToLibrary = onSaveToLibrary,
+            onOpenSearch = onOpenSearch,
             onToggleBookmark = onToggleBookmark,
-            onShareDocument = onShareDocument,
             onOpenToc = onOpenToc,
             onOpenDisplayOptions = onOpenDisplayOptions,
+            onInteraction = onOverlayInteraction,
             onClose = onClose,
             modifier = Modifier.align(Alignment.TopCenter)
         )
@@ -133,7 +152,10 @@ fun PdfViewerOverlays(
         PdfHighlightBanner(
             visible = isSelectionModeActive && !hasSelection,
             onCancel = onToggleSelectionMode,
-            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topSafeInsets).padding(top = 72.dp)
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(topSafeInsets)
+                .padding(top = if (showControls || showSearch) 72.dp else 12.dp)
         )
 
         PdfSelectionActionBar(
@@ -146,16 +168,16 @@ fun PdfViewerOverlays(
             onOpenNoteDialog = onOpenNoteDialog,
             onDeleteHighlight = onDeleteHighlight,
             onClear = onClearSelection,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 84.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
         )
 
         PdfResumePill(
-            visible = showResumePill && !hasSelection,
+            visible = showResumePill && !hasSelection && !isInkModeActive && !ttsActive,
             resumedPage = resumedPage,
             totalPages = pageCount,
             onJumpToBeginning = onJumpToBeginning,
             onDismiss = onDismissResumePill,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
         )
 
         PdfInkToolbar(
@@ -163,16 +185,31 @@ fun PdfViewerOverlays(
             activeColorArgb = inkColorArgb,
             activeWidthNorm = inkWidthNorm,
             isEraserActive = isInkEraserActive,
+            canUndo = canUndoInk,
+            canRedo = canRedoInk,
             onSelectColor = onSelectInkColor,
             onToggleStrokeWidth = onToggleInkWidth,
             onToggleEraser = onToggleInkEraser,
             onUndo = onUndoInkStroke,
+            onRedo = onRedoInkStroke,
             onDone = onToggleInkMode,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
+        )
+
+        PdfTtsMiniPlayer(
+            visible = ttsActive && !hasSelection && !isInkModeActive,
+            isSpeaking = isTtsSpeaking,
+            speechRate = ttsSpeechRate,
+            currentPage = currentPage,
+            pageCount = pageCount,
+            onTogglePlayPause = onToggleTtsPlayPause,
+            onCycleSpeed = onCycleTtsSpeed,
+            onStop = onStopTts,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
         )
 
         PdfBottomScrubber(
-            visible = showControls && pageCount > 0 && !hasSelection && !isInkModeActive,
+            visible = scrubberVisible,
             currentPage = currentPage,
             pageCount = pageCount,
             sliderValue = sliderValue,
@@ -183,9 +220,9 @@ fun PdfViewerOverlays(
             renderer = renderer,
             isSelectionModeActive = isSelectionModeActive,
             onToggleSelectionMode = onToggleSelectionMode,
-            onSliderValueChange = onSliderValueChange,
-            onSliderValueChangeFinished = onSliderValueChangeFinished,
-            onOpenJumpDialog = onOpenJumpDialog,
+            onSliderValueChange = { onOverlayInteraction(); onSliderValueChange(it) },
+            onSliderValueChangeFinished = { onOverlayInteraction(); onSliderValueChangeFinished() },
+            onOpenJumpDialog = { onOverlayInteraction(); onOpenJumpDialog() },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
 
@@ -229,17 +266,22 @@ fun PdfViewerOverlays(
                 isTwoPageSpread = isTwoPageSpread,
                 cropMargins = cropMargins,
                 contrastLevel = contrastLevel,
+                brightnessOverride = brightnessOverride,
+                keepScreenOn = keepScreenOn,
+                isOrientationLocked = isOrientationLocked,
                 isTtsSpeaking = isTtsSpeaking,
                 lockHorizontalPan = lockHorizontalPan,
                 onSelectColorMode = onSelectColorMode,
                 onContrastChange = onContrastChange,
+                onBrightnessChange = onBrightnessChange,
+                onToggleKeepScreenOn = onToggleKeepScreenOn,
+                onToggleOrientationLock = onToggleOrientationLock,
                 onSelectReadingLayout = onSelectReadingLayout,
                 onToggleHorizontalDirection = onToggleHorizontalDirection,
                 onToggleTwoPageSpread = onToggleTwoPageSpread,
                 onToggleCropMargins = onToggleCropMargins,
                 onToggleSelectionMode = onToggleSelectionMode,
                 onToggleInkMode = onToggleInkMode,
-                onUndoInkStroke = onUndoInkStroke,
                 onToggleTts = onToggleTts,
                 onToggleLockHorizontalPan = onToggleLockHorizontalPan,
                 onOpenSearch = onOpenSearch,
@@ -248,6 +290,7 @@ fun PdfViewerOverlays(
                 onExportToDownloads = onExportToDownloads,
                 onPrintDocument = onPrintDocument,
                 onShareDocument = onShareDocument,
+                onOpenInLibrary = onOpenInLibrary,
                 onDismiss = onDismissDisplayOptions
             )
         }

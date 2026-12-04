@@ -49,7 +49,7 @@ fun PdfReflowReaderDialog(
     }
 
     val bgColor = pageColorMode.cardBg
-    val fgColor = if (pageColorMode == PageColorMode.AMOLED_BLACK) Color(0xFFF5F6F8) else Color(0xFF1A1B20)
+    val fgColor = pageColorMode.textColor
 
     Dialog(
         onDismissRequest = {
@@ -72,7 +72,7 @@ fun PdfReflowReaderDialog(
                         onSelectPage(visiblePage - 1)
                         onDismiss()
                     }) {
-                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = fgColor)
+                        Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close), tint = fgColor)
                     }
                     Text(
                         text = stringResource(R.string.page_of_total, visiblePage, safeTotal),
@@ -88,13 +88,13 @@ fun PdfReflowReaderDialog(
                                 else -> 1.45f
                             }
                         }) {
-                            Icon(Icons.Rounded.FormatLineSpacing, contentDescription = null, tint = fgColor)
+                            Icon(Icons.Rounded.FormatLineSpacing, contentDescription = stringResource(R.string.reflow_line_spacing), tint = fgColor)
                         }
                         IconButton(onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(13) }) {
-                            Icon(Icons.Rounded.TextDecrease, contentDescription = null, tint = fgColor)
+                            Icon(Icons.Rounded.TextDecrease, contentDescription = stringResource(R.string.reflow_text_smaller), tint = fgColor)
                         }
                         IconButton(onClick = { fontSizeSp = (fontSizeSp + 2).coerceAtMost(30) }) {
-                            Icon(Icons.Rounded.TextIncrease, contentDescription = null, tint = fgColor)
+                            Icon(Icons.Rounded.TextIncrease, contentDescription = stringResource(R.string.reflow_text_larger), tint = fgColor)
                         }
                     }
                 }

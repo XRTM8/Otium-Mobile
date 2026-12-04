@@ -43,12 +43,15 @@ fun PdfViewerScreen(
     themePreferences: ThemePreferences,
     isSavedToLibrary: Boolean = true,
     onMarkSavedToLibrary: (Uri, String) -> Unit = { _, _ -> },
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenInLibrary: (() -> Unit)? = null
 ) {
     val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val scale by animateFloatAsState(targetValue = state.targetScale, animationSpec = tween(220, easing = FastOutSlowInEasing), label = "scale")
+    val globalKeepScreenOn by themePreferences.keepScreenOn
+    val effectiveKeepScreenOn = state.keepScreenOnOverride ?: globalKeepScreenOn
 
     val relinkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { newUri ->
         if (newUri != null) {
@@ -94,12 +97,17 @@ fun PdfViewerScreen(
         }
     }
 
-    val ttsController = remember(context) {
+    lateinit var ttsController: PdfTtsController
+    ttsController = remember(context) {
         PdfTtsController(context) {
             scope.launch {
                 val nextIdx = currentPage
                 if (nextIdx < state.renderer.pageCount) {
                     scrollTo(nextIdx)
+                    val nextText = state.textExtractor.extractPageText(state.effectiveUri, nextIdx)
+                    if (nextText.isNotBlank()) {
+                        ttsController.speak(nextText)
+                    }
                 }
             }
         }
@@ -125,6 +133,8 @@ fun PdfViewerScreen(
         val scrolling = state.listState.isScrollInProgress || state.pagerState.isScrollInProgress
         if (scrolling && state.hasRestoredPosition && !state.isDraggingSlider && state.showControls &&
             !state.showSearch && !state.showDisplaySheet && !state.showTocDialog &&
+            !state.showThumbnailsGrid && !state.showReflowDialog && !state.showJumpDialog &&
+            !state.showNoteDialog && !state.isInkModeActive &&
             !state.isSelectionModeActive && state.selectedSpans.isEmpty() && state.selectedHighlight == null
         ) {
             state.showControls = false
@@ -271,10 +281,17 @@ fun PdfViewerScreen(
             inkColorArgb = state.inkColorArgb,
             inkWidthNorm = state.inkWidthNorm,
             isInkEraserActive = state.isInkEraserActive,
+            canUndoInk = state.canUndoInk,
+            canRedoInk = state.canRedoInk,
             isTwoPageSpread = state.isTwoPageSpread,
             cropMargins = state.cropMargins,
             contrastLevel = state.contrastLevel,
+            brightnessOverride = state.brightnessOverride,
+            keepScreenOn = effectiveKeepScreenOn,
+            isOrientationLocked = state.isOrientationLocked,
+            ttsActive = ttsController.isActive,
             isTtsSpeaking = ttsController.isSpeaking,
+            ttsSpeechRate = ttsController.speechRate,
             lockHorizontalPan = state.lockHorizontalPan, isBookmarked = isCurrentBookmarked,
             isSavedToLibrary = state.isSavedToLibrary,
             onSaveToLibrary = {
@@ -336,10 +353,27 @@ fun PdfViewerScreen(
                     }
                 }
             },
-            onToggleHorizontalDirection = { state.isHorizontalRtl = !state.isHorizontalRtl },
+            onBrightnessChange = { state.brightnessOverride = it },
+            onToggleKeepScreenOn = { state.keepScreenOnOverride = !effectiveKeepScreenOn },
+            onToggleOrientationLock = { state.isOrientationLocked = !state.isOrientationLocked },
+            onToggleHorizontalDirection = {
+                val nextRtl = !state.isHorizontalRtl
+                state.isHorizontalRtl = nextRtl
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, horizontalRtl = nextRtl)
+                    }
+                }
+            },
             onToggleTwoPageSpread = {
                 pendingLayoutRestorePage = currentPage
-                state.isTwoPageSpread = !state.isTwoPageSpread
+                val nextSpread = !state.isTwoPageSpread
+                state.isTwoPageSpread = nextSpread
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, twoPageSpread = nextSpread)
+                    }
+                }
             },
             onToggleCropMargins = {
                 val next = !state.cropMargins
@@ -361,8 +395,9 @@ fun PdfViewerScreen(
             onToggleInkWidth = { state.inkWidthNorm = if (state.inkWidthNorm >= 0.006f) 0.003f else 0.007f },
             onToggleInkEraser = { state.isInkEraserActive = !state.isInkEraserActive },
             onUndoInkStroke = { state.undoLastInkStroke(scope, currentPage - 1) },
+            onRedoInkStroke = { state.redoLastInkStroke(scope) },
             onToggleTts = {
-                if (ttsController.isSpeaking) {
+                if (ttsController.isActive) {
                     ttsController.stop()
                 } else {
                     scope.launch {
@@ -375,6 +410,11 @@ fun PdfViewerScreen(
                     }
                 }
             },
+            onToggleTtsPlayPause = {
+                if (ttsController.isSpeaking) ttsController.pause() else ttsController.resume()
+            },
+            onCycleTtsSpeed = { ttsController.cycleSpeed() },
+            onStopTts = { ttsController.stop() },
             onToggleLockHorizontalPan = {
                 val next = !state.lockHorizontalPan
                 state.lockHorizontalPan = next
@@ -404,6 +444,8 @@ fun PdfViewerScreen(
                     Toast.makeText(context, context.getString(R.string.print_failed), Toast.LENGTH_SHORT).show()
                 }
             },
+            onOpenInLibrary = onOpenInLibrary,
+            onOverlayInteraction = { state.lastOverlayInteractionMs = System.currentTimeMillis() },
             onShareSelectedText = {
                 val text = state.selectedHighlight?.text ?: state.selectedSpans.joinToString(" ") { it.text }
                 if (text.isNotBlank()) DocumentExporter.shareText(context, title, text)

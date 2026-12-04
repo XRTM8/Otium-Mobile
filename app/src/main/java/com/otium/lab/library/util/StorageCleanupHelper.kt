@@ -17,6 +17,50 @@ object StorageCleanupHelper {
         val prunedDeadUris: Int
     )
 
+    data class CleanupPreview(
+        val unannotatedCount: Int,
+        val unannotatedBytes: Long,
+        val deadUriCount: Int
+    )
+
+    fun previewUnannotatedImportedAndDeadUris(
+        context: Context,
+        documentStore: DocumentStore
+    ): CleanupPreview {
+        val db = OtiumDbHelper.getInstance(context).readableDatabase
+        val annotatedUris = mutableSetOf<String>()
+        db.rawQuery(
+            "SELECT DISTINCT ${OtiumDbHelper.COL_HL_URI} FROM ${OtiumDbHelper.TABLE_HIGHLIGHTS} " +
+                "UNION SELECT DISTINCT ${OtiumDbHelper.COL_BM_URI} FROM ${OtiumDbHelper.TABLE_BOOKMARKS} " +
+                "UNION SELECT DISTINCT ${OtiumDbHelper.COL_INK_URI} FROM ${OtiumDbHelper.TABLE_INK_STROKES}",
+            null
+        ).use { c ->
+            while (c.moveToNext()) annotatedUris.add(c.getString(0))
+        }
+
+        var unannotatedCount = 0
+        var unannotatedBytes = 0L
+        var deadUriCount = 0
+        val docs = documentStore.getDocuments()
+        for (doc in docs) {
+            if (!doc.isScanned && DocumentImportHelper.isManagedLocalFile(context, doc.uri)) {
+                if (doc.uriString !in annotatedUris) {
+                    val file = File(doc.uri.path ?: "")
+                    unannotatedCount++
+                    if (file.exists()) unannotatedBytes += file.length()
+                }
+            } else if (doc.uri.scheme == "content") {
+                val canOpen = runCatching {
+                    context.contentResolver.openAssetFileDescriptor(doc.uri, "r")?.use { true } ?: false
+                }.getOrDefault(false)
+                if (!canOpen && doc.uriString !in annotatedUris) {
+                    deadUriCount++
+                }
+            }
+        }
+        return CleanupPreview(unannotatedCount, unannotatedBytes, deadUriCount)
+    }
+
     fun cleanupUnannotatedImportedAndDeadUris(
         context: Context,
         documentStore: DocumentStore

@@ -1,5 +1,7 @@
 package com.otium.lab.ui.settings.components
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -7,15 +9,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.BuildConfig
@@ -29,8 +35,9 @@ fun AboutOtiumCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var showTechDetails by remember { mutableStateOf(false) }
-    var triggeredManualCheck by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    var showAppInfo by rememberSaveable { mutableStateOf(false) }
+    var triggeredManualCheck by rememberSaveable { mutableStateOf(false) }
     val isChecking = updateState is UpdateState.Checking
 
     LaunchedEffect(updateState) {
@@ -46,7 +53,6 @@ fun AboutOtiumCard(
             }
             is UpdateState.Error -> {
                 triggeredManualCheck = false
-                Toast.makeText(context, updateState.message, Toast.LENGTH_SHORT).show()
             }
             else -> Unit
         }
@@ -65,9 +71,17 @@ fun AboutOtiumCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(text = stringResource(R.string.about_title), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        text = stringResource(R.string.about_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
                     Spacer(modifier = Modifier.height(2.dp))
-                    Text(text = stringResource(R.string.about_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = stringResource(R.string.about_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -75,16 +89,27 @@ fun AboutOtiumCard(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                        modifier = Modifier.sizeIn(minWidth = 40.dp, minHeight = 40.dp).clickable(enabled = !isChecking) {
-                            triggeredManualCheck = true
-                            onCheckUpdates()
-                        }
+                        modifier = Modifier
+                            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                            .clickable(enabled = !isChecking, role = Role.Button) {
+                                triggeredManualCheck = true
+                                onCheckUpdates()
+                            }
                     ) {
-                        Box(modifier = Modifier.padding(8.dp), contentAlignment = Alignment.Center) {
+                        Box(modifier = Modifier.padding(12.dp), contentAlignment = Alignment.Center) {
                             if (isChecking) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.primary)
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
                             } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.check_updates), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                                Icon(
+                                    Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.check_updates),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
                             }
                         }
                     }
@@ -93,51 +118,90 @@ fun AboutOtiumCard(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.primaryContainer,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                        modifier = Modifier.clickable { showTechDetails = true }
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button) { showAppInfo = true }
                     ) {
-                        Text(
-                            text = "v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Icon(
+                                Icons.Rounded.Info,
+                                contentDescription = stringResource(R.string.tech_specs_title),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
             }
 
             HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Rounded.Shield, contentDescription = null, tint = Color(0xFF10B981), modifier = Modifier.size(16.dp))
-                    Text(text = stringResource(R.string.privacy_label), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.privacy_value),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/XRTM8/Otium-Mobile"))
+                            )
+                        }
+                    },
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Rounded.Code, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = stringResource(R.string.about_github), style = MaterialTheme.typography.labelMedium)
                 }
-                Text(text = stringResource(R.string.privacy_value), style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFF10B981))
             }
         }
     }
 
-    if (showTechDetails) {
+    if (showAppInfo) {
         AlertDialog(
-            onDismissRequest = { showTechDetails = false },
+            onDismissRequest = { showAppInfo = false },
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             title = { Text(stringResource(R.string.tech_specs_title), style = MaterialTheme.typography.titleMedium) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TechSpecRow(stringResource(R.string.spec_version), "v${BuildConfig.VERSION_NAME}")
-                    TechSpecRow(stringResource(R.string.spec_ui), "Kotlin + Jetpack Compose")
-                    TechSpecRow(stringResource(R.string.spec_search), "Rust Native Bridge")
-                    TechSpecRow(stringResource(R.string.spec_arch), Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
+                    AppInfoRow(stringResource(R.string.spec_version), "v${BuildConfig.VERSION_NAME}")
+                    AppInfoRow(stringResource(R.string.spec_ui), BuildConfig.VERSION_CODE.toString())
+                    AppInfoRow(stringResource(R.string.spec_search), BuildConfig.APPLICATION_ID)
+                    AppInfoRow(stringResource(R.string.spec_arch), Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a")
                 }
             },
-            confirmButton = { TextButton(onClick = { showTechDetails = false }) { Text(stringResource(R.string.close)) } }
+            dismissButton = {
+                TextButton(onClick = {
+                    clipboard.setText(AnnotatedString("${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"))
+                    Toast.makeText(context, context.getString(R.string.about_version_copied), Toast.LENGTH_SHORT).show()
+                }) {
+                    Text(stringResource(R.string.copy))
+                }
+            },
+            confirmButton = { TextButton(onClick = { showAppInfo = false }) { Text(stringResource(R.string.close)) } }
         )
     }
 }
 
 @Composable
-private fun TechSpecRow(label: String, value: String) {
+private fun AppInfoRow(label: String, value: String) {
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(text = label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(text = value, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface)

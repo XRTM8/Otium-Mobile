@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Otium</string>
     <string name="app_brand_title">أوتيوم</string>
-    <string name="app_tagline">قارئ PDF أصيل وعالي السرعة</string>
+    <string name="app_tagline">قارئ PDF محلي</string>
     <string name="library">المكتبة</string>
     <string name="settings">الإعدادات</string>
     <string name="library_count_subtitle">المكتبة · %1$d مستند محلي</string>
@@ -126,7 +126,7 @@
     <string name="display_options_title">خيارات العرض والقراءة</string>
     <string name="page_color_label">لون الصفحة</string>
     <string name="page_color_original">أبيض طبيعي</string>
-    <string name="page_color_amoled">أموليـد أسود</string>
+    <string name="page_color_amoled">أسود أموليد</string>
     <string name="page_color_sepia">سيبيا ورقي</string>
     <string name="reading_layout_label">نمط التصفح</string>
     <string name="layout_vertical">تمرير عمودي</string>
@@ -140,7 +140,7 @@
     <string name="pan_lock_title">قفل الانزلاق الأفقي عند التكبير</string>
     <string name="pan_lock_subtitle">يمنع تحرك الصفحة يميناً ويساراً أثناء القراءة</string>
     <string name="search_in_doc_title">البحث في المستند</string>
-    <string name="search_in_doc_subtitle">بحث صرفي ذكي داخل صفحات الملف</string>
+    <string name="search_in_doc_subtitle">ابحث عن الكلمات والجذور العربية عبر الصفحات</string>
     <string name="share_doc_subtitle">مشاركة ملف PDF مع التظليلات المحفوظة</string>
 
     <!-- Reader Errors -->
@@ -160,7 +160,7 @@
     <string name="section_about">عن التطبيق</string>
     <string name="theme_light">أبيض ناصع</string>
     <string name="theme_cream">كريمي ورقي</string>
-    <string name="theme_amoled">أموليـد أسود</string>
+    <string name="theme_amoled">أسود أموليد</string>
     <string name="lang_system">لغة النظام</string>
     <string name="lang_arabic">العربية</string>
     <string name="lang_english">English</string>
@@ -177,15 +177,15 @@
     <string name="cache_size_kb">%.1f كيلوبايت · قابلة للتفريغ</string>
     <string name="cache_clear_btn">تفريغ</string>
     <string name="cache_cleared_toast">تم تفريغ الذاكرة المؤقتة بنجاح</string>
-    <string name="about_title">Otium Mobile</string>
-    <string name="about_subtitle">قارئ PDF أصيل وسريع بدون تتبع</string>
+    <string name="about_title">Otium</string>
+    <string name="about_subtitle">قارئ PDF محلي بدون تتبع</string>
     <string name="privacy_label">الخصوصية</string>
-    <string name="privacy_value">محلي 100% بدون اتصال</string>
-    <string name="tech_specs_title">التفاصيل التقنية</string>
+    <string name="privacy_value">محلي بالكامل · بدون تتبع</string>
+    <string name="tech_specs_title">معلومات التطبيق</string>
     <string name="spec_version">الإصدار</string>
-    <string name="spec_ui">الواجهة</string>
-    <string name="spec_search">محرك البحث العربي</string>
-    <string name="spec_arch">معمارية المعالج</string>
+    <string name="spec_ui">رقم البناء</string>
+    <string name="spec_search">الحزمة</string>
+    <string name="spec_arch">المعمارية</string>
 
     <!-- Updates -->
     <string name="check_updates">فحص التحديثات</string>
@@ -209,7 +209,7 @@
     <string name="saved_to_library_toast">تم حفظ المستند في مكتبة أوتيوم</string>
     <string name="pref_auto_import_external">حفظ الملفات الخارجية تلقائياً</string>
     <string name="pref_auto_import_external_sub">نسخ وإضافة ملفات PDF المفتوحة من تطبيقات أخرى للمكتبة</string>
-    <string name="imported_docs_size">الملفات الخارجية المحفوظة: %1$.1f م.ب</string>
+    <string name="imported_docs_size">الملفات الخارجية المحفوظة: %1$.1f ميغابايت</string>
     <string name="password_dialog_title">ملف محمي بكلمة مرور</string>
     <string name="password_dialog_hint">أدخل كلمة مرور الملف</string>
     <string name="password_wrong_error">كلمة المرور غير صحيحة، حاول مرة أخرى</string>
@@ -230,8 +230,8 @@
     <string name="tts_read_aloud">قراءة الصفحة صوتياً</string>
     <string name="tts_stop_reading">إيقاف القراءة الصوتية</string>
     <string name="tts_no_text">لا يوجد نص مقروء في هذه الصفحة</string>
-    <string name="cleanup_imported_btn">تنظيف غير المستخدم</string>
-    <string name="cleanup_imported_done">تم حذف %1$d ملف غير مستخدم</string>
+    <string name="cleanup_imported_btn">تنظيف غير المظلّلة</string>
+    <string name="cleanup_imported_done">تم حذف %1$d ملفاً</string>
     <string name="reflow_mode_title">وضع القراءة النصية (Reflow)</string>
     <string name="reflow_mode_subtitle">قراءة النص معاد ترتيبه ككتاب إلكتروني</string>
     <string name="filter_reading">قيد القراءة</string>
@@ -246,13 +246,127 @@
     <string name="done">تم</string>
     <string name="dead_uris_banner">يوجد %1$d ملفات منتهية الصلاحية</string>
     <string name="clean_now">تنظيف</string>
-    <string name="contrast_boost_label">تعزيز التباين (للملازم المصورة)</string>
+    <string name="contrast_boost_label">تعزيز التباين</string>
     <string name="contrast_reset">إعادة ضبط</string>
     <string name="backup_title">النسخ الاحتياطي والاستعادة</string>
-    <string name="backup_subtitle">حفظ أو استعادة المكتبة والتظليلات والملاحظات والرسوم</string>
+    <string name="backup_subtitle">تصدير أو استعادة بيانات المكتبة والتظليلات والملاحظات والرسوم (لا يشمل ملفات PDF)</string>
     <string name="backup_export_btn">تصدير نسخة</string>
     <string name="backup_import_btn">استعادة</string>
     <string name="backup_export_success">تم حفظ النسخة الاحتياطية بنجاح</string>
     <string name="backup_import_success">تمت استعادة %1$d مستندات بنجاح</string>
     <string name="backup_failed">تعذر إتمام عملية النسخ الاحتياطي</string>
+
+    <!-- Plurals & Overhaul Additions -->
+    <plurals name="library_count_plural">
+        <item quantity="zero">المكتبة · لا توجد مستندات</item>
+        <item quantity="one">المكتبة · مستند واحد</item>
+        <item quantity="two">المكتبة · مستندان</item>
+        <item quantity="few">المكتبة · %1$d مستندات</item>
+        <item quantity="many">المكتبة · %1$d مستنداً</item>
+        <item quantity="other">المكتبة · %1$d مستند</item>
+    </plurals>
+    <plurals name="delete_selected_plural">
+        <item quantity="one">حذف مستند واحد؟</item>
+        <item quantity="two">حذف مستندين؟</item>
+        <item quantity="few">حذف %1$d مستندات؟</item>
+        <item quantity="many">حذف %1$d مستنداً؟</item>
+        <item quantity="other">حذف %1$d مستند؟</item>
+    </plurals>
+    <plurals name="backup_import_plural">
+        <item quantity="one">تمت استعادة مستند واحد</item>
+        <item quantity="two">تمت استعادة مستندين</item>
+        <item quantity="few">تمت استعادة %1$d مستندات</item>
+        <item quantity="many">تمت استعادة %1$d مستنداً</item>
+        <item quantity="other">تمت استعادة %1$d مستند</item>
+    </plurals>
+    <plurals name="cleanup_imported_plural">
+        <item quantity="one">تم حذف ملف واحد</item>
+        <item quantity="two">تم حذف ملفين</item>
+        <item quantity="few">تم حذف %1$d ملفات</item>
+        <item quantity="many">تم حذف %1$d ملفاً</item>
+        <item quantity="other">تم حذف %1$d ملف</item>
+    </plurals>
+    <plurals name="dead_uris_plural">
+        <item quantity="one">رابط منتهي الصلاحية واحد</item>
+        <item quantity="two">رابطان منتهيا الصلاحية</item>
+        <item quantity="few">%1$d روابط منتهية الصلاحية</item>
+        <item quantity="many">%1$d رابطاً منتهي الصلاحية</item>
+        <item quantity="other">%1$d رابط منتهي الصلاحية</item>
+    </plurals>
+
+    <string name="undo">تراجع</string>
+    <string name="select_all">تحديد الكل</string>
+    <string name="clear_filters">مسح الفلاتر</string>
+    <string name="favorite_toggle">مفضلة</string>
+    <string name="filter_favorites">المفضلة</string>
+    <string name="filter_unread">غير مقروء</string>
+    <string name="filter_annotated">مظلّل</string>
+    <string name="filter_broken">يحتاج إعادة ربط</string>
+    <string name="sort_recent_desc">الأحدث</string>
+    <string name="sort_recent_asc">الأقدم</string>
+    <string name="sort_name_asc">أ – ي</string>
+    <string name="sort_name_desc">ي – أ</string>
+    <string name="sort_progress_desc">التقدم</string>
+    <string name="sort_pages_desc">الصفحات</string>
+    <string name="delete_selected_confirm">هل تريد حذف المستندات المحددة وتظليلاتها ورسومها نهائياً؟ لا يمكن التراجع عن هذا الإجراء.</string>
+    <string name="document_deleted_toast">تم حذف المستند</string>
+    <string name="document_renamed_toast">تم تعديل الاسم</string>
+    <string name="folder_updated_toast">تم تحديث المجلد</string>
+    <string name="relink_success_toast">تمت إعادة ربط الملف بنجاح</string>
+    <string name="import_failed_toast">تعذر استيراد ملف PDF</string>
+    <string name="importing_pdf">جارٍ استيراد PDF…</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="dismiss">تجاهل</string>
+    <string name="print_doc_subtitle">إرسال المستند إلى الطابعة أو حفظه كـ PDF</string>
+    <string name="brightness_label">سطوع القارئ</string>
+    <string name="brightness_auto">النظام</string>
+    <string name="orientation_lock_title">قفل اتجاه الشاشة</string>
+    <string name="orientation_lock_subtitle">تثبيت الوضع الطولي أو العرضي الحالي أثناء القراءة</string>
+    <string name="ink_redo">إعادة الخط</string>
+    <string name="ink_width_toggle">تبديل سماكة القلم</string>
+    <string name="ink_eraser_toggle">تبديل الممحاة</string>
+    <string name="tts_pause">إيقاف مؤقت</string>
+    <string name="tts_resume">استئناف</string>
+    <string name="tts_speed">السرعة %1$.1fx</string>
+    <string name="tts_reading_page">قراءة صفحة %1$d من %2$d</string>
+    <string name="search_no_matches">لا توجد نتائج مطابقة</string>
+    <string name="search_toc_hint">تصفية الفهرس…</string>
+    <string name="no_text_layer_toast">لا يوجد نص قابل للتحديد في هذه المنطقة</string>
+    <string name="password_toggle_visibility">إظهار أو إخفاء كلمة المرور</string>
+    <string name="reflow_line_spacing">تغيير تباعد الأسطر</string>
+    <string name="reflow_text_smaller">تصغير الخط</string>
+    <string name="reflow_text_larger">تكبير الخط</string>
+    <string name="back_to_page">العودة لـ ص %1$d</string>
+    <string name="previous_page_label">الصفحة السابقة</string>
+    <string name="next_page_label">الصفحة التالية</string>
+    <string name="edit_bookmark_title">تعديل العلامة</string>
+    <string name="bookmark_title_hint">اسم العلامة المرجعية</string>
+    <string name="cleanup_confirm_title">تنظيف الملفات غير المظلّلة؟</string>
+    <string name="cleanup_confirm_body">سيتم حذف %1$d ملف PDF مستورد (%2$s) لا يحتوي على تظليلات أو علامات أو رسوم، بالإضافة إلى الروابط المنتهية الصلاحية.</string>
+    <string name="cleanup_nothing_to_clean">لا توجد ملفات غير مظلّلة أو روابط منتهية للتنظيف</string>
+    <string name="storage_total_label">إجمالي مساحة التطبيق: %1$s</string>
+    <string name="storage_scans_label">الممسوحات: %1$s</string>
+    <string name="storage_imported_label">الملفات المستوردة: %1$s</string>
+    <string name="cache_includes_search_note">يشمل المصغرات وفهرس البحث</string>
+    <string name="backup_restore_confirm_title">استعادة النسخة الاحتياطية؟</string>
+    <string name="backup_restore_confirm_body">تحتوي النسخة على %1$d مستند، %2$d تظليل، %3$d علامة، و%4$d رسم. سيتم تحديث السجلات المطابقة.</string>
+    <string name="backup_restore_replace">استعادة ودمج</string>
+    <string name="update_unknown_sources_hint">فعّل \"السماح من هذا المصدر\" ثم ارجع للتثبيت</string>
+    <string name="update_changelog_title">ما الجديد</string>
+    <string name="update_size_mb">%1$s / %2$s ميغابايت</string>
+    <string name="about_github">المصدر على GitHub</string>
+    <string name="about_version_copied">تم نسخ رقم الإصدار</string>
+    <string name="pref_default_direction">اتجاه التقليب الافتراضي</string>
+    <string name="pref_default_page_color">لون الصفحة الافتراضي</string>
+    <string name="pref_reset_defaults">إعادة تعيين الإعدادات</string>
+    <string name="pref_reset_done">تمت إعادة الإعدادات للوضع الافتراضي</string>
+    <string name="section_updates">التحديثات</string>
+    <string name="open_in_library">فتح في المكتبة</string>
+    <string name="merge_order_title">دمج %1$d ملفات PDF</string>
+    <string name="merge_filename_label">اسم الملف الناتج</string>
+    <string name="merge_move_up">تحريك لأعلى</string>
+    <string name="merge_move_down">تحريك لأسفل</string>
+    <string name="manage_folders">المجلدات</string>
+    <string name="rename_folder_title">إعادة تسمية المجلد</string>
+    <string name="delete_folder_action">إزالة وسم المجلد</string>
 </resources>
