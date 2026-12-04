@@ -233,40 +233,42 @@ fun DocumentGridCard(
                 }
                 Surface(
                     shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.52f),
-                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp).size(36.dp)
-                ) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = stringResource(R.string.favorite_toggle),
-                            tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else Color.White,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.52f),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(40.dp)
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(32.dp)
                 ) {
                     DocumentCardMenu(
                         onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,
                         onRelink = if (thumbLoadFailed) onRelink else null,
                         onDelete = onDelete,
-                        iconTint = Color.White
+                        iconTint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
-            Text(
-                text = doc.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = doc.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onToggleFavorite, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                        contentDescription = stringResource(R.string.favorite_toggle),
+                        tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             Box(
                 modifier = Modifier.fillMaxWidth().height(18.dp),
                 contentAlignment = Alignment.CenterStart

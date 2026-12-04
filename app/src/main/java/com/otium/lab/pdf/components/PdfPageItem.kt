@@ -12,12 +12,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.otium.lab.R
@@ -83,6 +88,7 @@ fun PdfPageItem(
     var zoomTileRegion by remember(uri, pageIndex) { mutableStateOf<NormalizedRect?>(null) }
     var isLoading by remember(uri, pageIndex) { mutableStateOf(true) }
     var pageSpans by remember(uri, pageIndex) { mutableStateOf<List<PdfTextSpan>>(emptyList()) }
+    var pageBoundsInRoot by remember(uri, pageIndex) { mutableStateOf<Rect?>(null) }
 
     DisposableEffect(uri, pageIndex) {
         onDispose {
@@ -126,14 +132,31 @@ fun PdfPageItem(
         isLoading = false
     }
 
-    LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins) {
+    LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins, pageBoundsInRoot) {
         if (cropMargins || zoomScale <= 1.6f) {
             zoomTileBitmap = null
             zoomTileRegion = null
             return@LaunchedEffect
         }
         delay(180)
-        val region = PdfViewportTileMath.computeVisiblePageRegion(zoomScale, zoomOffsetX, zoomOffsetY, viewportSize)
+        val bounds = pageBoundsInRoot
+        val region = if (bounds != null && bounds.width > 1f && bounds.height > 1f && viewportSize.width > 0 && viewportSize.height > 0) {
+            val rawL = ((0f - bounds.left) / bounds.width).coerceIn(0f, 1f)
+            val rawR = ((viewportSize.width.toFloat() - bounds.left) / bounds.width).coerceIn(0f, 1f)
+            val rawT = ((0f - bounds.top) / bounds.height).coerceIn(0f, 1f)
+            val rawB = ((viewportSize.height.toFloat() - bounds.top) / bounds.height).coerceIn(0f, 1f)
+            if (rawR - rawL > 0.04f && rawB - rawT > 0.04f) {
+                val padX = (rawR - rawL) * 0.06f
+                val padY = (rawB - rawT) * 0.06f
+                val l = (rawL - padX).coerceIn(0f, 0.92f)
+                val r = (rawR + padX).coerceIn(l + 0.08f, 1f)
+                val t = (rawT - padY).coerceIn(0f, 0.92f)
+                val b = (rawB + padY).coerceIn(t + 0.08f, 1f)
+                NormalizedRect(l, t, r, b)
+            } else null
+        } else {
+            PdfViewportTileMath.computeVisiblePageRegion(zoomScale, zoomOffsetX, zoomOffsetY, viewportSize)
+        }
         if (region != null) {
             val tileW = viewportSize.width.coerceIn(1080, 1800)
             val tile = renderer.renderRegion(
@@ -191,10 +214,12 @@ fun PdfPageItem(
         val bmp = pageBitmap
         if (bmp != null && !bmp.isRecycled) {
             val aspect = (bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)).coerceIn(0.2f, 5f)
-            Box(
-                modifier = if (isHorizontal) Modifier.fillMaxHeight().aspectRatio(aspect) else Modifier.fillMaxWidth().aspectRatio(aspect),
-                contentAlignment = Alignment.Center
-            ) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Box(
+                    modifier = (if (isHorizontal) Modifier.fillMaxHeight().aspectRatio(aspect) else Modifier.fillMaxWidth().aspectRatio(aspect))
+                        .onGloballyPositioned { coords -> pageBoundsInRoot = coords.boundsInRoot() },
+                    contentAlignment = Alignment.Center
+                ) {
                 val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                 Image(
                     bitmap = imageBitmap,
@@ -277,9 +302,9 @@ fun PdfPageItem(
                             onTapHighlight(originalHl)
                         },
                         onClearSelection = onClearSelection,
-                        onNoSelectableText = {
-                            Toast.makeText(context, context.getString(R.string.no_text_layer_toast), Toast.LENGTH_SHORT).show()
-                        },
+                        onNoSelectableText = if (isSelectionModeActive) {
+                            { Toast.makeText(context, context.getString(R.string.no_text_layer_toast), Toast.LENGTH_SHORT).show() }
+                        } else null,
                         onRequestSpansForLongPress = { normX, normY ->
                             val targetUri = uri ?: renderer.effectiveUri ?: renderer.documentUri
                             if (targetUri != null && textExtractor != null) {
@@ -291,7 +316,7 @@ fun PdfPageItem(
                                     val hitSpan = loaded.firstOrNull { it.contains(fullX, fullY) }
                                     if (hitSpan != null) {
                                         onSelectSpans(listOf(hitSpan))
-                                    } else if (loaded.isEmpty()) {
+                                    } else if (loaded.isEmpty() && isSelectionModeActive) {
                                         Toast.makeText(context, context.getString(R.string.scanned_pdf_no_text), Toast.LENGTH_SHORT).show()
                                     }
                                 }
@@ -319,6 +344,7 @@ fun PdfPageItem(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
+            }
             }
         } else {
             val fallbackAspect = renderer.getAspectRatio(pageIndex)

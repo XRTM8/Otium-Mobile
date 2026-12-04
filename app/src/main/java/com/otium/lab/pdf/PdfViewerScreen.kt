@@ -49,6 +49,15 @@ fun PdfViewerScreen(
     val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    LaunchedEffect(configuration.orientation) {
+        if (state.targetScale > 1.05f) {
+            state.targetScale = 1f
+            state.offsetX = 0f
+            state.offsetY = 0f
+        }
+    }
+
     val scale by animateFloatAsState(targetValue = state.targetScale, animationSpec = tween(220, easing = FastOutSlowInEasing), label = "scale")
     val globalKeepScreenOn by themePreferences.keepScreenOn
     val effectiveKeepScreenOn = state.keepScreenOnOverride ?: globalKeepScreenOn

@@ -88,32 +88,32 @@ val CreamPalette = lightColorScheme(
     inverseOnSurface = Color(0xFFFBF7EE)
 )
 
-// 3. AMOLED Theme (Athar Pure AMOLED Black #000000 + StudioSurface #14151B + Velvet Burgundy #9E1B42)
+// 3. AMOLED Theme (Pure AMOLED Black #000000 + Refined Surfaces + Crisp Burgundy #B91C47)
 val AmoledPalette = darkColorScheme(
-    primary = Color(0xFF9E1B42),             // BurgundyAccent
-    onPrimary = Color(0xFFF5F6F8),           // PureWhite
-    primaryContainer = Color(0xFF330D1A),    // Solid Velvet Burgundy Pill Container
-    onPrimaryContainer = Color(0xFFF5F6F8),
-    secondary = Color(0xFF8B1538),           // BurgundyWarm
+    primary = Color(0xFFB91C47),             // Crisp Velvet Burgundy
+    onPrimary = Color(0xFFFFFFFF),           // Pure White
+    primaryContainer = Color(0xFF3A0E1C),    // Solid Velvet Burgundy Pill Container
+    onPrimaryContainer = Color(0xFFF9E6EC),
+    secondary = Color(0xFF9E1B42),           // BurgundyWarm
     onSecondary = Color(0xFFF5F6F8),
-    secondaryContainer = Color(0x249E1B42),  // BurgundyMuted (14% tint)
-    onSecondaryContainer = Color(0xFFF48AA7),
+    secondaryContainer = Color(0x28B91C47),  // BurgundyMuted
+    onSecondaryContainer = Color(0xFFF59EB4),
     background = Color(0xFF000000),          // AmoledBlack
-    onBackground = Color(0xFFF5F6F8),        // PureWhite
-    surface = Color(0xFF14151B),             // StudioSurface
-    onSurface = Color(0xFFF5F6F8),
-    surfaceVariant = Color(0xFF1E2028),      // StudioSurfaceElevated
-    onSurfaceVariant = Color(0xFFA1A3AF),    // MutedWhite
+    onBackground = Color(0xFFF3F4F6),        // Crisp Off-White
+    surface = Color(0xFF0E0F14),             // Refined Dark Surface
+    onSurface = Color(0xFFF3F4F6),
+    surfaceVariant = Color(0xFF171922),      // Elevated Surface
+    onSurfaceVariant = Color(0xFFA3A7B5),    // Muted Label
     surfaceTint = Color.Transparent,
-    surfaceContainerLowest = Color(0xFF0A0B0E), // StudioBackground
-    surfaceContainerLow = Color(0xFF14151B),    // StudioSurface
-    surfaceContainer = Color(0xFF1E2028),       // StudioSurfaceElevated
-    surfaceContainerHigh = Color(0xFF282A36),   // StudioSurfaceActive
-    surfaceContainerHighest = Color(0xFF323544),
-    outline = Color(0x24FFFFFF),             // StudioBorderSubtle (14%)
-    outlineVariant = Color(0x14FFFFFF),      // StudioBorder (8% white hairline)
-    inverseSurface = Color(0xFF14151B),
-    inverseOnSurface = Color(0xFFF5F6F8)
+    surfaceContainerLowest = Color(0xFF07080B),
+    surfaceContainerLow = Color(0xFF0E0F14),
+    surfaceContainer = Color(0xFF171922),
+    surfaceContainerHigh = Color(0xFF212430),
+    surfaceContainerHighest = Color(0xFF2B2F3E),
+    outline = Color(0x2EFFFFFF),
+    outlineVariant = Color(0x18FFFFFF),
+    inverseSurface = Color(0xFF171922),
+    inverseOnSurface = Color(0xFFF3F4F6)
 )
 
 @Composable
