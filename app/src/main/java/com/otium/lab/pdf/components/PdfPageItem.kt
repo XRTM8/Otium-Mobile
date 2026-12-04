@@ -33,6 +33,7 @@ import com.otium.lab.pdf.model.ReadingLayout
 import com.otium.lab.pdf.model.SepiaColorMatrix
 import com.otium.lab.pdf.text.PdfSearchEngine
 import com.otium.lab.pdf.text.PdfTextExtractor
+import com.otium.lab.pdf.util.PdfCropCoordinateMapper
 import com.otium.lab.pdf.util.PdfMarginCropper
 import com.otium.lab.pdf.util.PdfViewportTileMath
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +76,7 @@ fun PdfPageItem(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageBitmap by remember(uri, pageIndex) { mutableStateOf<Bitmap?>(null) }
+    var activeCropBounds by remember(uri, pageIndex) { mutableStateOf<NormalizedRect?>(null) }
     var zoomTileBitmap by remember(uri, pageIndex) { mutableStateOf<Bitmap?>(null) }
     var zoomTileRegion by remember(uri, pageIndex) { mutableStateOf<NormalizedRect?>(null) }
     var isLoading by remember(uri, pageIndex) { mutableStateOf(true) }
@@ -84,20 +86,31 @@ fun PdfPageItem(
         if (pageBitmap == null) isLoading = true
         try {
             val baseBmp = renderer.renderPage(pageIndex, targetWidth = renderTargetWidth)
-            pageBitmap = if (cropMargins) {
+            if (cropMargins) {
                 val bounds = withContext(Dispatchers.Default) { PdfMarginCropper.computeContentBounds(baseBmp) }
                 if (bounds.left > 0.02f || bounds.top > 0.02f || bounds.right < 0.98f || bounds.bottom < 0.98f) {
-                    renderer.renderRegion(
+                    val cropped = renderer.renderRegion(
                         pageIndex = pageIndex,
                         normLeft = bounds.left,
                         normTop = bounds.top,
                         normRight = bounds.right,
                         normBottom = bounds.bottom,
                         targetWidth = renderTargetWidth
-                    ) ?: baseBmp
-                } else baseBmp
+                    )
+                    if (cropped != null) {
+                        activeCropBounds = bounds
+                        pageBitmap = cropped
+                    } else {
+                        activeCropBounds = null
+                        pageBitmap = baseBmp
+                    }
+                } else {
+                    activeCropBounds = null
+                    pageBitmap = baseBmp
+                }
             } else {
-                baseBmp
+                activeCropBounds = null
+                pageBitmap = baseBmp
             }
         } catch (_: Exception) {}
         isLoading = false
@@ -203,33 +216,72 @@ fun PdfPageItem(
                     }
                 }
 
+                val displaySpans = remember(pageSpans, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) pageSpans else pageSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
+                }
+                val displayHighlights = remember(highlights, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) highlights else highlights.map { PdfCropCoordinateMapper.mapHighlightToDisplay(it, crop) }
+                }
+                val displaySearchMatches = remember(searchMatchedSpans, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) searchMatchedSpans else searchMatchedSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
+                }
+                val displaySelectedSpans = remember(selectedSpans, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) selectedSpans else selectedSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
+                }
+                val displaySelectedHighlight = remember(selectedHighlight, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null || selectedHighlight == null) selectedHighlight
+                    else PdfCropCoordinateMapper.mapHighlightToDisplay(selectedHighlight, crop)
+                }
+                val displayStrokes = remember(inkStrokes, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) inkStrokes else inkStrokes.map { PdfCropCoordinateMapper.mapStrokeToDisplay(it, crop) }
+                }
+
                 if (!isInkModeActive) {
                     PdfTextSelectionOverlay(
                         pageIndex = pageIndex,
-                        spans = pageSpans,
-                        highlights = highlights,
-                        selectedSpans = selectedSpans,
-                        selectedHighlight = selectedHighlight,
-                        searchMatchedSpans = searchMatchedSpans,
+                        spans = displaySpans,
+                        highlights = displayHighlights,
+                        selectedSpans = displaySelectedSpans,
+                        selectedHighlight = displaySelectedHighlight,
+                        searchMatchedSpans = displaySearchMatches,
                         isSelectionModeActive = isSelectionModeActive,
                         isDarkPage = pageColorMode == PageColorMode.AMOLED_BLACK,
-                        onSelectSpans = onSelectSpans,
-                        onTapHighlight = onTapHighlight,
+                        onSelectSpans = { mappedSpans ->
+                            val crop = activeCropBounds
+                            if (crop == null) {
+                                onSelectSpans(mappedSpans)
+                            } else {
+                                // Map selected display spans back to full-page spans by matching text & order
+                                val originals = mappedSpans.mapNotNull { ms ->
+                                    pageSpans.firstOrNull { it.charStart == ms.charStart && it.lineIndex == ms.lineIndex && it.text == ms.text }
+                                }
+                                onSelectSpans(if (originals.isNotEmpty()) originals else mappedSpans)
+                            }
+                        },
+                        onTapHighlight = { tappedDisplayHl ->
+                            val originalHl = highlights.firstOrNull { it.id == tappedDisplayHl.id } ?: tappedDisplayHl
+                            onTapHighlight(originalHl)
+                        },
                         onClearSelection = onClearSelection,
                         onRequestSpansForLongPress = { normX, normY ->
-                            val targetUri = uri ?: renderer.documentUri
+                            val targetUri = uri ?: renderer.effectiveUri ?: renderer.documentUri
                             if (targetUri != null && textExtractor != null) {
+                                val fullX = PdfCropCoordinateMapper.toFullX(normX, activeCropBounds)
+                                val fullY = PdfCropCoordinateMapper.toFullY(normY, activeCropBounds)
                                 scope.launch {
                                     val loaded = textExtractor.extractPageSpans(targetUri, pageIndex)
                                     pageSpans = loaded
-                                    val hitSpan = loaded.firstOrNull { it.contains(normX, normY) }
+                                    val hitSpan = loaded.firstOrNull { it.contains(fullX, fullY) }
                                     if (hitSpan != null) {
                                         onSelectSpans(listOf(hitSpan))
                                     } else if (loaded.isEmpty()) {
                                         Toast.makeText(context, context.getString(R.string.scanned_pdf_no_text), Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val w = 0.16f; val h = 0.035f
-                                        onSelectSpans(listOf(PdfTextSpan("تظليل محدد", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
                                     }
                                 }
                             }
@@ -240,12 +292,14 @@ fun PdfPageItem(
 
                 PdfInkOverlay(
                     pageIndex = pageIndex,
-                    strokes = inkStrokes,
+                    strokes = displayStrokes,
                     isInkModeActive = isInkModeActive,
                     activeColorArgb = inkColorArgb,
                     activeWidthNorm = inkWidthNorm,
                     isEraserActive = isInkEraserActive,
-                    onStrokeCompleted = onStrokeCompleted,
+                    onStrokeCompleted = { displayStroke ->
+                        onStrokeCompleted(PdfCropCoordinateMapper.mapStrokeToFull(displayStroke, activeCropBounds))
+                    },
                     onEraseStroke = onEraseStroke,
                     modifier = Modifier.fillMaxSize()
                 )

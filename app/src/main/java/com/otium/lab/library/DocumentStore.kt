@@ -335,6 +335,9 @@ class DocumentStore(private val context: Context) {
             val inkValues = ContentValues().apply { put(OtiumDbHelper.COL_INK_URI, finalUri.toString()) }
             db.update(OtiumDbHelper.TABLE_INK_STROKES, inkValues, "${OtiumDbHelper.COL_INK_URI} = ?", arrayOf(oldUri.toString()))
 
+            val ptcValues = ContentValues().apply { put(OtiumDbHelper.COL_PTC_URI, finalUri.toString()) }
+            db.update(OtiumDbHelper.TABLE_PAGE_TEXT_CACHE, ptcValues, "${OtiumDbHelper.COL_PTC_URI} = ?", arrayOf(oldUri.toString()))
+
             db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(oldUri.toString()))
             db.setTransactionSuccessful()
         } finally {
@@ -436,6 +439,16 @@ class DocumentStore(private val context: Context) {
                     put(OtiumDbHelper.COL_BM_URI, newUri.toString())
                 }
                 db.update(OtiumDbHelper.TABLE_BOOKMARKS, bmValues, "${OtiumDbHelper.COL_BM_URI} = ?", arrayOf(doc.uriString))
+
+                val inkValues = ContentValues().apply {
+                    put(OtiumDbHelper.COL_INK_URI, newUri.toString())
+                }
+                db.update(OtiumDbHelper.TABLE_INK_STROKES, inkValues, "${OtiumDbHelper.COL_INK_URI} = ?", arrayOf(doc.uriString))
+
+                val ptcValues = ContentValues().apply {
+                    put(OtiumDbHelper.COL_PTC_URI, newUri.toString())
+                }
+                db.update(OtiumDbHelper.TABLE_PAGE_TEXT_CACHE, ptcValues, "${OtiumDbHelper.COL_PTC_URI} = ?", arrayOf(doc.uriString))
             }
             db.setTransactionSuccessful()
         } finally {

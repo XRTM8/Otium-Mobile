@@ -12,6 +12,7 @@ import com.otium.lab.library.DocumentStore
 import com.otium.lab.library.util.DocumentImportHelper
 import com.otium.lab.library.util.StorageCleanupHelper
 import com.otium.lab.pdf.model.NormalizedPoint
+import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.model.PdfHighlight
 import com.otium.lab.pdf.model.PdfInkStroke
 import com.otium.lab.pdf.model.PdfTextSpan
@@ -19,6 +20,7 @@ import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
 import com.otium.lab.pdf.text.PdfColumnLayoutAnalyzer
 import com.otium.lab.pdf.text.PdfTextCacheStore
+import com.otium.lab.pdf.util.PdfCropCoordinateMapper
 import com.otium.lab.pdf.util.PdfMarginCropper
 import com.otium.lab.pdf.util.PdfViewportTileMath
 import org.junit.Assert.assertEquals
@@ -212,5 +214,56 @@ class Plan3FeaturesTest {
         freshPreview.delete()
         duplicateCopy.delete()
         documentStore.deleteDocument(documentStore.getDocument(savedUri)!!)
+    }
+
+    @Test
+    fun cropCoordinateMapperRoundTripsInkAndHighlightsAccurately() {
+        val crop = NormalizedRect(0.20f, 0.10f, 0.80f, 0.90f)
+        val fullStroke = PdfInkStroke(
+            pageIndex = 0,
+            colorArgb = 0xFFEF4444L,
+            strokeWidthNorm = 0.006f,
+            points = listOf(NormalizedPoint(0.50f, 0.50f), NormalizedPoint(0.65f, 0.70f))
+        )
+        val displayStroke = PdfCropCoordinateMapper.mapStrokeToDisplay(fullStroke, crop)
+        assertEquals(0.50f, displayStroke.points[0].x, 0.001f)
+        assertEquals(0.50f, displayStroke.points[0].y, 0.001f)
+        assertEquals(0.75f, displayStroke.points[1].x, 0.001f)
+        assertEquals(0.75f, displayStroke.points[1].y, 0.001f)
+
+        val roundTripped = PdfCropCoordinateMapper.mapStrokeToFull(displayStroke, crop)
+        assertEquals(0.50f, roundTripped.points[0].x, 0.001f)
+        assertEquals(0.65f, roundTripped.points[1].x, 0.001f)
+        assertEquals(0.70f, roundTripped.points[1].y, 0.001f)
+    }
+
+    @Test
+    fun renameScannedDocumentAlsoMigratesInkAndTextCache() {
+        val scansDir = File(context.filesDir, "scans").apply { mkdirs() }
+        val fileOld = File(scansDir, "scan_before.pdf").apply { writeText("%PDF-1.4\n") }
+        val oldUri = Uri.fromFile(fileOld)
+
+        documentStore.addOrUpdateDocument(oldUri, "scan_before", isScanned = true, page = 2, total = 5)
+        inkStore.saveStroke(
+            oldUri,
+            PdfInkStroke(
+                id = "ink-rename-1",
+                pageIndex = 1,
+                colorArgb = 0xFF2563EBL,
+                points = listOf(NormalizedPoint(0.2f, 0.3f), NormalizedPoint(0.4f, 0.5f))
+            )
+        )
+        textCacheStore.putPageText(oldUri, 0, "نص مخزن مؤقتاً")
+
+        val stored = documentStore.getDocument(oldUri)!!
+        assertTrue(documentStore.renameDocument(stored, "scan_after"))
+        val newUri = Uri.fromFile(File(scansDir, "scan_after.pdf"))
+
+        assertEquals(1, inkStore.getAllStrokes(newUri).size)
+        assertTrue(inkStore.getAllStrokes(oldUri).isEmpty())
+        assertEquals("نص مخزن مؤقتاً", textCacheStore.getPageText(newUri, 0))
+        assertNull(textCacheStore.getPageText(oldUri, 0))
+
+        documentStore.deleteDocument(documentStore.getDocument(newUri)!!)
     }
 }

@@ -56,6 +56,10 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
 
     private var decryptedTempFile: File? = null
     private val thumbCache = LruCache<Int, Bitmap>(48)
+    private val tileCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
 
     private val aspectRatios = ConcurrentHashMap<Int, Float>()
 
@@ -207,18 +211,24 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         targetWidth: Int = 1440
     ): Bitmap? {
         if (renderExecutor.isShutdown) return null
+        val l = normLeft.coerceIn(0f, 0.95f)
+        val t = normTop.coerceIn(0f, 0.95f)
+        val ri = normRight.coerceIn(l + 0.05f, 1f)
+        val b = normBottom.coerceIn(t + 0.05f, 1f)
+        val outW = targetWidth.coerceIn(300, 2400)
+        val cacheKey = "${pageIndex}_${(l * 1000).toInt()}_${(t * 1000).toInt()}_${(ri * 1000).toInt()}_${(b * 1000).toInt()}_$outW"
+        val cachedTile = tileCache.get(cacheKey)
+        if (cachedTile != null && !cachedTile.isRecycled) return cachedTile
+
         return withContext(renderDispatcher) {
+            val cachedInside = tileCache.get(cacheKey)
+            if (cachedInside != null && !cachedInside.isRecycled) return@withContext cachedInside
             val r = renderer ?: return@withContext null
             if (pageIndex !in 0 until pageCount) return@withContext null
-            val l = normLeft.coerceIn(0f, 0.95f)
-            val t = normTop.coerceIn(0f, 0.95f)
-            val ri = normRight.coerceIn(l + 0.05f, 1f)
-            val b = normBottom.coerceIn(t + 0.05f, 1f)
             val page = r.openPage(pageIndex)
             try {
                 val regionWidthFrac = ri - l
                 val regionHeightFrac = b - t
-                val outW = targetWidth.coerceIn(300, 2400)
                 val fullScale = outW / (page.width * regionWidthFrac).coerceAtLeast(1f)
                 val outH = (page.height * regionHeightFrac * fullScale).toInt().coerceIn(300, 3600)
                 val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
@@ -228,6 +238,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
                     postScale(fullScale, fullScale)
                 }
                 page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                tileCache.put(cacheKey, bitmap)
                 bitmap
             } finally {
                 try { page.close() } catch (_: Exception) {}
@@ -303,6 +314,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
 
     fun trimMemory(keepPageIndex: Int? = null) {
         thumbCache.evictAll()
+        tileCache.evictAll()
         if (keepPageIndex == null) {
             pageCache.evictAll()
         } else {
@@ -317,6 +329,7 @@ class NativePdfRenderer(private val context: Context) : AutoCloseable {
         try {
             pageCache.evictAll()
             thumbCache.evictAll()
+            tileCache.evictAll()
             aspectRatios.clear()
             renderer?.close()
             fileDescriptor?.close()
