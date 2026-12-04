@@ -214,7 +214,15 @@ fun PdfViewerScreen(
             onClearSelection = { state.clearSelection() },
             onStrokeCompleted = { stroke -> state.saveInkStroke(scope, stroke) },
             onReplaceErasedStroke = { oldId, replacements -> state.replaceErasedInkStroke(scope, oldId, replacements) },
-            onTap = { if (System.currentTimeMillis() - state.lastOverlayInteractionMs > 180L) state.showControls = !state.showControls },
+            onTap = {
+                if (System.currentTimeMillis() - state.lastOverlayInteractionMs > 150L) {
+                    val nextShow = !state.showControls
+                    state.showControls = nextShow
+                    if (nextShow) {
+                        state.lastOverlayInteractionMs = System.currentTimeMillis()
+                    }
+                }
+            },
             onTapNextPage = { if (currentPage < state.renderer.pageCount) scrollTo(currentPage) },
             onTapPrevPage = { if (currentPage > 1) scrollTo(currentPage - 2) },
             onDoubleTap = { tapOffset ->

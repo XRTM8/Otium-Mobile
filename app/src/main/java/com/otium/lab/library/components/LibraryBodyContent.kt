@@ -39,18 +39,23 @@ fun LibraryPortraitContent(
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(paddingValues).padding(horizontal = 20.dp),
-        contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            LibraryHeader(
-                documentCount = uiState.documents.size, isLandscape = false, showSearchButton = uiState.documents.isNotEmpty(),
-                isSearchExpanded = uiState.isSearchExpanded, isGridView = uiState.isGridView,
-                onToggleSearch = onToggleSearch, onToggleGridView = onToggleGridView, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings
-            )
+    Column(modifier = Modifier.fillMaxSize().padding(paddingValues)) {
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column {
+                LibraryHeader(
+                    documentCount = uiState.documents.size, isLandscape = false, showSearchButton = uiState.documents.isNotEmpty(),
+                    isSearchExpanded = uiState.isSearchExpanded, isGridView = uiState.isGridView,
+                    onToggleSearch = onToggleSearch, onToggleGridView = onToggleGridView, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
         }
+        LazyColumn(
+            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+            contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         if (uiState.documents.isNotEmpty()) {
             item {
                 AnimatedVisibility(visible = uiState.isSearchExpanded) {
@@ -111,6 +116,7 @@ fun LibraryPortraitContent(
                     contentType = { "doc_list_item" }
                 ) { doc -> renderCard(doc, Modifier.animateItem()) }
             }
+        }
         }
     }
 }

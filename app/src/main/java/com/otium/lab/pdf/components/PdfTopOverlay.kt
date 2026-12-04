@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PdfTopOverlay(
     visible: Boolean,
@@ -49,13 +49,16 @@ fun PdfTopOverlay(
         exit = fadeOut(tween(160)),
         modifier = modifier
     ) {
+        val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
+            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(barBg.copy(alpha = 0.96f))
-                .statusBarsPadding()
+                .windowInsetsPadding(topSafeInsets)
         ) {
             TopAppBar(
+                windowInsets = WindowInsets(0),
                 title = {
                     Column {
                         Text(

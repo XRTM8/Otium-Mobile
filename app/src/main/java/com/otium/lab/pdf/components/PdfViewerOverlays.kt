@@ -11,6 +11,7 @@ import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.*
 import com.otium.lab.pdf.text.PdfTextExtractor
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PdfViewerOverlays(
     showControls: Boolean,
@@ -89,6 +90,8 @@ fun PdfViewerOverlays(
     onOpenJumpDialog: () -> Unit, onDismissJumpDialog: () -> Unit, onConfirmJump: (Int) -> Unit
 ) {
     val hasSelection = selectedSpans.isNotEmpty() || selectedHighlight != null
+    val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
 
     Box(modifier = Modifier.fillMaxSize()) {
         PdfTopOverlay(
@@ -122,13 +125,13 @@ fun PdfViewerOverlays(
             onNextMatch = onNextSearchMatch,
             onPrevMatch = onPrevSearchMatch,
             onClose = onCloseSearch,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topSafeInsets)
         )
 
         PdfHighlightBanner(
             visible = isSelectionModeActive && !hasSelection,
             onCancel = onToggleSelectionMode,
-            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 72.dp)
+            modifier = Modifier.align(Alignment.TopCenter).windowInsetsPadding(topSafeInsets).padding(top = 72.dp)
         )
 
         PdfSelectionActionBar(

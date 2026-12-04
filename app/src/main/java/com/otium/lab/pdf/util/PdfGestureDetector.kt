@@ -22,7 +22,7 @@ suspend fun PointerInputScope.detectPdfViewerGestures(
     var lastTapTime = 0L
     var lastTapOffset = Offset.Zero
     var pendingTapJob: Job? = null
-    val doubleTapTimeout = 280L
+    val doubleTapTimeout = 200L
     val touchSlop = viewConfiguration.touchSlop
 
     awaitEachGesture {

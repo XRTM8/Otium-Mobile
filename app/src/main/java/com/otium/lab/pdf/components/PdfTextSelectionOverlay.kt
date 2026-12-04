@@ -1,8 +1,9 @@
 package com.otium.lab.pdf.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.*
@@ -71,34 +72,71 @@ fun PdfTextSelectionOverlay(
         modifier = modifier
             .fillMaxSize()
             .onSizeChanged { boxSize = it }
-            .pointerInput(pageIndex, spans, highlights, isSelectionModeActive) {
-                detectTapGestures(
-                    onLongPress = { offset ->
-                        if (size.width <= 0 || size.height <= 0) return@detectTapGestures
-                        val normX = offset.x / size.width; val normY = offset.y / size.height
+            .pointerInput(pageIndex, spans, highlights, isSelectionModeActive, selectedSpans, selectedHighlight) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+                    val startOffset = down.position
+                    val touchSlop = viewConfiguration.touchSlop
+                    var movedTooFar = false
+                    var upOffset: Offset? = null
+
+                    val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.any { it.isConsumed }) {
+                                movedTooFar = true
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                            if (change == null || !change.pressed) {
+                                upOffset = change?.position ?: startOffset
+                                // Only consume the tap if it actually hits a highlight or selection UI is active
+                                val tapPos = upOffset!!
+                                if ((tapPos - startOffset).getDistance() < touchSlop) {
+                                    val normX = tapPos.x / size.width
+                                    val normY = tapPos.y / size.height
+                                    val hitHighlight = highlights.firstOrNull { h ->
+                                        h.bounds.any { b -> normX in b.left..b.right && normY in b.top..b.bottom }
+                                    }
+                                    val hasActiveSelection = selectedSpans.isNotEmpty() || selectedHighlight != null
+                                    if (hitHighlight != null) {
+                                        change?.consume()
+                                        onTapHighlight(hitHighlight)
+                                    } else if (isSelectionModeActive) {
+                                        change?.consume()
+                                        val hitSpan = spans.firstOrNull { it.contains(normX, normY) }
+                                        if (hitSpan != null) onSelectSpans(listOf(hitSpan)) else onClearSelection()
+                                    } else if (hasActiveSelection) {
+                                        change?.consume()
+                                        onClearSelection()
+                                    }
+                                }
+                                break
+                            }
+                            if ((change.position - startOffset).getDistance() > touchSlop) {
+                                movedTooFar = true
+                                break
+                            }
+                        }
+                        false
+                    } ?: true
+
+                    if (timedOut && !movedTooFar && upOffset == null) {
+                        val normX = startOffset.x / size.width
+                        val normY = startOffset.y / size.height
                         if (spans.isEmpty() && onRequestSpansForLongPress != null) {
                             onRequestSpansForLongPress(normX, normY)
-                            return@detectTapGestures
-                        }
-                        val hitSpan = spans.firstOrNull { it.contains(normX, normY) }
-                        if (hitSpan != null) onSelectSpans(listOf(hitSpan))
-                        else if (spans.isNotEmpty()) {
-                            val w = 0.16f; val h = 0.035f
-                            onSelectSpans(listOf(PdfTextSpan("...", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
-                        }
-                    },
-                    onTap = { offset ->
-                        val normX = offset.x / size.width; val normY = offset.y / size.height
-                        val hitHighlight = highlights.firstOrNull { h ->
-                            h.bounds.any { b -> normX in b.left..b.right && normY in b.top..b.bottom }
-                        }
-                        if (hitHighlight != null) onTapHighlight(hitHighlight)
-                        else if (isSelectionModeActive) {
+                        } else {
                             val hitSpan = spans.firstOrNull { it.contains(normX, normY) }
-                            if (hitSpan != null) onSelectSpans(listOf(hitSpan)) else onClearSelection()
-                        } else onClearSelection()
+                            if (hitSpan != null) onSelectSpans(listOf(hitSpan))
+                            else if (spans.isNotEmpty()) {
+                                val w = 0.16f; val h = 0.035f
+                                onSelectSpans(listOf(PdfTextSpan("...", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
+                            }
+                        }
                     }
-                )
+                }
             }
             .then(
                 if (selectedSpans.isNotEmpty() && orderedSpans.isNotEmpty()) {

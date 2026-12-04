@@ -488,7 +488,8 @@ fun rememberPdfViewerState(
 
     LaunchedEffect(state.isLoaded, state.showControls) {
         if (state.isLoaded && state.showControls) {
-            delay(2200)
+            val waitMs = if (state.lastOverlayInteractionMs == 0L) 2200L else 3600L
+            delay(waitMs)
             val hasActiveUi = state.showSearch ||
                 state.showThumbnailsGrid ||
                 state.showReflowDialog ||
@@ -500,7 +501,9 @@ fun rememberPdfViewerState(
                 state.isInkModeActive ||
                 state.openError != null ||
                 state.isDraggingSlider
-            if (!hasActiveUi && System.currentTimeMillis() - state.lastOverlayInteractionMs >= 2000L) {
+            val idleSinceInteraction = state.lastOverlayInteractionMs == 0L ||
+                (System.currentTimeMillis() - state.lastOverlayInteractionMs >= 3200L)
+            if (!hasActiveUi && idleSinceInteraction) {
                 state.showControls = false
             }
         }
