@@ -1,12 +1,15 @@
 package com.otium.lab.pdf.components
 
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.*
+import com.otium.lab.pdf.text.PdfTextExtractor
 
 @Composable
 fun PdfViewerOverlays(
@@ -20,8 +23,17 @@ fun PdfViewerOverlays(
     isHorizontalRtl: Boolean,
     pageColorMode: PageColorMode,
     isSelectionModeActive: Boolean,
+    isInkModeActive: Boolean = false,
+    inkColorArgb: Long = 0xFFEF4444L,
+    inkWidthNorm: Float = 0.004f,
+    isInkEraserActive: Boolean = false,
+    isTwoPageSpread: Boolean = false,
+    cropMargins: Boolean = false,
+    isTtsSpeaking: Boolean = false,
     lockHorizontalPan: Boolean,
     isBookmarked: Boolean,
+    isSavedToLibrary: Boolean = true,
+    onSaveToLibrary: () -> Unit = {},
     selectedSpans: List<PdfTextSpan>,
     selectedHighlight: PdfHighlight?,
     showResumePill: Boolean,
@@ -31,6 +43,11 @@ fun PdfViewerOverlays(
     showJumpDialog: Boolean,
     showNoteDialog: Boolean,
     showDisplaySheet: Boolean = false,
+    showThumbnailsGrid: Boolean = false,
+    showReflowDialog: Boolean = false,
+    effectiveUri: Uri? = null,
+    textExtractor: PdfTextExtractor? = null,
+    renderer: NativePdfRenderer? = null,
     showSearch: Boolean = false,
     searchQuery: String = "",
     searchMatchCount: Int = 0,
@@ -44,12 +61,24 @@ fun PdfViewerOverlays(
     onOpenSearch: () -> Unit = {}, onCloseSearch: () -> Unit = {}, onQueryChange: (String) -> Unit = {},
     onNextSearchMatch: () -> Unit = {}, onPrevSearchMatch: () -> Unit = {},
     onOpenToc: () -> Unit = {}, onDismissToc: () -> Unit = {}, onSelectTocPage: (Int) -> Unit = {},
+    onOpenThumbnailsGrid: () -> Unit = {}, onDismissThumbnailsGrid: () -> Unit = {},
+    onOpenReflowMode: () -> Unit = {}, onDismissReflowMode: () -> Unit = {},
     onOpenDisplayOptions: () -> Unit = {}, onDismissDisplayOptions: () -> Unit = {},
     onSelectReadingLayout: (ReadingLayout) -> Unit = {}, onSelectColorMode: (PageColorMode) -> Unit = {},
     onToggleHorizontalDirection: () -> Unit = {},
+    onToggleTwoPageSpread: () -> Unit = {},
+    onToggleCropMargins: () -> Unit = {},
+    onToggleInkMode: () -> Unit = {},
+    onSelectInkColor: (Long) -> Unit = {},
+    onToggleInkWidth: () -> Unit = {},
+    onToggleInkEraser: () -> Unit = {},
+    onUndoInkStroke: () -> Unit = {},
+    onToggleTts: () -> Unit = {},
     onToggleLockHorizontalPan: () -> Unit = {},
     onToggleBookmark: () -> Unit = {}, onDeleteBookmark: (PdfBookmark) -> Unit = {},
     onShareDocument: () -> Unit = {},
+    onExportToDownloads: () -> Unit = {},
+    onPrintDocument: () -> Unit = {},
     onShareSelectedText: () -> Unit = {},
     onToggleSelectionMode: () -> Unit, onClose: () -> Unit,
     onCopyText: () -> Unit, onApplyHighlight: (Long) -> Unit, onDeleteHighlight: () -> Unit,
@@ -70,6 +99,8 @@ fun PdfViewerOverlays(
             barBg = barBg,
             textColor = textColor,
             isBookmarked = isBookmarked,
+            isSavedToLibrary = isSavedToLibrary,
+            onSaveToLibrary = onSaveToLibrary,
             onToggleBookmark = onToggleBookmark,
             onShareDocument = onShareDocument,
             onOpenToc = onOpenToc,
@@ -122,8 +153,21 @@ fun PdfViewerOverlays(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)
         )
 
+        PdfInkToolbar(
+            visible = isInkModeActive,
+            activeColorArgb = inkColorArgb,
+            activeWidthNorm = inkWidthNorm,
+            isEraserActive = isInkEraserActive,
+            onSelectColor = onSelectInkColor,
+            onToggleStrokeWidth = onToggleInkWidth,
+            onToggleEraser = onToggleInkEraser,
+            onUndo = onUndoInkStroke,
+            onDone = onToggleInkMode,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp)
+        )
+
         PdfBottomScrubber(
-            visible = showControls,
+            visible = showControls && pageCount > 0 && !hasSelection && !isInkModeActive,
             currentPage = currentPage,
             pageCount = pageCount,
             sliderValue = sliderValue,
@@ -131,6 +175,7 @@ fun PdfViewerOverlays(
             barBg = barBg,
             textColor = textColor,
             outline = outline,
+            renderer = renderer,
             isSelectionModeActive = isSelectionModeActive,
             onToggleSelectionMode = onToggleSelectionMode,
             onSliderValueChange = onSliderValueChange,
@@ -152,14 +197,50 @@ fun PdfViewerOverlays(
                 onOpenSearch = onOpenSearch, onSelectPage = onSelectTocPage, onDismiss = onDismissToc
             )
         }
+        if (showThumbnailsGrid && renderer != null) {
+            PdfThumbnailsGridDialog(
+                renderer = renderer,
+                currentPage = currentPage,
+                onSelectPage = onSelectTocPage,
+                onDismiss = onDismissThumbnailsGrid
+            )
+        }
+        if (showReflowDialog && effectiveUri != null && textExtractor != null) {
+            PdfReflowReaderDialog(
+                uri = effectiveUri,
+                currentPage = currentPage,
+                pageCount = pageCount,
+                pageColorMode = pageColorMode,
+                textExtractor = textExtractor,
+                onSelectPage = onSelectTocPage,
+                onDismiss = onDismissReflowMode
+            )
+        }
         if (showDisplaySheet) {
             PdfDisplayOptionsSheet(
                 pageColorMode = pageColorMode, readingLayout = readingLayout, isHorizontalRtl = isHorizontalRtl,
-                isSelectionModeActive = isSelectionModeActive, lockHorizontalPan = lockHorizontalPan,
+                isSelectionModeActive = isSelectionModeActive,
+                isInkModeActive = isInkModeActive,
+                isTwoPageSpread = isTwoPageSpread,
+                cropMargins = cropMargins,
+                isTtsSpeaking = isTtsSpeaking,
+                lockHorizontalPan = lockHorizontalPan,
                 onSelectColorMode = onSelectColorMode, onSelectReadingLayout = onSelectReadingLayout,
                 onToggleHorizontalDirection = onToggleHorizontalDirection,
-                onToggleSelectionMode = onToggleSelectionMode, onToggleLockHorizontalPan = onToggleLockHorizontalPan,
-                onOpenSearch = onOpenSearch, onShareDocument = onShareDocument, onDismiss = onDismissDisplayOptions
+                onToggleTwoPageSpread = onToggleTwoPageSpread,
+                onToggleCropMargins = onToggleCropMargins,
+                onToggleSelectionMode = onToggleSelectionMode,
+                onToggleInkMode = onToggleInkMode,
+                onUndoInkStroke = onUndoInkStroke,
+                onToggleTts = onToggleTts,
+                onToggleLockHorizontalPan = onToggleLockHorizontalPan,
+                onOpenSearch = onOpenSearch,
+                onOpenThumbnailsGrid = onOpenThumbnailsGrid,
+                onOpenReflowMode = onOpenReflowMode,
+                onExportToDownloads = onExportToDownloads,
+                onPrintDocument = onPrintDocument,
+                onShareDocument = onShareDocument,
+                onDismiss = onDismissDisplayOptions
             )
         }
     }

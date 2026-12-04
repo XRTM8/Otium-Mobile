@@ -1,10 +1,12 @@
 package com.otium.lab.pdf.components
 
+import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,19 +17,22 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Highlight
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.PdfOutlineItem
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,6 +45,7 @@ fun PdfBottomScrubber(
     barBg: Color,
     textColor: Color,
     outline: List<PdfOutlineItem> = emptyList(),
+    renderer: NativePdfRenderer? = null,
     isSelectionModeActive: Boolean = false,
     onToggleSelectionMode: () -> Unit = {},
     onSliderValueChange: (Float) -> Unit,
@@ -51,15 +57,41 @@ fun PdfBottomScrubber(
 
     AnimatedVisibility(visible = visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(160)), modifier = modifier) {
         Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .widthIn(max = 580.dp)
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .displayCutoutPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AnimatedVisibility(visible = isDraggingSlider && pageCount > 1, enter = fadeIn(tween(100)), exit = fadeOut(tween(100)), modifier = Modifier.padding(bottom = 8.dp)) {
-                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.primary, shadowElevation = 6.dp) {
-                    val activePage = sliderValue.toInt()
+                val activePage = sliderValue.toInt().coerceIn(1, pageCount)
+                var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+                LaunchedEffect(activePage, renderer) {
+                    if (renderer != null) {
+                        delay(55)
+                        previewBitmap = runCatching { renderer.renderThumbnail(activePage - 1, targetWidth = 140) }.getOrNull()
+                    }
+                }
+                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary, shadowElevation = 8.dp) {
                     val percent = ((activePage.toFloat() / pageCount.toFloat()) * 100).toInt()
                     val activeChapter = outline.lastOrNull { it.pageIndex <= activePage - 1 }?.title
-                    Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        val bmp = previewBitmap
+                        if (bmp != null && !bmp.isRecycled) {
+                            Image(
+                                bitmap = bmp.asImageBitmap(),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .width(64.dp)
+                                    .height(88.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(Color.White)
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                        }
                         Text(text = stringResource(R.string.page_percent_chapter, activePage, pageCount, percent), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                         if (!activeChapter.isNullOrBlank()) {
                             Text(text = activeChapter, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)

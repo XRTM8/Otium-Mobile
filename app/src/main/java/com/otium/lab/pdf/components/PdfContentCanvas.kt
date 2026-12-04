@@ -7,10 +7,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,6 +26,10 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
@@ -39,26 +47,39 @@ fun PdfContentCanvas(
     readingLayout: ReadingLayout, isHorizontalRtl: Boolean, pageColorMode: PageColorMode, cardBg: Color,
     scale: Float, offsetX: Float, offsetY: Float, listState: LazyListState, pagerState: PagerState,
     textExtractor: PdfTextExtractor, allHighlights: List<PdfHighlight>,
+    allInkStrokes: List<PdfInkStroke> = emptyList(),
     searchQuery: String, searchMatches: List<PdfSearchMatch>,
-    isSelectionModeActive: Boolean, selectedSpans: List<PdfTextSpan>, selectedHighlight: PdfHighlight?,
+    isSelectionModeActive: Boolean,
+    isInkModeActive: Boolean = false,
+    inkColorArgb: Long = 0xFFEF4444L,
+    inkWidthNorm: Float = 0.004f,
+    isInkEraserActive: Boolean = false,
+    isTwoPageSpread: Boolean = false,
+    cropMargins: Boolean = false,
+    selectedSpans: List<PdfTextSpan>, selectedHighlight: PdfHighlight?,
     selectedPage: Int, onViewportSizeChanged: (IntSize) -> Unit,
     onSelectSpans: (Int, List<PdfTextSpan>) -> Unit, onTapHighlight: (PdfHighlight) -> Unit,
-    onClearSelection: () -> Unit, onTap: () -> Unit,
+    onClearSelection: () -> Unit,
+    onStrokeCompleted: (PdfInkStroke) -> Unit = {},
+    onEraseStroke: (String) -> Unit = {},
+    onTap: () -> Unit,
     onTapNextPage: () -> Unit = {}, onTapPrevPage: () -> Unit = {},
-    onDoubleTap: () -> Unit,
+    onDoubleTap: (Offset) -> Unit,
     onTransform: (Float, Offset) -> Offset,
+    onSubmitPassword: (String) -> Unit = {},
     onRelinkFile: () -> Unit = {},
     onClose: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val isZoomed = scale > 1.05f
     val pagerDirection = if (isHorizontalRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
-    var viewportWidthPx by remember { mutableIntStateOf(0) }
+    var viewportSizePx by remember { mutableStateOf(IntSize.Zero) }
+    val viewportWidthPx = viewportSizePx.width
     var renderTargetWidth by remember { mutableIntStateOf(1080) }
     LaunchedEffect(scale) {
         val desired = when {
-            scale >= 2.2f -> 3000
-            scale >= 1.4f -> 1920
+            scale >= 2.2f -> 2200
+            scale >= 1.4f -> 1600
             else -> 1080
         }
         if (desired != renderTargetWidth) {
@@ -67,16 +88,17 @@ fun PdfContentCanvas(
         }
     }
     val highlightsByPage = remember(allHighlights) { allHighlights.groupBy { it.pageIndex } }
+    val strokesByPage = remember(allInkStrokes) { allInkStrokes.groupBy { it.pageIndex } }
     val matchesByPage = remember(searchMatches) { searchMatches.groupBy { it.pageIndex } }
 
     Box(
         modifier = modifier.fillMaxSize()
             .onSizeChanged {
-                viewportWidthPx = it.width
+                viewportSizePx = it
                 onViewportSizeChanged(it)
             }
             .then(
-                if (!isSelectionModeActive) {
+                if (!isSelectionModeActive && !isInkModeActive) {
                     Modifier.pointerInput(isZoomed, readingLayout, pagerDirection) {
                         detectPdfViewerGestures(
                             isZoomed = isZoomed,
@@ -101,27 +123,70 @@ fun PdfContentCanvas(
     ) {
         when {
             errorMessage != null -> {
+                val isPasswordError = openError is PdfOpenException.PasswordProtected || openError is PdfOpenException.InvalidPassword
+                var passwordInput by remember(openError) { mutableStateOf("") }
+                var passwordVisible by remember { mutableStateOf(false) }
+
                 Column(
                     modifier = Modifier.fillMaxSize().padding(28.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Icon(
-                        imageVector = if (openError is PdfOpenException.PasswordProtected) Icons.Rounded.Lock else Icons.Rounded.ErrorOutline,
+                        imageVector = if (isPasswordError) Icons.Rounded.Lock else Icons.Rounded.ErrorOutline,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = if (openError is PdfOpenException.PasswordProtected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(48.dp)
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
-                        text = errorMessage,
+                        text = if (isPasswordError) stringResource(R.string.password_dialog_title) else errorMessage,
                         color = MaterialTheme.colorScheme.onBackground,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = if (isPasswordError) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
                         textAlign = TextAlign.Center
                     )
+                    if (isPasswordError) {
+                        if (openError is PdfOpenException.InvalidPassword) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = errorMessage,
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                        OutlinedTextField(
+                            value = passwordInput,
+                            onValueChange = { passwordInput = it },
+                            singleLine = true,
+                            label = { Text(stringResource(R.string.password_dialog_hint)) },
+                            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput) }),
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = null
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth().widthIn(max = 320.dp)
+                        )
+                    }
                     Spacer(modifier = Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (openError is PdfOpenException.PermissionDenied) {
+                        if (isPasswordError) {
+                            Button(
+                                onClick = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput) },
+                                enabled = passwordInput.isNotEmpty(),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(stringResource(R.string.unlock_pdf))
+                            }
+                        } else if (openError is PdfOpenException.PermissionDenied) {
                             Button(
                                 onClick = onRelinkFile,
                                 shape = RoundedCornerShape(12.dp)
@@ -145,6 +210,7 @@ fun PdfContentCanvas(
             else -> {
                 val pageItemContent: @Composable (Int) -> Unit = { pageIndex ->
                     val highlights = highlightsByPage[pageIndex] ?: emptyList()
+                    val strokes = strokesByPage[pageIndex] ?: emptyList()
                     val pageMatches = matchesByPage[pageIndex] ?: emptyList()
                     val pageSelectedSpans = if (selectedPage == pageIndex) selectedSpans else emptyList()
                     val pageSelectedHighlight = if (selectedHighlight?.pageIndex == pageIndex) selectedHighlight else null
@@ -152,11 +218,24 @@ fun PdfContentCanvas(
                     PdfPageItem(
                         renderer = renderer, pageIndex = pageIndex, pageColorMode = pageColorMode, cardBg = cardBg,
                         readingLayout = readingLayout, uri = uri, textExtractor = textExtractor, highlights = highlights,
+                        inkStrokes = strokes,
                         selectedSpans = pageSelectedSpans, selectedHighlight = pageSelectedHighlight,
                         searchQuery = searchQuery, pageSearchMatches = pageMatches,
-                        renderTargetWidth = renderTargetWidth, isSelectionModeActive = isSelectionModeActive,
+                        renderTargetWidth = renderTargetWidth,
+                        zoomScale = scale,
+                        zoomOffsetX = offsetX,
+                        zoomOffsetY = offsetY,
+                        viewportSize = viewportSizePx,
+                        isSelectionModeActive = isSelectionModeActive,
+                        isInkModeActive = isInkModeActive,
+                        inkColorArgb = inkColorArgb,
+                        inkWidthNorm = inkWidthNorm,
+                        isInkEraserActive = isInkEraserActive,
+                        cropMargins = cropMargins,
                         onSelectSpans = { spans -> onSelectSpans(pageIndex, spans) },
-                        onTapHighlight = onTapHighlight, onClearSelection = onClearSelection
+                        onTapHighlight = onTapHighlight, onClearSelection = onClearSelection,
+                        onStrokeCompleted = onStrokeCompleted,
+                        onEraseStroke = onEraseStroke
                     )
                 }
 
@@ -177,8 +256,39 @@ fun PdfContentCanvas(
                             key = { "${uri}_$it" },
                             modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                             pageSpacing = 0.dp
-                        ) { pageIndex ->
-                            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { pageItemContent(pageIndex) }
+                        ) { pagerIndex ->
+                            if (isTwoPageSpread) {
+                                PdfTwoPageSpreadItem(
+                                    renderer = renderer,
+                                    spreadIndex = pagerIndex,
+                                    pageColorMode = pageColorMode,
+                                    cardBg = cardBg,
+                                    isHorizontalRtl = isHorizontalRtl,
+                                    uri = uri,
+                                    textExtractor = textExtractor,
+                                    highlightsByPage = highlightsByPage,
+                                    strokesByPage = strokesByPage,
+                                    matchesByPage = matchesByPage,
+                                    selectedSpans = selectedSpans,
+                                    selectedHighlight = selectedHighlight,
+                                    selectedPage = selectedPage,
+                                    searchQuery = searchQuery,
+                                    renderTargetWidth = renderTargetWidth,
+                                    isSelectionModeActive = isSelectionModeActive,
+                                    isInkModeActive = isInkModeActive,
+                                    inkColorArgb = inkColorArgb,
+                                    inkWidthNorm = inkWidthNorm,
+                                    isInkEraserActive = isInkEraserActive,
+                                    cropMargins = cropMargins,
+                                    onSelectSpans = onSelectSpans,
+                                    onTapHighlight = onTapHighlight,
+                                    onClearSelection = onClearSelection,
+                                    onStrokeCompleted = onStrokeCompleted,
+                                    onEraseStroke = onEraseStroke
+                                )
+                            } else {
+                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { pageItemContent(pagerIndex) }
+                            }
                         }
                     }
                 }

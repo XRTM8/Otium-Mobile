@@ -11,6 +11,8 @@ import com.otium.lab.library.util.DocumentImportHelper
 import com.otium.lab.library.util.DocumentNameResolver
 import com.otium.lab.library.util.PdfThumbnailLoader
 import com.otium.lab.pdf.store.AnnotationStore
+import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.text.PdfTextCacheStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -43,6 +45,15 @@ class DocumentStore(private val context: Context) {
         return total
     }
 
+    fun getImportedUsageBytes(): Long {
+        var total = 0L
+        try {
+            val dir = File(context.filesDir, "imported")
+            if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
+        } catch (_: Exception) {}
+        return total
+    }
+
     fun getCacheUsageBytes(): Long {
         var total = 0L
         try {
@@ -59,11 +70,16 @@ class DocumentStore(private val context: Context) {
             context.cacheDir.listFiles()?.forEach { entry ->
                 entry.deleteRecursively()
             }
+            PdfTextCacheStore(context).clearAll()
         } catch (_: Exception) {}
     }
 
     private fun Cursor.toStoredDocument(): StoredDocument {
         val folderIdx = getColumnIndex(OtiumDbHelper.COL_DOC_FOLDER)
+        val layoutIdx = getColumnIndex(OtiumDbHelper.COL_DOC_LAYOUT)
+        val colorIdx = getColumnIndex(OtiumDbHelper.COL_DOC_COLOR_MODE)
+        val cropIdx = getColumnIndex(OtiumDbHelper.COL_DOC_CROP_MARGINS)
+        val hashIdx = getColumnIndex(OtiumDbHelper.COL_DOC_HASH)
         return StoredDocument(
             uriString = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_URI)),
             title = getString(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_TITLE)),
@@ -72,7 +88,11 @@ class DocumentStore(private val context: Context) {
             lastPage = getInt(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_LAST_PAGE)),
             totalPages = getInt(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_TOTAL_PAGES)),
             scrollOffset = getInt(getColumnIndexOrThrow(OtiumDbHelper.COL_DOC_SCROLL_OFFSET)),
-            folder = if (folderIdx >= 0) getString(folderIdx) ?: "" else ""
+            folder = if (folderIdx >= 0) getString(folderIdx) ?: "" else "",
+            readingLayout = if (layoutIdx >= 0) getString(layoutIdx) ?: "" else "",
+            colorMode = if (colorIdx >= 0) getString(colorIdx) ?: "" else "",
+            cropMargins = cropIdx >= 0 && getInt(cropIdx) == 1,
+            fileHash = if (hashIdx >= 0) getString(hashIdx) ?: "" else ""
         )
     }
 
@@ -115,7 +135,11 @@ class DocumentStore(private val context: Context) {
                         totalPages = saved?.totalPages ?: 0,
                         scrollOffset = saved?.scrollOffset ?: 0,
                         folder = saved?.folder ?: "",
-                        highlightCount = highlightCounts[uriStr] ?: 0
+                        highlightCount = highlightCounts[uriStr] ?: 0,
+                        readingLayout = saved?.readingLayout ?: "",
+                        colorMode = saved?.colorMode ?: "",
+                        cropMargins = saved?.cropMargins == true,
+                        fileHash = saved?.fileHash ?: ""
                     )
                 )
             }
@@ -127,27 +151,53 @@ class DocumentStore(private val context: Context) {
                 list.add(doc)
             }
         }
-        return list.sortedByDescending { it.timestamp }
+        // Deduplicate documents with identical normalized title & page count (preferring managed local files, then most recent)
+        val deduped = linkedMapOf<String, StoredDocument>()
+        for (doc in list.sortedByDescending { it.timestamp }) {
+            val key = if (doc.totalPages > 0) {
+                "${doc.title.trim().lowercase()}#${doc.totalPages}"
+            } else {
+                doc.uriString
+            }
+            val existing = deduped[key]
+            if (existing == null) {
+                deduped[key] = doc
+            } else {
+                val docIsLocal = doc.isScanned || DocumentImportHelper.isManagedLocalFile(context, doc.uri)
+                val existingIsLocal = existing.isScanned || DocumentImportHelper.isManagedLocalFile(context, existing.uri)
+                if (docIsLocal && !existingIsLocal) {
+                    deduped[key] = doc
+                }
+            }
+        }
+        return deduped.values.sortedByDescending { it.timestamp }
     }
 
     fun importExternalAndSave(uri: Uri, preferredTitle: String? = null): Pair<Uri, String> {
-        val rawTitle = if (!preferredTitle.isNullOrBlank() && !preferredTitle.startsWith("document:")) {
+        val baseTitle = if (!preferredTitle.isNullOrBlank() && !preferredTitle.startsWith("document:")) {
             preferredTitle
         } else {
             resolveDisplayName(context, uri)
         }
-        val finalUri = DocumentImportHelper.resolveOrImportUri(context, uri, rawTitle)
-        addOrUpdateDocument(finalUri, rawTitle, isScanned = false)
+        val hash = DocumentImportHelper.computeSha256(context, uri) ?: ""
+        val existingByHash = if (hash.isNotBlank()) findDocumentByHash(hash) else null
+        if (existingByHash != null) {
+            return existingByHash.uri to existingByHash.title
+        }
+        val finalUri = DocumentImportHelper.resolveOrImportUri(context, uri, baseTitle)
+        val rawTitle = DocumentNameResolver.resolveSmartPdfTitle(context, finalUri, baseTitle)
+        addOrUpdateDocument(finalUri, rawTitle, isScanned = false, fileHash = hash)
         return finalUri to rawTitle
     }
 
-    fun addOrUpdateDocument(uri: Uri, title: String? = null, isScanned: Boolean = false, page: Int = 1, total: Int = 0, offset: Int = 0) {
+    fun addOrUpdateDocument(uri: Uri, title: String? = null, isScanned: Boolean = false, page: Int = 1, total: Int = 0, offset: Int = 0, fileHash: String = "") {
         val resolvedTitle = if (!title.isNullOrBlank() && !title.startsWith("document:")) title else resolveDisplayName(context, uri)
         val existing = getDocument(uri)
         val resolvedPage = if (page > 1) page else (existing?.lastPage ?: 1)
         val resolvedTotal = if (total > 0) total else (existing?.totalPages ?: 0)
         val resolvedOffset = if (page > 1) offset else (existing?.scrollOffset ?: 0)
         val resolvedScanned = isScanned || (existing?.isScanned == true)
+        val resolvedHash = fileHash.ifBlank { existing?.fileHash ?: "" }
 
         val db = dbHelper.writableDatabase
         val values = ContentValues().apply {
@@ -159,6 +209,10 @@ class DocumentStore(private val context: Context) {
             put(OtiumDbHelper.COL_DOC_TOTAL_PAGES, resolvedTotal)
             put(OtiumDbHelper.COL_DOC_SCROLL_OFFSET, resolvedOffset)
             put(OtiumDbHelper.COL_DOC_FOLDER, existing?.folder ?: "")
+            put(OtiumDbHelper.COL_DOC_LAYOUT, existing?.readingLayout ?: "")
+            put(OtiumDbHelper.COL_DOC_COLOR_MODE, existing?.colorMode ?: "")
+            put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (existing?.cropMargins == true) 1 else 0)
+            put(OtiumDbHelper.COL_DOC_HASH, resolvedHash)
         }
         db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
         notifyChanged()
@@ -178,10 +232,117 @@ class DocumentStore(private val context: Context) {
         notifyChanged()
     }
 
-    private fun getDocument(uri: Uri): StoredDocument? {
+    fun isDocumentSaved(uri: Uri): Boolean = getDocument(uri) != null
+
+    fun findDocumentByHash(hash: String): StoredDocument? {
+        if (hash.isBlank()) return null
+        val db = dbHelper.readableDatabase
+        val cursor = db.query(
+            OtiumDbHelper.TABLE_DOCUMENTS,
+            null,
+            "${OtiumDbHelper.COL_DOC_HASH} = ?",
+            arrayOf(hash),
+            null,
+            null,
+            "${OtiumDbHelper.COL_DOC_TIMESTAMP} DESC"
+        )
+        return cursor.use { c ->
+            while (c.moveToNext()) {
+                val doc = c.toStoredDocument()
+                if (doc.uri.scheme == "file") {
+                    if (File(doc.uri.path ?: "").exists()) return@use doc
+                } else {
+                    return@use doc
+                }
+            }
+            null
+        }
+    }
+
+    fun backfillMissingFileHashes() {
+        val docs = getDocuments()
+        val db = dbHelper.writableDatabase
+        for (doc in docs) {
+            if (doc.fileHash.isBlank() && doc.uri.scheme == "file") {
+                val hash = DocumentImportHelper.computeSha256(context, doc.uri)
+                if (!hash.isNullOrBlank()) {
+                    val values = ContentValues().apply { put(OtiumDbHelper.COL_DOC_HASH, hash) }
+                    db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(doc.uriString))
+                }
+            }
+        }
+    }
+
+    fun getDocument(uri: Uri): StoredDocument? {
         val db = dbHelper.readableDatabase
         val cursor = db.query(OtiumDbHelper.TABLE_DOCUMENTS, null, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()), null, null, null)
         return cursor.use { if (it.moveToFirst()) it.toStoredDocument() else null }
+    }
+
+    fun updateDocumentPreferences(
+        uri: Uri,
+        readingLayout: String? = null,
+        colorMode: String? = null,
+        cropMargins: Boolean? = null
+    ) {
+        val values = ContentValues()
+        if (readingLayout != null) values.put(OtiumDbHelper.COL_DOC_LAYOUT, readingLayout)
+        if (colorMode != null) values.put(OtiumDbHelper.COL_DOC_COLOR_MODE, colorMode)
+        if (cropMargins != null) values.put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (cropMargins) 1 else 0)
+        if (values.size() == 0) return
+        val db = dbHelper.writableDatabase
+        val rows = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
+        if (rows > 0) notifyChanged()
+    }
+
+    fun relinkDocument(oldUri: Uri, newUri: Uri, preferredTitle: String? = null): Pair<Uri, String> {
+        val rawTitle = if (!preferredTitle.isNullOrBlank() && !preferredTitle.startsWith("document:")) {
+            preferredTitle
+        } else {
+            resolveDisplayName(context, newUri)
+        }
+        val finalUri = DocumentImportHelper.resolveOrImportUri(context, newUri, rawTitle)
+        if (oldUri == finalUri) {
+            addOrUpdateDocument(finalUri, rawTitle, isScanned = false)
+            return finalUri to rawTitle
+        }
+
+        val oldDoc = getDocument(oldUri)
+        val db = dbHelper.writableDatabase
+        db.beginTransaction()
+        try {
+            val values = ContentValues().apply {
+                put(OtiumDbHelper.COL_DOC_URI, finalUri.toString())
+                put(OtiumDbHelper.COL_DOC_TITLE, oldDoc?.title?.ifBlank { rawTitle } ?: rawTitle)
+                put(OtiumDbHelper.COL_DOC_IS_SCANNED, if (oldDoc?.isScanned == true) 1 else 0)
+                put(OtiumDbHelper.COL_DOC_TIMESTAMP, System.currentTimeMillis())
+                put(OtiumDbHelper.COL_DOC_LAST_PAGE, oldDoc?.lastPage ?: 1)
+                put(OtiumDbHelper.COL_DOC_TOTAL_PAGES, oldDoc?.totalPages ?: 0)
+                put(OtiumDbHelper.COL_DOC_SCROLL_OFFSET, oldDoc?.scrollOffset ?: 0)
+                put(OtiumDbHelper.COL_DOC_FOLDER, oldDoc?.folder ?: "")
+                put(OtiumDbHelper.COL_DOC_LAYOUT, oldDoc?.readingLayout ?: "")
+                put(OtiumDbHelper.COL_DOC_COLOR_MODE, oldDoc?.colorMode ?: "")
+                put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (oldDoc?.cropMargins == true) 1 else 0)
+            }
+            db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
+
+            val hlValues = ContentValues().apply { put(OtiumDbHelper.COL_HL_URI, finalUri.toString()) }
+            db.update(OtiumDbHelper.TABLE_HIGHLIGHTS, hlValues, "${OtiumDbHelper.COL_HL_URI} = ?", arrayOf(oldUri.toString()))
+
+            val bmValues = ContentValues().apply { put(OtiumDbHelper.COL_BM_URI, finalUri.toString()) }
+            db.update(OtiumDbHelper.TABLE_BOOKMARKS, bmValues, "${OtiumDbHelper.COL_BM_URI} = ?", arrayOf(oldUri.toString()))
+
+            val inkValues = ContentValues().apply { put(OtiumDbHelper.COL_INK_URI, finalUri.toString()) }
+            db.update(OtiumDbHelper.TABLE_INK_STROKES, inkValues, "${OtiumDbHelper.COL_INK_URI} = ?", arrayOf(oldUri.toString()))
+
+            db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(oldUri.toString()))
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        PdfThumbnailLoader.migrateThumbnail(context, oldUri, finalUri)
+        notifyChanged()
+        return finalUri to (oldDoc?.title?.ifBlank { rawTitle } ?: rawTitle)
     }
 
     fun getLastPage(uri: Uri): Int = getDocument(uri)?.lastPage ?: 1
@@ -209,6 +370,8 @@ class DocumentStore(private val context: Context) {
         try {
             PdfThumbnailLoader.deleteThumbnail(context, doc.uri)
             AnnotationStore(context).clearAllHighlights(doc.uri)
+            InkAnnotationStore(context).clearForDocument(doc.uri)
+            PdfTextCacheStore(context).clearForDocument(doc.uri)
         } catch (_: Exception) {}
         val db = dbHelper.writableDatabase
         val deleted = db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(doc.uriString)) > 0

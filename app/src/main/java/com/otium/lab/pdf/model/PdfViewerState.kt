@@ -24,6 +24,7 @@ import com.otium.lab.library.util.DocumentExporter
 import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.PdfOpenException
 import com.otium.lab.pdf.store.AnnotationStore
+import com.otium.lab.pdf.store.InkAnnotationStore
 import com.otium.lab.pdf.text.PdfOutlineExtractor
 import com.otium.lab.pdf.text.PdfSearchEngine
 import com.otium.lab.pdf.text.PdfTextExtractor
@@ -36,6 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private data class Quadruple<A, B, C, D>(val first: A, val second: B, val third: C, val fourth: D)
+
 @Stable
 class PdfViewerState(
     val uri: Uri,
@@ -44,11 +47,17 @@ class PdfViewerState(
     val renderer: NativePdfRenderer,
     val documentStore: DocumentStore,
     val annotationStore: AnnotationStore,
+    val inkAnnotationStore: InkAnnotationStore,
     val textExtractor: PdfTextExtractor,
     val listState: LazyListState,
     val pagerState: PagerState
 ) {
     var activeUri by mutableStateOf(uri)
+    var effectiveUri by mutableStateOf(uri)
+    var pdfPassword by mutableStateOf<String?>(null)
+    var showThumbnailsGrid by mutableStateOf(false)
+    var showReflowDialog by mutableStateOf(false)
+    var isSavedToLibrary by mutableStateOf(true)
     var isLoaded by mutableStateOf(false)
     var openError by mutableStateOf<PdfOpenException?>(null)
     var errorMessage by mutableStateOf<String?>(null)
@@ -56,6 +65,12 @@ class PdfViewerState(
     var showJumpDialog by mutableStateOf(false)
     var showNoteDialog by mutableStateOf(false)
     var isSelectionModeActive by mutableStateOf(false)
+    var isInkModeActive by mutableStateOf(false)
+    var inkColorArgb by mutableLongStateOf(0xFFEF4444L)
+    var inkWidthNorm by mutableFloatStateOf(0.004f)
+    var isInkEraserActive by mutableStateOf(false)
+    var isTwoPageSpread by mutableStateOf(false)
+    var cropMargins by mutableStateOf(false)
     var lockHorizontalPan by mutableStateOf(false)
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
@@ -64,6 +79,7 @@ class PdfViewerState(
     var savedOffset by mutableIntStateOf(0)
     var allHighlights by mutableStateOf<List<PdfHighlight>>(emptyList())
     var allBookmarks by mutableStateOf<List<PdfBookmark>>(emptyList())
+    var allInkStrokes by mutableStateOf<List<PdfInkStroke>>(emptyList())
 
     var selectedSpans by mutableStateOf<List<PdfTextSpan>>(emptyList())
     var selectedHighlight by mutableStateOf<PdfHighlight?>(null)
@@ -101,10 +117,13 @@ class PdfViewerState(
     fun handleBack(onClose: () -> Unit) {
         when {
             showNoteDialog -> showNoteDialog = false
+            showThumbnailsGrid -> showThumbnailsGrid = false
+            showReflowDialog -> showReflowDialog = false
             showDisplaySheet -> showDisplaySheet = false
             showSearch -> closeSearch()
             showTocDialog -> showTocDialog = false
             selectedSpans.isNotEmpty() || selectedHighlight != null -> clearSelection()
+            isInkModeActive -> isInkModeActive = false
             isSelectionModeActive -> isSelectionModeActive = false
             else -> onClose()
         }
@@ -135,7 +154,7 @@ class PdfViewerState(
             val maxResults = 100
             val res = PdfSearchEngine.search(
                 extractor = textExtractor,
-                uri = activeUri,
+                uri = effectiveUri,
                 pageCount = renderer.pageCount,
                 query = query,
                 maxResults = maxResults,
@@ -176,11 +195,21 @@ class PdfViewerState(
                 )
             } else null
             if (toSave != null) {
-                allHighlights = withContext(Dispatchers.IO) {
-                    annotationStore.saveHighlight(activeUri, toSave)
-                    annotationStore.getAllHighlights(activeUri)
+                val targetUri = if (!isSavedToLibrary) {
+                    val (importedUri, _) = withContext(Dispatchers.IO) {
+                        documentStore.importExternalAndSave(activeUri, title)
+                    }
+                    activeUri = importedUri
+                    isSavedToLibrary = true
+                    importedUri
+                } else {
+                    activeUri
                 }
-                documentStore.addOrUpdateDocument(activeUri, title)
+                allHighlights = withContext(Dispatchers.IO) {
+                    annotationStore.saveHighlight(targetUri, toSave)
+                    annotationStore.getAllHighlights(targetUri)
+                }
+                documentStore.addOrUpdateDocument(targetUri, title)
                 if (existing == null) {
                     Toast.makeText(context, context.getString(R.string.highlight_saved), Toast.LENGTH_SHORT).show()
                 } else if (noteOverride != null) {
@@ -206,10 +235,20 @@ class PdfViewerState(
     fun toggleBookmark(scope: CoroutineScope, pageIndex: Int) {
         val chapterLabel = outline.lastOrNull { it.pageIndex <= pageIndex }?.title ?: ""
         scope.launch {
-            val added = withContext(Dispatchers.IO) {
-                annotationStore.toggleBookmark(activeUri, pageIndex, chapterLabel)
+            val targetUri = if (!isSavedToLibrary) {
+                val (importedUri, _) = withContext(Dispatchers.IO) {
+                    documentStore.importExternalAndSave(activeUri, title)
+                }
+                activeUri = importedUri
+                isSavedToLibrary = true
+                importedUri
+            } else {
+                activeUri
             }
-            allBookmarks = withContext(Dispatchers.IO) { annotationStore.getBookmarks(activeUri) }
+            val added = withContext(Dispatchers.IO) {
+                annotationStore.toggleBookmark(targetUri, pageIndex, chapterLabel)
+            }
+            allBookmarks = withContext(Dispatchers.IO) { annotationStore.getBookmarks(targetUri) }
             val msg = if (added) {
                 context.getString(R.string.bookmark_added_toast, pageIndex + 1)
             } else {
@@ -240,13 +279,47 @@ class PdfViewerState(
             }
         }
     }
+
+    fun saveInkStroke(scope: CoroutineScope, stroke: PdfInkStroke) {
+        scope.launch {
+            val targetUri = if (!isSavedToLibrary) {
+                val (importedUri, _) = withContext(Dispatchers.IO) {
+                    documentStore.importExternalAndSave(activeUri, title)
+                }
+                activeUri = importedUri
+                isSavedToLibrary = true
+                importedUri
+            } else {
+                activeUri
+            }
+            allInkStrokes = withContext(Dispatchers.IO) {
+                inkAnnotationStore.saveStroke(targetUri, stroke)
+                inkAnnotationStore.getAllStrokes(targetUri)
+            }
+        }
+    }
+
+    fun undoLastInkStroke(scope: CoroutineScope, pageIndex: Int) {
+        val lastOnPage = allInkStrokes.lastOrNull { it.pageIndex == pageIndex } ?: return
+        deleteInkStroke(scope, lastOnPage.id)
+    }
+
+    fun deleteInkStroke(scope: CoroutineScope, strokeId: String) {
+        scope.launch {
+            allInkStrokes = withContext(Dispatchers.IO) {
+                inkAnnotationStore.deleteStroke(strokeId)
+                inkAnnotationStore.getAllStrokes(activeUri)
+            }
+        }
+    }
 }
 
 @Composable
 fun rememberPdfViewerState(
     uri: Uri,
     title: String,
-    themePreferences: ThemePreferences
+    themePreferences: ThemePreferences,
+    initialSavedToLibrary: Boolean = true
 ): PdfViewerState {
     val context = LocalContext.current
     val layoutDir = LocalLayoutDirection.current
@@ -254,8 +327,15 @@ fun rememberPdfViewerState(
     val renderer = remember(uri) { NativePdfRenderer(context) }
     val textExtractor = remember(uri) { PdfTextExtractor(context) }
 
+    var isTwoPageSpreadState by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val pagerState = rememberPagerState(initialPage = 0, pageCount = { renderer.pageCount.coerceAtLeast(1) })
+    val pagerState = rememberPagerState(
+        initialPage = 0,
+        pageCount = {
+            val total = renderer.pageCount.coerceAtLeast(1)
+            if (isTwoPageSpreadState) ((total + 1) / 2).coerceAtLeast(1) else total
+        }
+    )
 
     val state = remember(uri) {
         PdfViewerState(
@@ -265,6 +345,7 @@ fun rememberPdfViewerState(
             renderer = renderer,
             documentStore = container.documentStore,
             annotationStore = container.annotationStore,
+            inkAnnotationStore = container.inkAnnotationStore,
             textExtractor = textExtractor,
             listState = listState,
             pagerState = pagerState
@@ -276,7 +357,12 @@ fun rememberPdfViewerState(
                 AppThemeMode.CREAM -> PageColorMode.SEPIA
                 else -> PageColorMode.ORIGINAL
             }
+            isSavedToLibrary = initialSavedToLibrary
         }
+    }
+
+    LaunchedEffect(state.isTwoPageSpread) {
+        isTwoPageSpreadState = state.isTwoPageSpread
     }
 
     val keepScreenOn by themePreferences.keepScreenOn
@@ -286,32 +372,69 @@ fun rememberPdfViewerState(
         else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
-    DisposableEffect(Unit) {
+    DisposableEffect(state.showControls) {
         val window = context.findActivity()?.window
         val insets = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
         insets?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        insets?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { insets?.show(WindowInsetsCompat.Type.systemBars()) }
+        if (state.showControls) {
+            insets?.show(WindowInsetsCompat.Type.statusBars())
+        } else {
+            insets?.hide(WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { }
     }
-    LaunchedEffect(state.activeUri) {
+    DisposableEffect(Unit) {
+        onDispose {
+            val window = context.findActivity()?.window
+            val insets = window?.let { WindowInsetsControllerCompat(it, it.decorView) }
+            insets?.show(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    LaunchedEffect(state.activeUri, state.pdfPassword) {
         state.isLoaded = false
         state.openError = null
         state.errorMessage = null
         try {
             val targetUri = state.activeUri
-            val (lastPage, lastOffset, highlights) = withContext(Dispatchers.IO) {
-                renderer.open(targetUri, title)
-                Triple(
-                    container.documentStore.getLastPage(targetUri),
-                    container.documentStore.getLastScrollOffset(targetUri),
-                    container.annotationStore.getAllHighlights(targetUri)
+            val password = state.pdfPassword
+            val (storedDoc, highlights, bookmarks, strokes) = withContext(Dispatchers.IO) {
+                renderer.open(targetUri, title, password)
+                val doc = container.documentStore.getDocument(targetUri)
+                val hls = container.annotationStore.getAllHighlights(targetUri)
+                val bms = container.annotationStore.getBookmarks(targetUri)
+                val inks = container.inkAnnotationStore.getAllStrokes(targetUri)
+                listOf(doc, hls, bms, inks)
+            }.let {
+                @Suppress("UNCHECKED_CAST")
+                Quadruple(
+                    it[0] as com.otium.lab.library.StoredDocument?,
+                    it[1] as List<PdfHighlight>,
+                    it[2] as List<PdfBookmark>,
+                    it[3] as List<PdfInkStroke>
                 )
             }
-            val bookmarks = withContext(Dispatchers.IO) { container.annotationStore.getBookmarks(targetUri) }
+            state.effectiveUri = renderer.effectiveUri ?: targetUri
+            if (storedDoc != null) {
+                state.isSavedToLibrary = true
+                storedDoc.readingLayout.takeIf { it.isNotBlank() }?.let { savedLayout ->
+                    runCatching { ReadingLayout.valueOf(savedLayout) }.getOrNull()?.let {
+                        state.readingLayout = it
+                    }
+                }
+                storedDoc.colorMode.takeIf { it.isNotBlank() }?.let { savedMode ->
+                    runCatching { PageColorMode.valueOf(savedMode) }.getOrNull()?.let {
+                        state.pageColorMode = it
+                    }
+                }
+                state.cropMargins = storedDoc.cropMargins
+            }
+            val lastPage = storedDoc?.lastPage ?: 1
+            val lastOffset = storedDoc?.scrollOffset ?: 0
             state.savedPage = lastPage
             state.savedOffset = lastOffset
             state.allHighlights = highlights
             state.allBookmarks = bookmarks
+            state.allInkStrokes = strokes
             state.hasRestoredPosition = lastPage <= 1
             state.showResumePill = lastPage > 1
             state.isLoaded = true
@@ -319,6 +442,7 @@ fun rememberPdfViewerState(
             state.openError = e
             state.errorMessage = when (e) {
                 is PdfOpenException.PasswordProtected -> context.getString(R.string.error_password_protected)
+                is PdfOpenException.InvalidPassword -> context.getString(R.string.password_wrong_error)
                 is PdfOpenException.PermissionDenied -> context.getString(R.string.error_permission_lost)
                 is PdfOpenException.InvalidDocument -> context.getString(R.string.error_invalid_pdf)
             }
@@ -334,9 +458,10 @@ fun rememberPdfViewerState(
         }
     }
 
-    LaunchedEffect(state.activeUri, state.isLoaded) {
+    LaunchedEffect(state.effectiveUri, state.isLoaded) {
         if (state.isLoaded) {
-            state.outline = PdfOutlineExtractor.extractOutline(textExtractor, state.activeUri)
+            delay(450)
+            state.outline = PdfOutlineExtractor.extractOutline(textExtractor, state.effectiveUri)
         }
     }
 

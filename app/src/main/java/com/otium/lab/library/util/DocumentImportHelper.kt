@@ -11,6 +11,68 @@ object DocumentImportHelper {
 
     private const val IMPORTED_DIR = "imported"
     private const val SCANS_DIR = "scans"
+    private const val PREVIEW_PREFIX = "preview_"
+
+    fun computeSha256(context: Context, uri: Uri): String? {
+        return runCatching {
+            val digest = MessageDigest.getInstance("SHA-256")
+            val buffer = ByteArray(16 * 1024)
+            val input = if (uri.scheme == "file") {
+                File(uri.path ?: "").takeIf { it.exists() }?.inputStream()
+            } else {
+                context.contentResolver.openInputStream(uri)
+            } ?: return null
+            input.use { stream ->
+                var read: Int
+                while (stream.read(buffer).also { read = it } != -1) {
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
+    }
+
+    fun copyToPreviewCache(context: Context, uri: Uri, precomputedHash: String? = null): Uri? {
+        if (uri.scheme == "file") return uri
+        return runCatching {
+            val shortHash = (precomputedHash ?: computeSha256(context, uri))?.take(12) ?: System.nanoTime().toString()
+            val target = File(context.cacheDir, "$PREVIEW_PREFIX$shortHash.pdf")
+            if (target.exists() && target.length() > 0L) {
+                return Uri.fromFile(target)
+            }
+            val tmp = File(context.cacheDir, ".tmp_preview_${System.nanoTime()}.pdf")
+            val input = context.contentResolver.openInputStream(uri) ?: return null
+            input.use { src ->
+                FileOutputStream(tmp).use { dst ->
+                    val buf = ByteArray(16 * 1024)
+                    var len: Int
+                    while (src.read(buf).also { len = it } != -1) {
+                        dst.write(buf, 0, len)
+                    }
+                }
+            }
+            if (!tmp.exists() || tmp.length() == 0L) {
+                tmp.delete()
+                return null
+            }
+            if (!tmp.renameTo(target)) {
+                tmp.copyTo(target, overwrite = true)
+                tmp.delete()
+            }
+            Uri.fromFile(target)
+        }.getOrNull()
+    }
+
+    fun cleanupStalePreviewCache(context: Context, maxAgeMs: Long = 48L * 3600_000L) {
+        runCatching {
+            val cutoff = System.currentTimeMillis() - maxAgeMs
+            context.cacheDir.listFiles()?.forEach { entry ->
+                if (entry.isFile && entry.name.startsWith(PREVIEW_PREFIX) && entry.lastModified() < cutoff) {
+                    entry.delete()
+                }
+            }
+        }
+    }
 
     fun isManagedLocalFile(context: Context, uri: Uri): Boolean {
         if (uri.scheme != "file") return false

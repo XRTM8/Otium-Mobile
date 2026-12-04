@@ -33,6 +33,9 @@ import com.otium.lab.core.extensions.appContainer
 import com.otium.lab.core.extensions.findActivity
 import com.otium.lab.library.LibraryScreen
 import com.otium.lab.library.LibraryViewModel
+import com.otium.lab.library.util.DocumentImportHelper
+import com.otium.lab.library.util.DocumentNameResolver
+import com.otium.lab.library.util.StorageCleanupHelper
 import com.otium.lab.pdf.PdfViewerScreen
 import com.otium.lab.pdf.text.PdfTextExtractor
 import com.otium.lab.ui.components.AppDestination
@@ -82,6 +85,8 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
     var currentDestination by remember { mutableStateOf(AppDestination.LIBRARY) }
     var activePdfUri by remember { mutableStateOf<Uri?>(null) }
     var activePdfTitle by remember { mutableStateOf("") }
+    var openedFromExternalIntent by remember { mutableStateOf(false) }
+    var isSavedInLibrary by remember { mutableStateOf(true) }
     var lastBackPressedTime by remember { mutableLongStateOf(0L) }
     val currentTheme = themePreferences.currentTheme.value
 
@@ -89,6 +94,9 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         withContext(Dispatchers.IO) {
             container.updateManager.cleanupStaleUpdateApk()
             PdfTextExtractor.cleanupStaleStreamCache(baseContext)
+            DocumentImportHelper.cleanupStalePreviewCache(baseContext)
+            documentStore.backfillMissingFileHashes()
+            StorageCleanupHelper.healWhatsAppDocumentTitles(baseContext, documentStore)
         }
     }
 
@@ -103,15 +111,47 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
 
     LaunchedEffect(incomingRequest?.requestId) {
         if (incomingRequest != null) {
-            val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
-                documentStore.importExternalAndSave(incomingRequest.uri, incomingRequest.title)
+            openedFromExternalIntent = true
+            if (themePreferences.autoImportExternalPdfs.value) {
+                val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
+                    documentStore.importExternalAndSave(incomingRequest.uri, incomingRequest.title)
+                }
+                isSavedInLibrary = true
+                activePdfTitle = resolvedTitle
+                activePdfUri = finalUri
+            } else {
+                val (resolvedUri, resolvedTitle, saved) = withContext(Dispatchers.IO) {
+                    val directDoc = documentStore.getDocument(incomingRequest.uri)
+                    if (directDoc != null) {
+                        Triple(directDoc.uri, directDoc.title, true)
+                    } else {
+                        val hash = DocumentImportHelper.computeSha256(baseContext, incomingRequest.uri)
+                        val matched = if (!hash.isNullOrBlank()) documentStore.findDocumentByHash(hash) else null
+                        if (matched != null) {
+                            Triple(matched.uri, matched.title, true)
+                        } else {
+                            val previewUri = DocumentImportHelper.copyToPreviewCache(baseContext, incomingRequest.uri, hash) ?: incomingRequest.uri
+                            val smartTitle = DocumentNameResolver.resolveSmartPdfTitle(baseContext, previewUri, incomingRequest.title)
+                            Triple(previewUri, smartTitle, false)
+                        }
+                    }
+                }
+                isSavedInLibrary = saved
+                activePdfTitle = resolvedTitle
+                activePdfUri = resolvedUri
             }
-            activePdfTitle = resolvedTitle
-            activePdfUri = finalUri
         }
     }
 
-    BackHandler(enabled = activePdfUri != null) { activePdfUri = null }
+    val closePdfViewer: () -> Unit = {
+        if (openedFromExternalIntent) {
+            (baseContext.findActivity() as? Activity)?.finish()
+        } else {
+            activePdfUri = null
+        }
+    }
+
+    BackHandler(enabled = activePdfUri != null) { closePdfViewer() }
     BackHandler(enabled = activePdfUri == null && currentDestination == AppDestination.SETTINGS) {
         currentDestination = AppDestination.LIBRARY
     }
@@ -130,7 +170,7 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     ) {
         val libraryViewModel: LibraryViewModel = viewModel(
-            factory = LibraryViewModel.Factory(documentStore)
+            factory = LibraryViewModel.Factory(documentStore, themePreferences)
         )
         val settingsViewModel: SettingsViewModel = viewModel(
             factory = SettingsViewModel.Factory(documentStore, container.updateManager, themePreferences)
@@ -152,7 +192,13 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
                             uri = pdfUri,
                             title = activePdfTitle,
                             themePreferences = themePreferences,
-                            onClose = { activePdfUri = null }
+                            isSavedToLibrary = isSavedInLibrary,
+                            onMarkSavedToLibrary = { newUri, newTitle ->
+                                isSavedInLibrary = true
+                                activePdfUri = newUri
+                                activePdfTitle = newTitle
+                            },
+                            onClose = closePdfViewer
                         )
                     } else {
                         val isLandscape = localizedConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -172,6 +218,8 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
                                         isLandscape = isLandscape,
                                         onOpenSettings = { currentDestination = AppDestination.SETTINGS },
                                         onOpenPdf = { uri, title ->
+                                            openedFromExternalIntent = false
+                                            isSavedInLibrary = true
                                             activePdfTitle = title
                                             activePdfUri = uri
                                         }

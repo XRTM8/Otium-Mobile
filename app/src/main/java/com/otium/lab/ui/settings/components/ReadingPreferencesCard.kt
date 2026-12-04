@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -29,6 +30,7 @@ fun ReadingPreferencesCard(themePreferences: ThemePreferences, modifier: Modifie
     val keepScreenOn = themePreferences.keepScreenOn.value
     val defaultHorizontal = themePreferences.defaultHorizontalLayout.value
     val volumeKeysPageTurn = themePreferences.volumeKeysPageTurn.value
+    val autoImportExternalPdfs = themePreferences.autoImportExternalPdfs.value
     val autoCheckUpdates = themePreferences.autoCheckUpdates.value
 
     Surface(
@@ -60,6 +62,14 @@ fun ReadingPreferencesCard(themePreferences: ThemePreferences, modifier: Modifie
                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
                 checked = volumeKeysPageTurn,
                 onCheckedChange = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); themePreferences.setVolumeKeysPageTurn(it) }
+            )
+            HorizontalDivider(modifier = Modifier.padding(start = 64.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            PreferenceToggleRow(
+                title = stringResource(R.string.pref_auto_import_external),
+                subtitle = stringResource(R.string.pref_auto_import_external_sub),
+                icon = Icons.Rounded.CreateNewFolder,
+                checked = autoImportExternalPdfs,
+                onCheckedChange = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); themePreferences.setAutoImportExternalPdfs(it) }
             )
             HorizontalDivider(modifier = Modifier.padding(start = 64.dp, end = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
             PreferenceToggleRow(

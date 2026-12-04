@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
@@ -33,6 +34,8 @@ fun PdfTopOverlay(
     barBg: Color,
     textColor: Color,
     isBookmarked: Boolean = false,
+    isSavedToLibrary: Boolean = true,
+    onSaveToLibrary: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
     onShareDocument: () -> Unit = {},
     onOpenToc: () -> Unit = {},
@@ -82,28 +85,37 @@ fun PdfTopOverlay(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(44.dp)) {
-                        Icon(
-                            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add),
-                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor
-                        )
+                    if (!isSavedToLibrary) {
+                        IconButton(onClick = onSaveToLibrary, modifier = Modifier.size(40.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.LibraryAdd,
+                                contentDescription = stringResource(R.string.save_to_library),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
-                    IconButton(onClick = onShareDocument, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onShareDocument, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Share,
                             contentDescription = stringResource(R.string.share_document),
                             tint = textColor
                         )
                     }
-                    IconButton(onClick = onOpenToc, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onToggleBookmark, modifier = Modifier.size(40.dp)) {
+                        Icon(
+                            imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                            contentDescription = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add),
+                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor
+                        )
+                    }
+                    IconButton(onClick = onOpenToc, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                             contentDescription = stringResource(R.string.toc_and_annotations),
                             tint = textColor
                         )
                     }
-                    IconButton(onClick = onOpenDisplayOptions, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onOpenDisplayOptions, modifier = Modifier.size(40.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.display_options_title),

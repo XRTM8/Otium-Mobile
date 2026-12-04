@@ -34,7 +34,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun DocumentCard(
     doc: StoredDocument,
@@ -50,11 +50,16 @@ fun DocumentCard(
 ) {
     val context = LocalContext.current
     var thumbnail by remember(doc.uriString) { mutableStateOf<Bitmap?>(null) }
+    var thumbLoadFailed by remember(doc.uriString) { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val scale by rememberPressScale(interactionSource)
     val dateStr = remember(doc.timestamp) { SimpleDateFormat("d MMM · hh:mm a", Locale.getDefault()).format(Date(doc.timestamp)) }
 
-    LaunchedEffect(doc.uriString) { thumbnail = PdfThumbnailLoader.loadThumbnail(context, doc.uri, targetWidth = 180) }
+    LaunchedEffect(doc.uriString) {
+        val loaded = PdfThumbnailLoader.loadThumbnail(context, doc.uri, targetWidth = 180)
+        thumbnail = loaded
+        thumbLoadFailed = loaded == null && doc.uri.scheme == "content"
+    }
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -83,13 +88,39 @@ fun DocumentCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = doc.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Spacer(modifier = Modifier.height(6.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                            Text(
-                                text = if (doc.isScanned) stringResource(R.string.scanned_documents) else "PDF",
-                                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp), maxLines = 1
-                            )
+                    FlowRow(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val isCompleted = doc.totalPages > 0 && doc.lastPage >= doc.totalPages
+                        if (thumbLoadFailed) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.errorContainer
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.permission_expired_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
+                        } else if (doc.isScanned || isCompleted) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = if (isCompleted) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.secondaryContainer
+                            ) {
+                                Text(
+                                    text = stringResource(if (isCompleted) R.string.completed_badge else R.string.scanned_documents),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCompleted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    maxLines = 1
+                                )
+                            }
                         }
                         if (doc.folder.isNotBlank()) {
                             Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)) {
@@ -114,9 +145,99 @@ fun DocumentCard(
                 Spacer(modifier = Modifier.height(10.dp))
                 val animatedProgress by animateFloatAsState(targetValue = (doc.lastPage.toFloat() / doc.totalPages.toFloat()).coerceIn(0f, 1f), animationSpec = tween(420, easing = FastOutSlowInEasing), label = "doc_progress")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth().padding(start = 58.dp)) {
-                    LinearProgressIndicator(progress = { animatedProgress }, modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)), color = MaterialTheme.colorScheme.primary, trackColor = MaterialTheme.colorScheme.surfaceContainerHigh)
+                    LinearProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp)),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {}
+                    )
                     Text(text = stringResource(R.string.page_short, doc.lastPage, doc.totalPages), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun DocumentGridCard(
+    doc: StoredDocument,
+    isSelected: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit = {},
+    onShare: () -> Unit,
+    onFolder: () -> Unit,
+    onRename: () -> Unit,
+    onExport: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    var thumbnail by remember(doc.uriString) { mutableStateOf<Bitmap?>(null) }
+    var thumbLoadFailed by remember(doc.uriString) { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val scale by rememberPressScale(interactionSource)
+
+    LaunchedEffect(doc.uriString) {
+        val loaded = PdfThumbnailLoader.loadThumbnail(context, doc.uri, targetWidth = 260)
+        thumbnail = loaded
+        thumbLoadFailed = loaded == null && doc.uri.scheme == "content"
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f) else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(if (isSelected) 1.5.dp else 0.5.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier.fillMaxWidth().pressScale(scale).clip(RoundedCornerShape(16.dp))
+            .combinedClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick, onLongClick = onLongClick)
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(0.75f)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.primaryContainer)
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                val thumb = thumbnail
+                if (thumb != null && !thumb.isRecycled) {
+                    Image(bitmap = remember(thumb) { thumb.asImageBitmap() }, contentDescription = doc.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                } else {
+                    Icon(if (doc.isScanned) Icons.Rounded.CameraAlt else Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(32.dp))
+                }
+                Box(modifier = Modifier.align(Alignment.TopEnd).padding(2.dp)) {
+                    DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onDelete = onDelete)
+                }
+            }
+            Text(
+                text = doc.title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (thumbLoadFailed) {
+                Text(
+                    text = stringResource(R.string.permission_expired_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    maxLines = 1
+                )
+            } else if (doc.totalPages > 0) {
+                val progress = (doc.lastPage.toFloat() / doc.totalPages.toFloat()).coerceIn(0f, 1f)
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    gapSize = 0.dp,
+                    drawStopIndicator = {}
+                )
             }
         }
     }

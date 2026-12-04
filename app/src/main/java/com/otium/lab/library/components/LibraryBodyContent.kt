@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,6 +26,7 @@ fun LibraryPortraitContent(
     listDocuments: List<StoredDocument>,
     paddingValues: PaddingValues,
     onToggleSearch: () -> Unit,
+    onToggleGridView: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onOpenPdfPicker: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -41,7 +44,8 @@ fun LibraryPortraitContent(
         item {
             LibraryHeader(
                 documentCount = uiState.documents.size, isLandscape = false, showSearchButton = uiState.documents.isNotEmpty(),
-                isSearchExpanded = uiState.isSearchExpanded, onToggleSearch = onToggleSearch, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings
+                isSearchExpanded = uiState.isSearchExpanded, isGridView = uiState.isGridView,
+                onToggleSearch = onToggleSearch, onToggleGridView = onToggleGridView, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings
             )
         }
         if (uiState.documents.isNotEmpty()) {
@@ -76,7 +80,18 @@ fun LibraryPortraitContent(
                     Text(text = stringResource(R.string.other_documents_count, listDocuments.size), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 }
             }
-            items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+            if (uiState.isGridView) {
+                items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->
+                    Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        rowDocs.forEach { doc ->
+                            Box(modifier = Modifier.weight(1f)) { renderCard(doc, Modifier) }
+                        }
+                        if (rowDocs.size == 1) Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            } else {
+                items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+            }
         }
     }
 }
@@ -89,6 +104,7 @@ fun LibraryLandscapeContent(
     listDocuments: List<StoredDocument>,
     paddingValues: PaddingValues,
     onToggleSearch: () -> Unit,
+    onToggleGridView: () -> Unit = {},
     onQueryChange: (String) -> Unit,
     onOpenPdfPicker: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -102,7 +118,8 @@ fun LibraryLandscapeContent(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
             LibraryHeader(
                 documentCount = uiState.documents.size, isLandscape = true, showSearchButton = uiState.documents.isNotEmpty(),
-                isSearchExpanded = uiState.isSearchExpanded, onToggleSearch = onToggleSearch, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings, modifier = Modifier.weight(1f)
+                isSearchExpanded = uiState.isSearchExpanded, isGridView = uiState.isGridView,
+                onToggleSearch = onToggleSearch, onToggleGridView = onToggleGridView, onOpenPdfPicker = onOpenPdfPicker, onOpenSettings = onOpenSettings, modifier = Modifier.weight(1f)
             )
             if (uiState.documents.isNotEmpty() && uiState.isSearchExpanded) {
                 DocumentSearchBar(query = uiState.searchQuery, onQueryChange = onQueryChange, modifier = Modifier.weight(0.9f))
@@ -115,9 +132,11 @@ fun LibraryLandscapeContent(
         } else {
             Row(modifier = Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (heroDoc != null) {
-                    Column(modifier = Modifier.weight(0.42f)) { ContinueReadingHero(mostRecent = heroDoc, onOpenPdf = onOpenPdf) }
+                    Column(modifier = Modifier.weight(0.40f).verticalScroll(rememberScrollState())) {
+                        ContinueReadingHero(mostRecent = heroDoc, onOpenPdf = onOpenPdf)
+                    }
                 }
-                Column(modifier = Modifier.weight(if (heroDoc != null) 0.58f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(modifier = Modifier.weight(if (heroDoc != null) 0.60f else 1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     DocumentFilterChips(
                         selectedFilterIndex = uiState.selectedFilterIndex, totalCount = uiState.documents.size,
                         folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
@@ -126,7 +145,18 @@ fun LibraryLandscapeContent(
                     )
                     if (filtered.isEmpty()) EmptyLibraryState(isFilteredEmpty = true)
                     else LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+                        if (uiState.isGridView) {
+                            items(listDocuments.chunked(2), key = { row -> row.joinToString("_") { it.uriString } }) { rowDocs ->
+                                Row(modifier = Modifier.fillMaxWidth().animateItem(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    rowDocs.forEach { doc ->
+                                        Box(modifier = Modifier.weight(1f)) { renderCard(doc, Modifier) }
+                                    }
+                                    if (rowDocs.size == 1) Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        } else {
+                            items(listDocuments, key = { it.uriString }) { doc -> renderCard(doc, Modifier.animateItem()) }
+                        }
                     }
                 }
             }

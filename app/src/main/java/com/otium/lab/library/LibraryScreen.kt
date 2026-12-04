@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -38,14 +40,15 @@ fun LibraryScreen(
     }
 
     val heroDoc = if (uiState.selectedFilterIndex == 0 && uiState.selectedFolder == null && uiState.searchQuery.isBlank()) {
-        uiState.documents.firstOrNull()
+        uiState.documents.firstOrNull()?.takeIf { it.lastPage > 1 || it.totalPages > 0 }
     } else null
 
     val filtered = remember(uiState.documents, uiState.selectedFilterIndex, uiState.selectedFolder, uiState.searchQuery, uiState.sortByName) {
         uiState.documents.filter { doc ->
             val matchesCategory = when (uiState.selectedFilterIndex) {
-                1 -> doc.isScanned
-                2 -> !doc.isScanned
+                1 -> doc.totalPages > 0 && doc.lastPage in 2 until doc.totalPages
+                2 -> doc.totalPages > 0 && doc.lastPage >= doc.totalPages
+                3 -> doc.isScanned
                 else -> true
             }
             val matchesFolder = uiState.selectedFolder == null || doc.folder == uiState.selectedFolder
@@ -58,29 +61,38 @@ fun LibraryScreen(
     @Composable
     fun renderCard(doc: StoredDocument, modifier: Modifier) {
         val isSelected = doc.uriString in uiState.selectedUris
-        DocumentCard(
-            doc = doc, isSelected = isSelected, modifier = modifier,
-            onClick = { if (uiState.selectedUris.isNotEmpty()) viewModel.toggleSelection(doc.uriString) else onOpenPdf(doc.uri, doc.title) },
-            onLongClick = { viewModel.toggleSelection(doc.uriString) },
-            onShare = {
-                viewModel.shareDocument(context, doc, context.getString(R.string.share_document_chooser)) {
-                    Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_SHORT).show()
-                }
-            },
-            onFolder = { documentToFolder = doc },
-            onRename = { documentToRename = doc },
-            onExport = {
-                viewModel.exportToDownloads(doc) { ok ->
-                    Toast.makeText(context, context.getString(if (ok) R.string.export_success else R.string.export_failed), Toast.LENGTH_SHORT).show()
-                }
-            },
-            onDelete = { documentToDelete = doc }
-        )
+        val onDocClick = { if (uiState.selectedUris.isNotEmpty()) viewModel.toggleSelection(doc.uriString) else onOpenPdf(doc.uri, doc.title) }
+        val onDocLongClick = { viewModel.toggleSelection(doc.uriString) }
+        val onDocShare = {
+            viewModel.shareDocument(context, doc, context.getString(R.string.share_document_chooser)) {
+                Toast.makeText(context, context.getString(R.string.share_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+        val onDocExport = {
+            viewModel.exportToDownloads(doc) { ok ->
+                Toast.makeText(context, context.getString(if (ok) R.string.export_success else R.string.export_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+        if (uiState.isGridView) {
+            DocumentGridCard(
+                doc = doc, isSelected = isSelected, modifier = modifier,
+                onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
+                onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
+                onExport = onDocExport, onDelete = { documentToDelete = doc }
+            )
+        } else {
+            DocumentCard(
+                doc = doc, isSelected = isSelected, modifier = modifier,
+                onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
+                onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
+                onExport = onDocExport, onDelete = { documentToDelete = doc }
+            )
+        }
     }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets.safeDrawing,
+        contentWindowInsets = if (isLandscape) WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal) else WindowInsets.safeDrawing,
         topBar = {
             if (uiState.selectedUris.isNotEmpty()) {
                 LibrarySelectionTopBar(
@@ -103,7 +115,7 @@ fun LibraryScreen(
         if (isLandscape) {
             LibraryLandscapeContent(
                 uiState = uiState, heroDoc = heroDoc, filtered = filtered, listDocuments = listDocuments, paddingValues = paddingValues,
-                onToggleSearch = viewModel::toggleSearchExpanded, onQueryChange = viewModel::setSearchQuery,
+                onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder, onToggleSort = viewModel::toggleSort,
                 onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }
@@ -111,7 +123,7 @@ fun LibraryScreen(
         } else {
             LibraryPortraitContent(
                 uiState = uiState, heroDoc = heroDoc, filtered = filtered, listDocuments = listDocuments, paddingValues = paddingValues,
-                onToggleSearch = viewModel::toggleSearchExpanded, onQueryChange = viewModel::setSearchQuery,
+                onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder, onToggleSort = viewModel::toggleSort,
                 onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }

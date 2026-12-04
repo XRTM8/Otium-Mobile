@@ -1,5 +1,6 @@
 package com.otium.lab.ui
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +15,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
@@ -29,8 +31,10 @@ fun SettingsScreen(
     isLandscape: Boolean,
     onBack: () -> Unit
 ) {
+    val context = LocalContext.current
     val updateState by viewModel.updateState.collectAsState()
     val cacheBytes by viewModel.cacheBytes.collectAsState()
+    val importedBytes by viewModel.importedBytes.collectAsState()
 
     LaunchedEffect(Unit) {
         viewModel.refreshCacheSize()
@@ -90,7 +94,16 @@ fun SettingsScreen(
         ReadingPreferencesCard(themePreferences = themePreferences)
 
         SettingsSectionLabel(text = stringResource(R.string.section_storage))
-        StorageCacheCard(cacheBytes = cacheBytes, onClearCache = viewModel::clearCache)
+        StorageCacheCard(
+            cacheBytes = cacheBytes,
+            importedBytes = importedBytes,
+            onClearCache = viewModel::clearCache,
+            onCleanupImported = {
+                viewModel.cleanupUnusedImported(context) { removedCount ->
+                    Toast.makeText(context, context.getString(R.string.cleanup_imported_done, removedCount), Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
 
         SettingsSectionLabel(text = stringResource(R.string.section_about))
         AboutOtiumCard(

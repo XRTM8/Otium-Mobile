@@ -11,6 +11,8 @@ import androidx.core.content.FileProvider
 import com.otium.lab.R
 import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.store.AnnotationStore
+import com.otium.lab.pdf.store.InkAnnotationStore
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
@@ -65,7 +67,8 @@ object DocumentExporter {
     fun createAnnotatedCopyIfNeeded(context: Context, uri: Uri, title: String): File? {
         return try {
             val highlights = AnnotationStore(context).getAllHighlights(uri)
-            if (highlights.isEmpty()) return null
+            val inkStrokes = InkAnnotationStore(context).getAllStrokes(uri)
+            if (highlights.isEmpty() && inkStrokes.isEmpty()) return null
             val input = if (uri.scheme == "file") {
                 File(uri.path ?: "").takeIf { it.exists() }?.inputStream()
             } else {
@@ -76,26 +79,54 @@ object DocumentExporter {
             val safeName = title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }
             val outFile = File(exportsDir, "${safeName}_annotated.pdf")
             input.use { stream ->
-                PDDocument.load(stream).use { doc ->
+                PDDocument.load(stream, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
                     val byPage = highlights.groupBy { it.pageIndex }
+                    val strokesByPage = inkStrokes.groupBy { it.pageIndex }
+                    val allPages = (byPage.keys + strokesByPage.keys).distinct()
                     val gs = PDExtendedGraphicsState().apply { nonStrokingAlphaConstant = 0.35f }
-                    for ((pageIndex, pageHls) in byPage) {
+                    val inkGs = PDExtendedGraphicsState().apply { strokingAlphaConstant = 1.0f }
+                    for (pageIndex in allPages) {
                         if (pageIndex !in 0 until doc.numberOfPages) continue
                         val page = doc.getPage(pageIndex)
                         val box = page.cropBox ?: page.mediaBox
                         val rotation = page.rotation ?: 0
                         PDPageContentStream(doc, page, PDPageContentStream.AppendMode.APPEND, true, true).use { cs ->
-                            cs.setGraphicsStateParameters(gs)
-                            for (hl in pageHls) {
-                                val argb = hl.colorArgb.toInt()
-                                val r = ((argb shr 16) and 0xFF) / 255f
-                                val g = ((argb shr 8) and 0xFF) / 255f
-                                val b = (argb and 0xFF) / 255f
-                                cs.setNonStrokingColor(r, g, b)
-                                for (rect in hl.bounds) {
-                                    val coords = mapDisplayRectToPdfCoords(rect, box, rotation)
-                                    cs.addRect(coords[0], coords[1], coords[2], coords[3])
-                                    cs.fill()
+                            val pageHls = byPage[pageIndex].orEmpty()
+                            if (pageHls.isNotEmpty()) {
+                                cs.setGraphicsStateParameters(gs)
+                                for (hl in pageHls) {
+                                    val argb = hl.colorArgb.toInt()
+                                    val r = ((argb shr 16) and 0xFF) / 255f
+                                    val g = ((argb shr 8) and 0xFF) / 255f
+                                    val b = (argb and 0xFF) / 255f
+                                    cs.setNonStrokingColor(r, g, b)
+                                    for (rect in hl.bounds) {
+                                        val coords = mapDisplayRectToPdfCoords(rect, box, rotation)
+                                        cs.addRect(coords[0], coords[1], coords[2], coords[3])
+                                        cs.fill()
+                                    }
+                                }
+                            }
+                            val pageStrokes = strokesByPage[pageIndex].orEmpty()
+                            if (pageStrokes.isNotEmpty()) {
+                                cs.setGraphicsStateParameters(inkGs)
+                                cs.setLineCapStyle(1)
+                                cs.setLineJoinStyle(1)
+                                for (stroke in pageStrokes) {
+                                    if (stroke.points.size < 2) continue
+                                    val argb = stroke.colorArgb.toInt()
+                                    val r = ((argb shr 16) and 0xFF) / 255f
+                                    val g = ((argb shr 8) and 0xFF) / 255f
+                                    val b = (argb and 0xFF) / 255f
+                                    cs.setStrokingColor(r, g, b)
+                                    cs.setLineWidth((stroke.strokeWidthNorm * box.width).coerceAtLeast(1.2f))
+                                    val p0 = stroke.points[0]
+                                    cs.moveTo(box.lowerLeftX + p0.x * box.width, box.lowerLeftY + (1f - p0.y) * box.height)
+                                    for (i in 1 until stroke.points.size) {
+                                        val pt = stroke.points[i]
+                                        cs.lineTo(box.lowerLeftX + pt.x * box.width, box.lowerLeftY + (1f - pt.y) * box.height)
+                                    }
+                                    cs.stroke()
                                 }
                             }
                         }
@@ -129,7 +160,20 @@ object DocumentExporter {
                         FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
                     }
                 }
-                else -> uri
+                else -> {
+                    runCatching {
+                        val exportsDir = File(context.cacheDir, SHARED_EXPORTS_DIR).apply { if (!exists()) mkdirs() }
+                        val safeName = title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }
+                        val copy = File(exportsDir, "$safeName.pdf")
+                        val input = context.contentResolver.openInputStream(uri)
+                        if (input != null) {
+                            input.use { src -> copy.outputStream().use { dst -> src.copyTo(dst) } }
+                            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", copy)
+                        } else {
+                            uri
+                        }
+                    }.getOrDefault(uri)
+                }
             }
 
             Intent(Intent.ACTION_SEND).apply {

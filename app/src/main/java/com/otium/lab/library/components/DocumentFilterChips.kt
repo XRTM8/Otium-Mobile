@@ -33,8 +33,9 @@ fun DocumentFilterChips(
 ) {
     val tabs = listOf(
         stringResource(R.string.all_documents_count, totalCount),
-        stringResource(R.string.scanned_documents),
-        stringResource(R.string.imported_documents)
+        stringResource(R.string.filter_reading),
+        stringResource(R.string.filter_completed),
+        stringResource(R.string.scanned_documents)
     )
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {

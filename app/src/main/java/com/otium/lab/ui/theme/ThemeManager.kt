@@ -184,6 +184,12 @@ class ThemePreferences(context: Context) {
     var autoCheckUpdates = mutableStateOf(prefs.getBoolean("auto_check_updates", true))
         private set
 
+    var autoImportExternalPdfs = mutableStateOf(prefs.getBoolean("auto_import_external_pdfs", false))
+        private set
+
+    var libraryGridView = mutableStateOf(prefs.getBoolean("library_grid_view", false))
+        private set
+
     private fun loadTheme(): AppThemeMode {
         val name = prefs.getString("theme_mode", AppThemeMode.AMOLED.name)
         return try {
@@ -230,6 +236,16 @@ class ThemePreferences(context: Context) {
     fun setAutoCheckUpdates(enabled: Boolean) {
         autoCheckUpdates.value = enabled
         prefs.edit().putBoolean("auto_check_updates", enabled).apply()
+    }
+
+    fun setAutoImportExternalPdfs(enabled: Boolean) {
+        autoImportExternalPdfs.value = enabled
+        prefs.edit().putBoolean("auto_import_external_pdfs", enabled).apply()
+    }
+
+    fun setLibraryGridView(enabled: Boolean) {
+        libraryGridView.value = enabled
+        prefs.edit().putBoolean("library_grid_view", enabled).apply()
     }
 
     fun getColorScheme(): ColorScheme {

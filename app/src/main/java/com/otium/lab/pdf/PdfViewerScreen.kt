@@ -28,6 +28,8 @@ import com.otium.lab.pdf.components.PdfContentCanvas
 import com.otium.lab.pdf.components.PdfViewerOverlays
 import com.otium.lab.pdf.model.*
 import com.otium.lab.pdf.util.BindReaderVolumeKeys
+import com.otium.lab.pdf.util.DocumentPrintHelper
+import com.otium.lab.pdf.util.PdfTtsController
 import com.otium.lab.ui.theme.ThemePreferences
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.debounce
@@ -39,9 +41,11 @@ fun PdfViewerScreen(
     uri: Uri,
     title: String,
     themePreferences: ThemePreferences,
+    isSavedToLibrary: Boolean = true,
+    onMarkSavedToLibrary: (Uri, String) -> Unit = { _, _ -> },
     onClose: () -> Unit
 ) {
-    val state = rememberPdfViewerState(uri, title, themePreferences)
+    val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val scale by animateFloatAsState(targetValue = state.targetScale, animationSpec = tween(220, easing = FastOutSlowInEasing), label = "scale")
@@ -49,8 +53,12 @@ fun PdfViewerScreen(
     val relinkLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { newUri ->
         if (newUri != null) {
             scope.launch(Dispatchers.IO) {
-                val (finalUri, _) = state.documentStore.importExternalAndSave(newUri, title)
-                withContext(Dispatchers.Main) { state.activeUri = finalUri }
+                val (finalUri, resolvedTitle) = state.documentStore.relinkDocument(state.activeUri, newUri, title)
+                withContext(Dispatchers.Main) {
+                    state.activeUri = finalUri
+                    state.isSavedToLibrary = true
+                    onMarkSavedToLibrary(finalUri, resolvedTitle)
+                }
             }
         }
     }
@@ -59,7 +67,10 @@ fun PdfViewerScreen(
         derivedStateOf {
             if (state.renderer.pageCount <= 0) 1
             else if (state.readingLayout == ReadingLayout.VERTICAL) (state.listState.firstVisibleItemIndex + 1).coerceAtMost(state.renderer.pageCount)
-            else (state.pagerState.currentPage + 1).coerceAtMost(state.renderer.pageCount)
+            else {
+                val pageNum = if (state.isTwoPageSpread) (state.pagerState.currentPage * 2) + 1 else state.pagerState.currentPage + 1
+                pageNum.coerceAtMost(state.renderer.pageCount)
+            }
         }
     }
     val isCurrentBookmarked by remember { derivedStateOf { state.allBookmarks.any { it.pageIndex == (currentPage - 1) } } }
@@ -68,17 +79,34 @@ fun PdfViewerScreen(
         val target = idx.coerceIn(0, (state.renderer.pageCount - 1).coerceAtLeast(0))
         scope.launch {
             if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.animateScrollToItem(target)
-            else state.pagerState.animateScrollToPage(target)
+            else {
+                val pagerTarget = if (state.isTwoPageSpread) target / 2 else target
+                state.pagerState.animateScrollToPage(pagerTarget)
+            }
         }
     }
 
+    val ttsController = remember(context) {
+        PdfTtsController(context) {
+            scope.launch {
+                val nextIdx = currentPage
+                if (nextIdx < state.renderer.pageCount) {
+                    scrollTo(nextIdx)
+                }
+            }
+        }
+    }
+    DisposableEffect(ttsController) {
+        onDispose { ttsController.close() }
+    }
+
     var pendingLayoutRestorePage by remember { mutableStateOf<Int?>(null) }
-    LaunchedEffect(state.readingLayout, state.isLoaded) {
+    LaunchedEffect(state.readingLayout, state.isTwoPageSpread, state.isLoaded) {
         val restorePage = pendingLayoutRestorePage
         if (state.isLoaded && restorePage != null && state.renderer.pageCount > 0) {
             val idx = (restorePage - 1).coerceIn(0, state.renderer.pageCount - 1)
             if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.scrollToItem(idx)
-            else state.pagerState.scrollToPage(idx)
+            else state.pagerState.scrollToPage(if (state.isTwoPageSpread) idx / 2 else idx)
             pendingLayoutRestorePage = null
         }
     }
@@ -108,8 +136,8 @@ fun PdfViewerScreen(
             state.renderer.prefetchPage(currentPage - 2)
         }
     }
-    LaunchedEffect(state.activeUri, state.isLoaded, state.hasRestoredPosition) {
-        if (!state.isLoaded || !state.hasRestoredPosition || state.renderer.pageCount <= 0) return@LaunchedEffect
+    LaunchedEffect(state.activeUri, state.isLoaded, state.hasRestoredPosition, state.isSavedToLibrary) {
+        if (!state.isLoaded || !state.hasRestoredPosition || state.renderer.pageCount <= 0 || !state.isSavedToLibrary) return@LaunchedEffect
         snapshotFlow {
             val offset = if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.firstVisibleItemScrollOffset else 0
             currentPage to offset
@@ -123,9 +151,10 @@ fun PdfViewerScreen(
     val latestPageCount by rememberUpdatedState(state.renderer.pageCount)
     val latestIsLoaded by rememberUpdatedState(state.isLoaded)
     val latestHasRestored by rememberUpdatedState(state.hasRestoredPosition)
+    val latestIsSaved by rememberUpdatedState(state.isSavedToLibrary)
     DisposableEffect(state.activeUri) {
         onDispose {
-            if (latestIsLoaded && latestHasRestored && latestPageCount > 0) {
+            if (latestIsLoaded && latestHasRestored && latestPageCount > 0 && latestIsSaved) {
                 val offset = if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.firstVisibleItemScrollOffset else 0
                 CoroutineScope(Dispatchers.IO + NonCancellable).launch {
                     state.documentStore.updateProgress(state.activeUri, latestPage, latestPageCount, offset)
@@ -152,19 +181,47 @@ fun PdfViewerScreen(
 
     Box(modifier = Modifier.fillMaxSize().background(mode.containerBg)) {
         PdfContentCanvas(
-            renderer = state.renderer, uri = state.activeUri, isLoaded = state.isLoaded, openError = state.openError, errorMessage = state.errorMessage,
+            renderer = state.renderer, uri = state.effectiveUri, isLoaded = state.isLoaded, openError = state.openError, errorMessage = state.errorMessage,
             readingLayout = state.readingLayout, isHorizontalRtl = state.isHorizontalRtl, pageColorMode = state.pageColorMode, cardBg = mode.cardBg,
             scale = scale, offsetX = state.offsetX, offsetY = state.offsetY, listState = state.listState, pagerState = state.pagerState,
-            textExtractor = state.textExtractor, allHighlights = state.allHighlights, searchQuery = state.searchQuery, searchMatches = state.searchMatches,
-            isSelectionModeActive = state.isSelectionModeActive, selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, selectedPage = state.selectedPage,
+            textExtractor = state.textExtractor, allHighlights = state.allHighlights,
+            allInkStrokes = state.allInkStrokes,
+            searchQuery = state.searchQuery, searchMatches = state.searchMatches,
+            isSelectionModeActive = state.isSelectionModeActive,
+            isInkModeActive = state.isInkModeActive,
+            inkColorArgb = state.inkColorArgb,
+            inkWidthNorm = state.inkWidthNorm,
+            isInkEraserActive = state.isInkEraserActive,
+            isTwoPageSpread = state.isTwoPageSpread,
+            cropMargins = state.cropMargins,
+            selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, selectedPage = state.selectedPage,
             onViewportSizeChanged = { state.viewportSize = it },
             onSelectSpans = { p, spans -> state.lastOverlayInteractionMs = System.currentTimeMillis(); state.selectedPage = p; state.selectedHighlight = null; state.selectedSpans = spans },
             onTapHighlight = { h -> state.lastOverlayInteractionMs = System.currentTimeMillis(); state.selectedPage = h.pageIndex; state.selectedSpans = emptyList(); state.selectedHighlight = h },
             onClearSelection = { state.clearSelection() },
+            onStrokeCompleted = { stroke -> state.saveInkStroke(scope, stroke) },
+            onEraseStroke = { strokeId -> state.deleteInkStroke(scope, strokeId) },
             onTap = { if (System.currentTimeMillis() - state.lastOverlayInteractionMs > 180L) state.showControls = !state.showControls },
             onTapNextPage = { if (currentPage < state.renderer.pageCount) scrollTo(currentPage) },
             onTapPrevPage = { if (currentPage > 1) scrollTo(currentPage - 2) },
-            onDoubleTap = { if (state.targetScale > 1.2f) { state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f } else state.targetScale = 2.2f },
+            onDoubleTap = { tapOffset ->
+                if (state.targetScale > 1.2f) {
+                    state.targetScale = 1f
+                    state.offsetX = 0f
+                    state.offsetY = 0f
+                } else {
+                    val newScale = 2.2f
+                    state.targetScale = newScale
+                    if (state.viewportSize.width > 0 && state.viewportSize.height > 0) {
+                        val maxX = ((state.viewportSize.width * (newScale - 1f)) / 2f).coerceAtLeast(100f)
+                        val maxY = ((state.viewportSize.height * (newScale - 1f)) / 2f).coerceAtLeast(100f)
+                        val centerX = state.viewportSize.width / 2f
+                        val centerY = state.viewportSize.height / 2f
+                        state.offsetX = if (state.lockHorizontalPan) 0f else ((centerX - tapOffset.x) * (newScale - 1f)).coerceIn(-maxX, maxX)
+                        state.offsetY = ((centerY - tapOffset.y) * (newScale - 1f)).coerceIn(-maxY, maxY)
+                    }
+                }
+            },
             onTransform = { zoom, pan ->
                 val prevX = state.offsetX; val prevY = state.offsetY
                 val newScale = (state.targetScale * zoom).coerceIn(1f, 4.5f)
@@ -179,6 +236,7 @@ fun PdfViewerScreen(
                     state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f; Offset.Zero
                 }
             },
+            onSubmitPassword = { password -> state.pdfPassword = password },
             onRelinkFile = { relinkLauncher.launch(arrayOf("application/pdf")) },
             onClose = onClose
         )
@@ -186,23 +244,126 @@ fun PdfViewerScreen(
         PdfViewerOverlays(
             showControls = state.showControls, title = title, currentPage = currentPage, pageCount = state.renderer.pageCount,
             barBg = mode.barBg, textColor = mode.textColor, readingLayout = state.readingLayout, isHorizontalRtl = state.isHorizontalRtl, pageColorMode = state.pageColorMode,
-            isSelectionModeActive = state.isSelectionModeActive, lockHorizontalPan = state.lockHorizontalPan, isBookmarked = isCurrentBookmarked,
+            isSelectionModeActive = state.isSelectionModeActive,
+            isInkModeActive = state.isInkModeActive,
+            inkColorArgb = state.inkColorArgb,
+            inkWidthNorm = state.inkWidthNorm,
+            isInkEraserActive = state.isInkEraserActive,
+            isTwoPageSpread = state.isTwoPageSpread,
+            cropMargins = state.cropMargins,
+            isTtsSpeaking = ttsController.isSpeaking,
+            lockHorizontalPan = state.lockHorizontalPan, isBookmarked = isCurrentBookmarked,
+            isSavedToLibrary = state.isSavedToLibrary,
+            onSaveToLibrary = {
+                scope.launch {
+                    val (finalUri, resolvedTitle) = withContext(Dispatchers.IO) {
+                        state.documentStore.importExternalAndSave(state.activeUri, title)
+                    }
+                    state.activeUri = finalUri
+                    state.isSavedToLibrary = true
+                    onMarkSavedToLibrary(finalUri, resolvedTitle)
+                    Toast.makeText(context, context.getString(R.string.saved_to_library_toast), Toast.LENGTH_SHORT).show()
+                }
+            },
             selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, showResumePill = state.showResumePill, resumedPage = state.savedPage,
             sliderValue = state.sliderValue, isDraggingSlider = state.isDraggingSlider, showJumpDialog = state.showJumpDialog, showNoteDialog = state.showNoteDialog,
-            showDisplaySheet = state.showDisplaySheet, showSearch = state.showSearch, searchQuery = state.searchQuery, searchMatchCount = state.searchMatches.size,
+            showDisplaySheet = state.showDisplaySheet,
+            showThumbnailsGrid = state.showThumbnailsGrid,
+            showReflowDialog = state.showReflowDialog,
+            effectiveUri = state.effectiveUri,
+            textExtractor = state.textExtractor,
+            renderer = state.renderer,
+            showSearch = state.showSearch, searchQuery = state.searchQuery, searchMatchCount = state.searchMatches.size,
             searchReachedCap = state.searchReachedCap, currentSearchMatchIndex = state.currentMatchIndex, isSearching = state.isSearching, showTocDialog = state.showTocDialog,
             outline = state.outline, allHighlights = state.allHighlights, allBookmarks = state.allBookmarks,
             onOpenSearch = { state.showSearch = true }, onCloseSearch = { state.closeSearch() }, onQueryChange = { q -> state.updateSearchQuery(scope, q) { scrollTo(it) } },
             onNextSearchMatch = { if (state.searchMatches.isNotEmpty()) { state.currentMatchIndex = (state.currentMatchIndex + 1) % state.searchMatches.size; scrollTo(state.searchMatches[state.currentMatchIndex].pageIndex) } },
             onPrevSearchMatch = { if (state.searchMatches.isNotEmpty()) { state.currentMatchIndex = if (state.currentMatchIndex > 0) state.currentMatchIndex - 1 else state.searchMatches.size - 1; scrollTo(state.searchMatches[state.currentMatchIndex].pageIndex) } },
             onOpenToc = { state.showTocDialog = true }, onDismissToc = { state.showTocDialog = false }, onSelectTocPage = { p -> scrollTo(p) },
+            onOpenThumbnailsGrid = { state.showThumbnailsGrid = true }, onDismissThumbnailsGrid = { state.showThumbnailsGrid = false },
+            onOpenReflowMode = { state.showReflowDialog = true }, onDismissReflowMode = { state.showReflowDialog = false },
             onOpenDisplayOptions = { state.showDisplaySheet = true }, onDismissDisplayOptions = { state.showDisplaySheet = false },
-            onSelectReadingLayout = { newLayout -> if (state.readingLayout != newLayout) { pendingLayoutRestorePage = currentPage; state.readingLayout = newLayout; state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f } },
-            onSelectColorMode = { state.pageColorMode = it },
+            onSelectReadingLayout = { newLayout ->
+                if (state.readingLayout != newLayout) {
+                    pendingLayoutRestorePage = currentPage
+                    state.readingLayout = newLayout
+                    state.targetScale = 1f
+                    state.offsetX = 0f
+                    state.offsetY = 0f
+                    if (state.isSavedToLibrary) {
+                        scope.launch(Dispatchers.IO) {
+                            state.documentStore.updateDocumentPreferences(state.activeUri, readingLayout = newLayout.name)
+                        }
+                    }
+                }
+            },
+            onSelectColorMode = { modeChoice ->
+                state.pageColorMode = modeChoice
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, colorMode = modeChoice.name)
+                    }
+                }
+            },
             onToggleHorizontalDirection = { state.isHorizontalRtl = !state.isHorizontalRtl },
+            onToggleTwoPageSpread = {
+                pendingLayoutRestorePage = currentPage
+                state.isTwoPageSpread = !state.isTwoPageSpread
+            },
+            onToggleCropMargins = {
+                val next = !state.cropMargins
+                state.cropMargins = next
+                if (state.isSavedToLibrary) {
+                    scope.launch(Dispatchers.IO) {
+                        state.documentStore.updateDocumentPreferences(state.activeUri, cropMargins = next)
+                    }
+                }
+            },
+            onToggleInkMode = {
+                state.isInkModeActive = !state.isInkModeActive
+                if (state.isInkModeActive) {
+                    state.isSelectionModeActive = false
+                    state.clearSelection()
+                }
+            },
+            onSelectInkColor = { state.inkColorArgb = it; state.isInkEraserActive = false },
+            onToggleInkWidth = { state.inkWidthNorm = if (state.inkWidthNorm >= 0.006f) 0.003f else 0.007f },
+            onToggleInkEraser = { state.isInkEraserActive = !state.isInkEraserActive },
+            onUndoInkStroke = { state.undoLastInkStroke(scope, currentPage - 1) },
+            onToggleTts = {
+                if (ttsController.isSpeaking) {
+                    ttsController.stop()
+                } else {
+                    scope.launch {
+                        val pageText = state.textExtractor.extractPageText(state.effectiveUri, currentPage - 1)
+                        if (pageText.isBlank()) {
+                            Toast.makeText(context, context.getString(R.string.tts_no_text), Toast.LENGTH_SHORT).show()
+                        } else {
+                            ttsController.speak(pageText)
+                        }
+                    }
+                }
+            },
             onToggleLockHorizontalPan = { state.lockHorizontalPan = !state.lockHorizontalPan; if (state.lockHorizontalPan) state.offsetX = 0f },
             onToggleBookmark = { state.toggleBookmark(scope, currentPage - 1) }, onDeleteBookmark = { state.deleteBookmark(scope, it) },
             onShareDocument = { state.shareDocument(scope) },
+            onExportToDownloads = {
+                scope.launch {
+                    val ok = withContext(Dispatchers.IO) {
+                        DocumentExporter.exportToDownloads(context, state.effectiveUri, title)
+                    }
+                    Toast.makeText(
+                        context,
+                        context.getString(if (ok) R.string.export_success else R.string.export_failed),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            },
+            onPrintDocument = {
+                if (!DocumentPrintHelper.printPdf(context, state.effectiveUri, title, state.activeUri)) {
+                    Toast.makeText(context, context.getString(R.string.print_failed), Toast.LENGTH_SHORT).show()
+                }
+            },
             onShareSelectedText = {
                 val text = state.selectedHighlight?.text ?: state.selectedSpans.joinToString(" ") { it.text }
                 if (text.isNotBlank()) DocumentExporter.shareText(context, title, text)

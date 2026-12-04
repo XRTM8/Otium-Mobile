@@ -2,6 +2,7 @@ package com.otium.lab.pdf.components
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -15,19 +16,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.otium.lab.R
 import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.InvertColorMatrix
+import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.model.PageColorMode
 import com.otium.lab.pdf.model.PdfHighlight
+import com.otium.lab.pdf.model.PdfInkStroke
 import com.otium.lab.pdf.model.PdfSearchMatch
 import com.otium.lab.pdf.model.PdfTextSpan
 import com.otium.lab.pdf.model.ReadingLayout
 import com.otium.lab.pdf.model.SepiaColorMatrix
 import com.otium.lab.pdf.text.PdfSearchEngine
 import com.otium.lab.pdf.text.PdfTextExtractor
+import com.otium.lab.pdf.util.PdfMarginCropper
+import com.otium.lab.pdf.util.PdfViewportTileMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun PdfPageItem(
@@ -39,27 +50,82 @@ fun PdfPageItem(
     uri: Uri? = null,
     textExtractor: PdfTextExtractor? = null,
     highlights: List<PdfHighlight> = emptyList(),
+    inkStrokes: List<PdfInkStroke> = emptyList(),
     selectedSpans: List<PdfTextSpan> = emptyList(),
     selectedHighlight: PdfHighlight? = null,
     searchQuery: String = "",
     pageSearchMatches: List<PdfSearchMatch> = emptyList(),
     renderTargetWidth: Int = 1080,
+    zoomScale: Float = 1f,
+    zoomOffsetX: Float = 0f,
+    zoomOffsetY: Float = 0f,
+    viewportSize: IntSize = IntSize.Zero,
     isSelectionModeActive: Boolean = false,
+    isInkModeActive: Boolean = false,
+    inkColorArgb: Long = 0xFFEF4444L,
+    inkWidthNorm: Float = 0.004f,
+    isInkEraserActive: Boolean = false,
+    cropMargins: Boolean = false,
     onSelectSpans: (List<PdfTextSpan>) -> Unit = {},
     onTapHighlight: (PdfHighlight) -> Unit = {},
-    onClearSelection: () -> Unit = {}
+    onClearSelection: () -> Unit = {},
+    onStrokeCompleted: (PdfInkStroke) -> Unit = {},
+    onEraseStroke: (String) -> Unit = {}
 ) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageBitmap by remember(uri, pageIndex) { mutableStateOf<Bitmap?>(null) }
+    var zoomTileBitmap by remember(uri, pageIndex) { mutableStateOf<Bitmap?>(null) }
+    var zoomTileRegion by remember(uri, pageIndex) { mutableStateOf<NormalizedRect?>(null) }
     var isLoading by remember(uri, pageIndex) { mutableStateOf(true) }
     var pageSpans by remember(uri, pageIndex) { mutableStateOf<List<PdfTextSpan>>(emptyList()) }
 
-    LaunchedEffect(uri, pageIndex, renderTargetWidth) {
+    LaunchedEffect(uri, pageIndex, renderTargetWidth, cropMargins) {
         if (pageBitmap == null) isLoading = true
         try {
-            pageBitmap = renderer.renderPage(pageIndex, targetWidth = renderTargetWidth)
+            val baseBmp = renderer.renderPage(pageIndex, targetWidth = renderTargetWidth)
+            pageBitmap = if (cropMargins) {
+                val bounds = withContext(Dispatchers.Default) { PdfMarginCropper.computeContentBounds(baseBmp) }
+                if (bounds.left > 0.02f || bounds.top > 0.02f || bounds.right < 0.98f || bounds.bottom < 0.98f) {
+                    renderer.renderRegion(
+                        pageIndex = pageIndex,
+                        normLeft = bounds.left,
+                        normTop = bounds.top,
+                        normRight = bounds.right,
+                        normBottom = bounds.bottom,
+                        targetWidth = renderTargetWidth
+                    ) ?: baseBmp
+                } else baseBmp
+            } else {
+                baseBmp
+            }
         } catch (_: Exception) {}
         isLoading = false
+    }
+
+    LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins) {
+        if (cropMargins || zoomScale <= 1.6f) {
+            zoomTileBitmap = null
+            zoomTileRegion = null
+            return@LaunchedEffect
+        }
+        delay(180)
+        val region = PdfViewportTileMath.computeVisiblePageRegion(zoomScale, zoomOffsetX, zoomOffsetY, viewportSize)
+        if (region != null) {
+            val tileW = viewportSize.width.coerceIn(1080, 1800)
+            val tile = renderer.renderRegion(
+                pageIndex = pageIndex,
+                normLeft = region.left,
+                normTop = region.top,
+                normRight = region.right,
+                normBottom = region.bottom,
+                targetWidth = tileW
+            )
+            if (tile != null) {
+                zoomTileRegion = region
+                zoomTileBitmap = tile
+            }
+        }
     }
 
     val needsSpans = isSelectionModeActive || pageSearchMatches.isNotEmpty()
@@ -116,34 +182,71 @@ fun PdfPageItem(
                     contentScale = ContentScale.FillBounds,
                     modifier = Modifier.fillMaxSize()
                 )
+                val tileBmp = zoomTileBitmap
+                val tileReg = zoomTileRegion
+                if (tileBmp != null && !tileBmp.isRecycled && tileReg != null && zoomScale > 1.6f) {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val xOff = maxWidth * tileReg.left
+                        val yOff = maxHeight * tileReg.top
+                        val wFrac = (tileReg.right - tileReg.left).coerceIn(0.05f, 1f)
+                        val hFrac = (tileReg.bottom - tileReg.top).coerceIn(0.05f, 1f)
+                        Image(
+                            bitmap = remember(tileBmp) { tileBmp.asImageBitmap() },
+                            contentDescription = null,
+                            colorFilter = colorFilter,
+                            contentScale = ContentScale.FillBounds,
+                            modifier = Modifier
+                                .offset(x = xOff, y = yOff)
+                                .width(maxWidth * wFrac)
+                                .height(maxHeight * hFrac)
+                        )
+                    }
+                }
 
-                PdfTextSelectionOverlay(
-                    pageIndex = pageIndex,
-                    spans = pageSpans,
-                    highlights = highlights,
-                    selectedSpans = selectedSpans,
-                    selectedHighlight = selectedHighlight,
-                    searchMatchedSpans = searchMatchedSpans,
-                    isSelectionModeActive = isSelectionModeActive,
-                    isDarkPage = pageColorMode == PageColorMode.AMOLED_BLACK,
-                    onSelectSpans = onSelectSpans,
-                    onTapHighlight = onTapHighlight,
-                    onClearSelection = onClearSelection,
-                    onRequestSpansForLongPress = { normX, normY ->
-                        val targetUri = uri ?: renderer.documentUri
-                        if (targetUri != null && textExtractor != null) {
-                            scope.launch {
-                                val loaded = textExtractor.extractPageSpans(targetUri, pageIndex)
-                                pageSpans = loaded
-                                val hitSpan = loaded.firstOrNull { it.contains(normX, normY) }
-                                if (hitSpan != null) onSelectSpans(listOf(hitSpan))
-                                else {
-                                    val w = 0.16f; val h = 0.035f
-                                    onSelectSpans(listOf(PdfTextSpan("تظليل محدد", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
+                if (!isInkModeActive) {
+                    PdfTextSelectionOverlay(
+                        pageIndex = pageIndex,
+                        spans = pageSpans,
+                        highlights = highlights,
+                        selectedSpans = selectedSpans,
+                        selectedHighlight = selectedHighlight,
+                        searchMatchedSpans = searchMatchedSpans,
+                        isSelectionModeActive = isSelectionModeActive,
+                        isDarkPage = pageColorMode == PageColorMode.AMOLED_BLACK,
+                        onSelectSpans = onSelectSpans,
+                        onTapHighlight = onTapHighlight,
+                        onClearSelection = onClearSelection,
+                        onRequestSpansForLongPress = { normX, normY ->
+                            val targetUri = uri ?: renderer.documentUri
+                            if (targetUri != null && textExtractor != null) {
+                                scope.launch {
+                                    val loaded = textExtractor.extractPageSpans(targetUri, pageIndex)
+                                    pageSpans = loaded
+                                    val hitSpan = loaded.firstOrNull { it.contains(normX, normY) }
+                                    if (hitSpan != null) {
+                                        onSelectSpans(listOf(hitSpan))
+                                    } else if (loaded.isEmpty()) {
+                                        Toast.makeText(context, context.getString(R.string.scanned_pdf_no_text), Toast.LENGTH_SHORT).show()
+                                    } else {
+                                        val w = 0.16f; val h = 0.035f
+                                        onSelectSpans(listOf(PdfTextSpan("تظليل محدد", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
+                                    }
                                 }
                             }
-                        }
-                    },
+                        },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                PdfInkOverlay(
+                    pageIndex = pageIndex,
+                    strokes = inkStrokes,
+                    isInkModeActive = isInkModeActive,
+                    activeColorArgb = inkColorArgb,
+                    activeWidthNorm = inkWidthNorm,
+                    isEraserActive = isInkEraserActive,
+                    onStrokeCompleted = onStrokeCompleted,
+                    onEraseStroke = onEraseStroke,
                     modifier = Modifier.fillMaxSize()
                 )
             }

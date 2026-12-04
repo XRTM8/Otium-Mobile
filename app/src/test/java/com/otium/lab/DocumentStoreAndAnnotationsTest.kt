@@ -128,4 +128,44 @@ class DocumentStoreAndAnnotationsTest {
 
         assertTrue(documentStore.deleteDocument(documentStore.getDocuments().first { it.uriString == uri.toString() }))
     }
+
+    @Test
+    fun relinkAndPerDocumentPreferencesPersistCleanly() {
+        val scansDir = File(context.filesDir, "scans").apply { mkdirs() }
+        val oldFile = File(scansDir, "old_book.pdf").apply { writeText("%PDF-1.4\n") }
+        val newFile = File(scansDir, "new_book.pdf").apply { writeText("%PDF-1.4\n") }
+        val oldUri = Uri.fromFile(oldFile)
+        val newUri = Uri.fromFile(newFile)
+
+        assertFalse(documentStore.isDocumentSaved(oldUri))
+        documentStore.addOrUpdateDocument(oldUri, "Old Book", isScanned = false, page = 12, total = 50)
+        assertTrue(documentStore.isDocumentSaved(oldUri))
+        documentStore.updateDocumentPreferences(oldUri, readingLayout = "HORIZONTAL", colorMode = "SEPIA")
+
+        annotationStore.saveHighlight(
+            oldUri,
+            PdfHighlight(
+                id = "hl-relink",
+                pageIndex = 3,
+                text = "سطر محفوظ",
+                colorArgb = 0xFFFACC15L,
+                bounds = listOf(NormalizedRect(0.1f, 0.1f, 0.4f, 0.15f))
+            )
+        )
+        annotationStore.toggleBookmark(oldUri, pageIndex = 11, label = "مرجع")
+
+        val (relinkedUri, _) = documentStore.relinkDocument(oldUri, newUri, "New Book")
+        assertEquals(newUri, relinkedUri)
+        assertFalse(documentStore.isDocumentSaved(oldUri))
+        assertTrue(documentStore.isDocumentSaved(newUri))
+
+        val doc = documentStore.getDocument(newUri)!!
+        assertEquals(12, doc.lastPage)
+        assertEquals(50, doc.totalPages)
+        assertEquals("HORIZONTAL", doc.readingLayout)
+        assertEquals("SEPIA", doc.colorMode)
+        assertEquals(1, annotationStore.getAllHighlights(newUri).size)
+        assertEquals(1, annotationStore.getBookmarks(newUri).size)
+        assertTrue(annotationStore.getAllHighlights(oldUri).isEmpty())
+    }
 }

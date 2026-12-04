@@ -7,17 +7,22 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.positionChanged
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 suspend fun PointerInputScope.detectPdfViewerGestures(
     isZoomed: Boolean,
     onTransform: (zoom: Float, pan: Offset) -> Offset,
     onTap: (Offset) -> Unit,
-    onDoubleTap: () -> Unit
-) {
+    onDoubleTap: (Offset) -> Unit
+) = coroutineScope {
     var lastTapTime = 0L
     var lastTapOffset = Offset.Zero
-    val doubleTapTimeout = 320L
+    var pendingTapJob: Job? = null
+    val doubleTapTimeout = 280L
     val touchSlop = viewConfiguration.touchSlop
 
     awaitEachGesture {
@@ -25,12 +30,15 @@ suspend fun PointerInputScope.detectPdfViewerGestures(
         val downTime = System.currentTimeMillis()
         val downOffset = down.position
         var isTransformActive = false
+        var hasConsumedEvent = false
         var totalPan = Offset.Zero
 
         do {
             val event = awaitPointerEvent()
             if (event.changes.any { it.isConsumed }) {
+                hasConsumedEvent = true
                 isTransformActive = true
+                pendingTapJob?.cancel()
                 continue
             }
             val pressedPointers = event.changes.filter { it.pressed }
@@ -41,6 +49,7 @@ suspend fun PointerInputScope.detectPdfViewerGestures(
                 val panChange = event.calculatePan()
                 if (zoomChange != 1f || panChange != Offset.Zero) {
                     isTransformActive = true
+                    pendingTapJob?.cancel()
                     onTransform(zoomChange, panChange)
                     event.changes.forEach { if (it.positionChanged()) it.consume() }
                 }
@@ -49,9 +58,8 @@ suspend fun PointerInputScope.detectPdfViewerGestures(
                 totalPan += panChange
                 if (isTransformActive || abs(totalPan.x) > touchSlop || abs(totalPan.y) > touchSlop) {
                     isTransformActive = true
+                    pendingTapJob?.cancel()
                     val consumed = onTransform(1f, panChange)
-                    // Only consume pointer events when pan actually moved the zoomed viewport,
-                    // allowing edge drags to naturally scroll/turn pages in LazyColumn/HorizontalPager.
                     if (abs(consumed.x) > 0.5f || abs(consumed.y) > 0.5f) {
                         event.changes.forEach { if (it.positionChanged()) it.consume() }
                     }
@@ -59,20 +67,25 @@ suspend fun PointerInputScope.detectPdfViewerGestures(
             }
         } while (event.changes.any { it.pressed })
 
-        val anyConsumed = false
         val duration = System.currentTimeMillis() - downTime
-        if (!anyConsumed && !isTransformActive && duration < 350L && totalPan.getDistance() < touchSlop) {
+        if (!hasConsumedEvent && !isTransformActive && duration < 320L && totalPan.getDistance() < touchSlop) {
             val now = System.currentTimeMillis()
             val distanceFromLastTap = (downOffset - lastTapOffset).getDistance()
 
             if (now - lastTapTime < doubleTapTimeout && distanceFromLastTap < touchSlop * 3) {
+                pendingTapJob?.cancel()
+                pendingTapJob = null
                 lastTapTime = 0L
                 lastTapOffset = Offset.Zero
-                onDoubleTap()
+                onDoubleTap(downOffset)
             } else {
                 lastTapTime = now
                 lastTapOffset = downOffset
-                onTap(downOffset)
+                pendingTapJob?.cancel()
+                pendingTapJob = launch {
+                    delay(doubleTapTimeout)
+                    onTap(downOffset)
+                }
             }
         }
     }

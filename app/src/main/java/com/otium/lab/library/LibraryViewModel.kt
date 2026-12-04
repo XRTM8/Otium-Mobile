@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.otium.lab.library.util.DocumentExporter
 import com.otium.lab.library.util.PdfMerger
+import com.otium.lab.ui.theme.ThemePreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ data class LibraryUiState(
     val selectedFilterIndex: Int = 0,
     val selectedFolder: String? = null,
     val sortByName: Boolean = false,
+    val isGridView: Boolean = false,
     val selectedUris: Set<String> = emptySet(),
     val isMerging: Boolean = false
 ) {
@@ -31,9 +33,14 @@ data class LibraryUiState(
         get() = documents.map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
 }
 
-class LibraryViewModel(private val documentStore: DocumentStore) : ViewModel() {
+class LibraryViewModel(
+    private val documentStore: DocumentStore,
+    private val themePreferences: ThemePreferences? = null
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(LibraryUiState())
+    private val _uiState = MutableStateFlow(
+        LibraryUiState(isGridView = themePreferences?.libraryGridView?.value ?: false)
+    )
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
     init {
@@ -72,6 +79,12 @@ class LibraryViewModel(private val documentStore: DocumentStore) : ViewModel() {
     }
 
     fun toggleSort() = _uiState.update { it.copy(sortByName = !it.sortByName) }
+
+    fun toggleGridView() = _uiState.update {
+        val next = !it.isGridView
+        themePreferences?.setLibraryGridView(next)
+        it.copy(isGridView = next)
+    }
 
     fun toggleSelection(uriString: String) = _uiState.update { state ->
         val next = if (uriString in state.selectedUris) state.selectedUris - uriString else state.selectedUris + uriString
@@ -163,8 +176,12 @@ class LibraryViewModel(private val documentStore: DocumentStore) : ViewModel() {
         }
     }
 
-    class Factory(private val documentStore: DocumentStore) : ViewModelProvider.Factory {
+    class Factory(
+        private val documentStore: DocumentStore,
+        private val themePreferences: ThemePreferences? = null
+    ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = LibraryViewModel(documentStore) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            LibraryViewModel(documentStore, themePreferences) as T
     }
 }

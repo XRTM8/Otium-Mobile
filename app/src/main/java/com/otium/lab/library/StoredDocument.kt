@@ -11,7 +11,11 @@ data class StoredDocument(
     val totalPages: Int = 0,
     val scrollOffset: Int = 0,
     val folder: String = "",
-    val highlightCount: Int = 0
+    val highlightCount: Int = 0,
+    val readingLayout: String = "",
+    val colorMode: String = "",
+    val cropMargins: Boolean = false,
+    val fileHash: String = ""
 ) {
     val uri: Uri get() = Uri.parse(uriString)
 }

@@ -21,10 +21,11 @@ object PdfSearchEngine {
         val trimmed = query.trim()
         if (trimmed.isEmpty() || pageCount <= 0) return@withContext emptyList()
 
+        val bulkCached = runCatching { extractor.getBulkCachedTexts(uri) }.getOrDefault(emptyMap())
         val results = mutableListOf<PdfSearchMatch>()
         for (page in 0 until pageCount) {
             coroutineContext.ensureActive()
-            val pageText = extractor.extractPageText(uri, page)
+            val pageText = bulkCached[page] ?: extractor.extractPageText(uri, page)
             if (pageText.isBlank()) continue
             val beforeSize = results.size
 

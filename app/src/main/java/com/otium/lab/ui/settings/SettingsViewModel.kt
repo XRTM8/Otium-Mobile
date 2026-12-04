@@ -1,9 +1,11 @@
 package com.otium.lab.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.otium.lab.library.DocumentStore
+import com.otium.lab.library.util.StorageCleanupHelper
 import com.otium.lab.ui.theme.ThemePreferences
 import com.otium.lab.update.UpdateInfo
 import com.otium.lab.update.UpdateManager
@@ -28,6 +30,9 @@ class SettingsViewModel(
     private val _cacheBytes = MutableStateFlow(0L)
     val cacheBytes: StateFlow<Long> = _cacheBytes.asStateFlow()
 
+    private val _importedBytes = MutableStateFlow(0L)
+    val importedBytes: StateFlow<Long> = _importedBytes.asStateFlow()
+
     private var updateJob: Job? = null
     private var hasAutoChecked = false
 
@@ -37,7 +42,11 @@ class SettingsViewModel(
 
     fun refreshCacheSize() {
         viewModelScope.launch {
-            _cacheBytes.value = withContext(Dispatchers.IO) { documentStore.getCacheUsageBytes() }
+            val (cache, imported) = withContext(Dispatchers.IO) {
+                documentStore.getCacheUsageBytes() to documentStore.getImportedUsageBytes()
+            }
+            _cacheBytes.value = cache
+            _importedBytes.value = imported
         }
     }
 
@@ -48,6 +57,16 @@ class SettingsViewModel(
                 documentStore.getCacheUsageBytes()
             }
             onDone()
+        }
+    }
+
+    fun cleanupUnusedImported(context: Context, onDone: (Int) -> Unit) {
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                StorageCleanupHelper.cleanupUnannotatedImportedAndDeadUris(context, documentStore)
+            }
+            refreshCacheSize()
+            onDone(result.removedFiles + result.prunedDeadUris)
         }
     }
 

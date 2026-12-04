@@ -10,7 +10,7 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 4
+        const val DATABASE_VERSION = 7
         private const val PREF_MIGRATION_STATE = "otium_db_migration"
         private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
@@ -23,6 +23,24 @@ class OtiumDbHelper(private val context: Context) :
         const val COL_DOC_TOTAL_PAGES = "total_pages"
         const val COL_DOC_SCROLL_OFFSET = "scroll_offset"
         const val COL_DOC_FOLDER = "folder"
+        const val COL_DOC_LAYOUT = "reading_layout"
+        const val COL_DOC_COLOR_MODE = "color_mode"
+        const val COL_DOC_CROP_MARGINS = "crop_margins"
+        const val COL_DOC_HASH = "file_hash"
+
+        const val TABLE_INK_STROKES = "ink_strokes"
+        const val COL_INK_ID = "id"
+        const val COL_INK_URI = "uri_string"
+        const val COL_INK_PAGE = "page_index"
+        const val COL_INK_COLOR = "color_argb"
+        const val COL_INK_WIDTH = "stroke_width"
+        const val COL_INK_POINTS = "points_json"
+        const val COL_INK_TIMESTAMP = "timestamp"
+
+        const val TABLE_PAGE_TEXT_CACHE = "page_text_cache"
+        const val COL_PTC_URI = "uri_string"
+        const val COL_PTC_PAGE = "page_index"
+        const val COL_PTC_TEXT = "text_content"
 
         const val TABLE_HIGHLIGHTS = "highlights"
         const val COL_HL_ID = "id"
@@ -73,11 +91,16 @@ class OtiumDbHelper(private val context: Context) :
                 $COL_DOC_LAST_PAGE INTEGER NOT NULL DEFAULT 1,
                 $COL_DOC_TOTAL_PAGES INTEGER NOT NULL DEFAULT 0,
                 $COL_DOC_SCROLL_OFFSET INTEGER NOT NULL DEFAULT 0,
-                $COL_DOC_FOLDER TEXT NOT NULL DEFAULT ''
+                $COL_DOC_FOLDER TEXT NOT NULL DEFAULT '',
+                $COL_DOC_LAYOUT TEXT NOT NULL DEFAULT '',
+                $COL_DOC_COLOR_MODE TEXT NOT NULL DEFAULT '',
+                $COL_DOC_CROP_MARGINS INTEGER NOT NULL DEFAULT 0,
+                $COL_DOC_HASH TEXT NOT NULL DEFAULT ''
             );
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_docs_time ON $TABLE_DOCUMENTS ($COL_DOC_TIMESTAMP DESC);")
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_docs_hash ON $TABLE_DOCUMENTS ($COL_DOC_HASH);")
 
         db.execSQL(
             """
@@ -96,6 +119,8 @@ class OtiumDbHelper(private val context: Context) :
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_hl_uri_page ON $TABLE_HIGHLIGHTS ($COL_HL_URI, $COL_HL_PAGE);")
 
         createBookmarksTable(db)
+        createInkStrokesTable(db)
+        createPageTextCacheTable(db)
         migrateFromPreferences(db)
     }
 
@@ -118,6 +143,29 @@ class OtiumDbHelper(private val context: Context) :
                 db.execSQL("DELETE FROM $TABLE_BOOKMARKS WHERE $COL_BM_URI NOT IN (SELECT $COL_DOC_URI FROM $TABLE_DOCUMENTS)")
             } catch (_: Exception) {}
         }
+        if (oldVersion < 5) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_LAYOUT TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_COLOR_MODE TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 6) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_CROP_MARGINS INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+            createInkStrokesTable(db)
+            createPageTextCacheTable(db)
+        }
+        if (oldVersion < 7) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_HASH TEXT NOT NULL DEFAULT ''")
+            } catch (_: Exception) {}
+            try {
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_docs_hash ON $TABLE_DOCUMENTS ($COL_DOC_HASH);")
+            } catch (_: Exception) {}
+        }
     }
 
     private fun createBookmarksTable(db: SQLiteDatabase) {
@@ -133,6 +181,36 @@ class OtiumDbHelper(private val context: Context) :
             """.trimIndent()
         )
         db.execSQL("CREATE INDEX IF NOT EXISTS idx_bm_uri_page ON $TABLE_BOOKMARKS ($COL_BM_URI, $COL_BM_PAGE);")
+    }
+
+    private fun createInkStrokesTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_INK_STROKES (
+                $COL_INK_ID TEXT PRIMARY KEY,
+                $COL_INK_URI TEXT NOT NULL,
+                $COL_INK_PAGE INTEGER NOT NULL,
+                $COL_INK_COLOR INTEGER NOT NULL,
+                $COL_INK_WIDTH REAL NOT NULL DEFAULT 0.004,
+                $COL_INK_POINTS TEXT NOT NULL,
+                $COL_INK_TIMESTAMP INTEGER NOT NULL
+            );
+            """.trimIndent()
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS idx_ink_uri_page ON $TABLE_INK_STROKES ($COL_INK_URI, $COL_INK_PAGE);")
+    }
+
+    private fun createPageTextCacheTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS $TABLE_PAGE_TEXT_CACHE (
+                $COL_PTC_URI TEXT NOT NULL,
+                $COL_PTC_PAGE INTEGER NOT NULL,
+                $COL_PTC_TEXT TEXT NOT NULL,
+                PRIMARY KEY ($COL_PTC_URI, $COL_PTC_PAGE)
+            );
+            """.trimIndent()
+        )
     }
 
     override fun onOpen(db: SQLiteDatabase) {

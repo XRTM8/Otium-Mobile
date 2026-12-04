@@ -72,10 +72,15 @@ object PdfThumbnailLoader {
                 try { page.close() } catch (_: Exception) {}
             }
 
-            // Save to disk cache
+            // Save to disk cache atomically
             try {
-                FileOutputStream(diskFile).use { out ->
+                val tmpFile = File(thumbDir, "$key.tmp")
+                FileOutputStream(tmpFile).use { out ->
                     bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                }
+                if (!tmpFile.renameTo(diskFile)) {
+                    tmpFile.copyTo(diskFile, overwrite = true)
+                    tmpFile.delete()
                 }
             } catch (_: Exception) {}
 
@@ -87,6 +92,10 @@ object PdfThumbnailLoader {
             try { renderer?.close() } catch (_: Exception) {}
             try { pfd?.close() } catch (_: Exception) {}
         }
+    }
+
+    fun trimMemory() {
+        memoryCache.evictAll()
     }
 
     fun deleteThumbnail(context: Context, uri: Uri) {

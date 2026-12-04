@@ -28,6 +28,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
     }
 
     private val mutex = Mutex()
+    private val textCacheStore = PdfTextCacheStore(context)
     private val pageSpanCache = LruCache<Int, List<PdfTextSpan>>(40)
     private val pageTextCache = LruCache<Int, String>(200)
     private var cachedDocument: PDDocument? = null
@@ -100,27 +101,40 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         if (cachedUri == uri) {
             pageTextCache.get(pageIndex)?.let { return@withContext it }
         }
-        mutex.withLock {
-            if (cachedUri == uri) {
-                pageTextCache.get(pageIndex)?.let { return@withLock it }
-            }
-            try {
-                val doc = getOrLoadDocument(uri) ?: return@withLock ""
-                if (pageIndex in 0 until doc.numberOfPages) {
-                    val stripper = object : PDFTextStripper() {
-                        init {
-                            startPage = pageIndex + 1
-                            endPage = pageIndex + 1
-                            sortByPosition = true
-                        }
+        textCacheStore.getPageText(uri, pageIndex)?.let { persisted ->
+            if (cachedUri == uri) pageTextCache.put(pageIndex, persisted)
+            return@withContext persisted
+        }
+        cachedMapOrLoad(uri, pageIndex)
+    }
+
+    fun getBulkCachedTexts(uri: Uri): Map<Int, String> = textCacheStore.getAllPagesForDocument(uri)
+
+    private suspend fun cachedMapOrLoad(uri: Uri, pageIndex: Int): String = mutex.withLock {
+        if (cachedUri == uri) {
+            pageTextCache.get(pageIndex)?.let { return@withLock it }
+        }
+        textCacheStore.getPageText(uri, pageIndex)?.let { persisted ->
+            if (cachedUri == uri) pageTextCache.put(pageIndex, persisted)
+            return@withLock persisted
+        }
+        try {
+            val doc = getOrLoadDocument(uri) ?: return@withLock ""
+            if (pageIndex in 0 until doc.numberOfPages) {
+                val stripper = object : PDFTextStripper() {
+                    init {
+                        startPage = pageIndex + 1
+                        endPage = pageIndex + 1
+                        sortByPosition = true
                     }
-                    val text = stripper.getText(doc) ?: ""
-                    pageTextCache.put(pageIndex, text)
-                    text
-                } else ""
-            } catch (_: Exception) {
-                ""
-            }
+                }
+                val text = stripper.getText(doc) ?: ""
+                pageTextCache.put(pageIndex, text)
+                runCatching { textCacheStore.putPageText(uri, pageIndex, text) }
+                text
+            } else ""
+        } catch (_: Exception) {
+            ""
         }
     }
 
@@ -134,7 +148,7 @@ class PdfTextExtractor(private val context: Context) : AutoCloseable {
         fun cleanupStaleStreamCache(context: Context) {
             try {
                 context.cacheDir.listFiles()?.forEach { entry ->
-                    if (entry.isFile && (entry.name.startsWith("stream_doc_") || entry.name.startsWith("annotated_"))) {
+                    if (entry.isFile && (entry.name.startsWith("stream_doc_") || entry.name.startsWith("annotated_") || entry.name.startsWith("decrypted_"))) {
                         entry.delete()
                     }
                 }

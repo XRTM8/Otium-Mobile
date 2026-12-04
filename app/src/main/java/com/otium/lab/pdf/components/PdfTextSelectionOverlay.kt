@@ -13,10 +13,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.otium.lab.pdf.model.PdfHighlight
 import com.otium.lab.pdf.model.PdfTextSpan
+import com.otium.lab.pdf.text.PdfColumnLayoutAnalyzer
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 
@@ -38,10 +42,35 @@ fun PdfTextSelectionOverlay(
 ) {
     var dragStartOffset by remember { mutableStateOf<Offset?>(null) }
     var dragCurrentOffset by remember { mutableStateOf<Offset?>(null) }
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+
+    val orderedSpans = remember(spans) {
+        val hasArabic = spans.any { s -> s.text.any { it in '\u0600'..'\u06FF' } }
+        PdfColumnLayoutAnalyzer.orderSpansReadingOrder(spans, isRtlDocument = hasArabic)
+    }
+
+    fun findNearestSpanIndex(normX: Float, normY: Float): Int {
+        if (orderedSpans.isEmpty()) return -1
+        val exact = orderedSpans.indexOfFirst { it.contains(normX, normY) }
+        if (exact >= 0) return exact
+        var bestIdx = 0
+        var bestDist = Float.MAX_VALUE
+        orderedSpans.forEachIndexed { idx, s ->
+            val cx = (s.normLeft + s.normRight) / 2f
+            val cy = (s.normTop + s.normBottom) / 2f
+            val d = hypot((normX - cx).toDouble(), ((normY - cy) * 1.5).toDouble()).toFloat()
+            if (d < bestDist) {
+                bestDist = d
+                bestIdx = idx
+            }
+        }
+        return bestIdx
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { boxSize = it }
             .pointerInput(pageIndex, spans, highlights, isSelectionModeActive) {
                 detectTapGestures(
                     onLongPress = { offset ->
@@ -53,7 +82,7 @@ fun PdfTextSelectionOverlay(
                         }
                         val hitSpan = spans.firstOrNull { it.contains(normX, normY) }
                         if (hitSpan != null) onSelectSpans(listOf(hitSpan))
-                        else {
+                        else if (spans.isNotEmpty()) {
                             val w = 0.16f; val h = 0.035f
                             onSelectSpans(listOf(PdfTextSpan("...", pageIndex, (normX - w / 2).coerceIn(0f, 1f - w), (normY - h / 2).coerceIn(0f, 1f - h), (normX + w / 2).coerceIn(w, 1f), (normY + h / 2).coerceIn(h, 1f))))
                         }
@@ -71,6 +100,49 @@ fun PdfTextSelectionOverlay(
                     }
                 )
             }
+            .then(
+                if (selectedSpans.isNotEmpty() && orderedSpans.isNotEmpty()) {
+                    Modifier.pointerInput(orderedSpans, selectedSpans) {
+                        var draggingStartHandle = false
+                        var draggingEndHandle = false
+                        var anchorStartIdx = 0
+                        var anchorEndIdx = 0
+                        detectDragGestures(
+                            onDragStart = { start ->
+                                if (size.width <= 0 || size.height <= 0) return@detectDragGestures
+                                val first = selectedSpans.first()
+                                val last = selectedSpans.last()
+                                val startHandlePos = Offset(first.normLeft * size.width, first.normBottom * size.height)
+                                val endHandlePos = Offset(last.normRight * size.width, last.normBottom * size.height)
+                                val hitRadius = 38.dp.toPx()
+                                val distStart = (start - startHandlePos).getDistance()
+                                val distEnd = (start - endHandlePos).getDistance()
+                                anchorStartIdx = orderedSpans.indexOf(first).coerceAtLeast(0)
+                                anchorEndIdx = orderedSpans.indexOf(last).coerceAtLeast(anchorStartIdx)
+                                when {
+                                    distStart <= hitRadius && distStart <= distEnd -> draggingStartHandle = true
+                                    distEnd <= hitRadius -> draggingEndHandle = true
+                                }
+                            },
+                            onDragEnd = { draggingStartHandle = false; draggingEndHandle = false },
+                            onDragCancel = { draggingStartHandle = false; draggingEndHandle = false },
+                            onDrag = { change, _ ->
+                                if (!draggingStartHandle && !draggingEndHandle) return@detectDragGestures
+                                if (size.width <= 0 || size.height <= 0) return@detectDragGestures
+                                change.consume()
+                                val normX = (change.position.x / size.width).coerceIn(0f, 1f)
+                                val normY = (change.position.y / size.height).coerceIn(0f, 1f)
+                                val targetIdx = findNearestSpanIndex(normX, normY)
+                                if (targetIdx >= 0) {
+                                    val newStart = if (draggingStartHandle) min(targetIdx, anchorEndIdx) else anchorStartIdx
+                                    val newEnd = if (draggingEndHandle) max(targetIdx, anchorStartIdx) else anchorEndIdx
+                                    onSelectSpans(orderedSpans.subList(newStart, newEnd + 1))
+                                }
+                            }
+                        )
+                    }
+                } else Modifier
+            )
             .then(
                 if (isSelectionModeActive) {
                     Modifier.pointerInput(spans) {
@@ -136,7 +208,7 @@ fun PdfTextSelectionOverlay(
                 )
             }
 
-            // 2. Draw currently selected text spans
+            // 2. Draw currently selected text spans + draggable selection handles
             val selectionColor = Color(0xFF38BDF8).copy(alpha = 0.40f)
             selectedSpans.forEach { span ->
                 val left = span.normLeft * canvasWidth; val top = span.normTop * canvasHeight
@@ -146,6 +218,32 @@ fun PdfTextSelectionOverlay(
                     color = selectionColor, topLeft = Offset(left, top), size = Size(width, height),
                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                 )
+            }
+            if (selectedSpans.isNotEmpty() && orderedSpans.isNotEmpty()) {
+                val handleColor = Color(0xFF0284C7)
+                val first = selectedSpans.first()
+                val last = selectedSpans.last()
+                val handleRadius = 7.dp.toPx()
+                val startX = first.normLeft * canvasWidth
+                val startY = first.normBottom * canvasHeight
+                val endX = last.normRight * canvasWidth
+                val endY = last.normBottom * canvasHeight
+
+                drawLine(
+                    color = handleColor,
+                    start = Offset(startX, first.normTop * canvasHeight),
+                    end = Offset(startX, startY),
+                    strokeWidth = 2.dp.toPx()
+                )
+                drawCircle(color = handleColor, radius = handleRadius, center = Offset(startX, startY + handleRadius * 0.6f))
+
+                drawLine(
+                    color = handleColor,
+                    start = Offset(endX, last.normTop * canvasHeight),
+                    end = Offset(endX, endY),
+                    strokeWidth = 2.dp.toPx()
+                )
+                drawCircle(color = handleColor, radius = handleRadius, center = Offset(endX, endY + handleRadius * 0.6f))
             }
 
             // 3. Draw active drag selection rectangle
