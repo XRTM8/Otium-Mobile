@@ -22,3 +22,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "Otium"
 include(":app")
+include(":shared-design")
+include(":shared-protocol")
+include(":desktop")

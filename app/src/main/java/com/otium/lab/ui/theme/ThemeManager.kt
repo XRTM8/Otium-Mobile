@@ -13,6 +13,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import com.otium.lab.R
+import com.otium.shared.theme.OtiumAmoledPalette
+import com.otium.shared.theme.OtiumCreamPalette
+import com.otium.shared.theme.OtiumLightPalette
 
 enum class AppThemeMode(
     @StringRes val labelResId: Int,
@@ -32,89 +35,10 @@ enum class AppLanguageMode(
     ENGLISH(R.string.lang_english, "en")
 }
 
-// 1. Light Theme (Athar AMOLED White Palette + Deep Royal Burgundy #72142B)
-val LightPalette = lightColorScheme(
-    primary = Color(0xFF72142B),             // BurgundyDeep
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFF4DCE2),
-    onPrimaryContainer = Color(0xFF4A0B1B),
-    secondary = Color(0xFF8B1538),           // BurgundyWarm
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFECEEF2),  // WhiteSurfaceElevated
-    onSecondaryContainer = Color(0xFF72142B),
-    background = Color(0xFFFFFFFF),          // AmoledWhite
-    onBackground = Color(0xFF0F1014),        // DarkText
-    surface = Color(0xFFF6F7F9),             // WhiteSurface
-    onSurface = Color(0xFF0F1014),
-    surfaceVariant = Color(0xFFECEEF2),      // WhiteSurfaceElevated
-    onSurfaceVariant = Color(0xFF5A606E),    // DarkTextMuted
-    surfaceTint = Color.Transparent,
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF6F7F9),
-    surfaceContainer = Color(0xFFECEEF2),
-    surfaceContainerHigh = Color(0xFFDFE2E8), // WhiteSurfaceActive
-    surfaceContainerHighest = Color(0xFFD5D9E1),
-    outline = Color(0x2E000000),
-    outlineVariant = Color(0x1F000000),      // WhiteBorder
-    inverseSurface = Color(0xFF14151B),
-    inverseOnSurface = Color(0xFFF5F6F8)
-)
-
-// 2. Cream Theme (Warm Book Paper + Deep Royal Burgundy #72142B)
-val CreamPalette = lightColorScheme(
-    primary = Color(0xFF72142B),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFF3D5DC),
-    onPrimaryContainer = Color(0xFF4A0B1B),
-    secondary = Color(0xFF8B1538),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEBE1D0),
-    onSecondaryContainer = Color(0xFF72142B),
-    background = Color(0xFFFBF7EE),
-    onBackground = Color(0xFF231815),
-    surface = Color(0xFFF4ECE0),
-    onSurface = Color(0xFF231815),
-    surfaceVariant = Color(0xFFE9DEC9),
-    onSurfaceVariant = Color(0xFF6B5B49),
-    surfaceTint = Color.Transparent,
-    surfaceContainerLowest = Color(0xFFFDFBF5),
-    surfaceContainerLow = Color(0xFFF4ECE0),
-    surfaceContainer = Color(0xFFEBE1D0),
-    surfaceContainerHigh = Color(0xFFE2D5C0),
-    surfaceContainerHighest = Color(0xFFD8C9B1),
-    outline = Color(0x2E000000),
-    outlineVariant = Color(0x1F000000),
-    inverseSurface = Color(0xFF231815),
-    inverseOnSurface = Color(0xFFFBF7EE)
-)
-
-// 3. AMOLED Theme (Pure AMOLED Black #000000 + Refined Surfaces + Crisp Burgundy #B91C47)
-val AmoledPalette = darkColorScheme(
-    primary = Color(0xFFB91C47),             // Crisp Velvet Burgundy
-    onPrimary = Color(0xFFFFFFFF),           // Pure White
-    primaryContainer = Color(0xFF3A0E1C),    // Solid Velvet Burgundy Pill Container
-    onPrimaryContainer = Color(0xFFF9E6EC),
-    secondary = Color(0xFF9E1B42),           // BurgundyWarm
-    onSecondary = Color(0xFFF5F6F8),
-    secondaryContainer = Color(0x28B91C47),  // BurgundyMuted
-    onSecondaryContainer = Color(0xFFF59EB4),
-    background = Color(0xFF000000),          // AmoledBlack
-    onBackground = Color(0xFFF3F4F6),        // Crisp Off-White
-    surface = Color(0xFF0E0F14),             // Refined Dark Surface
-    onSurface = Color(0xFFF3F4F6),
-    surfaceVariant = Color(0xFF171922),      // Elevated Surface
-    onSurfaceVariant = Color(0xFFA3A7B5),    // Muted Label
-    surfaceTint = Color.Transparent,
-    surfaceContainerLowest = Color(0xFF07080B),
-    surfaceContainerLow = Color(0xFF0E0F14),
-    surfaceContainer = Color(0xFF171922),
-    surfaceContainerHigh = Color(0xFF212430),
-    surfaceContainerHighest = Color(0xFF2B2F3E),
-    outline = Color(0x2EFFFFFF),
-    outlineVariant = Color(0x18FFFFFF),
-    inverseSurface = Color(0xFF171922),
-    inverseOnSurface = Color(0xFFF3F4F6)
-)
+// Shared design palettes sourced from :shared-design
+val LightPalette: ColorScheme = OtiumLightPalette
+val CreamPalette: ColorScheme = OtiumCreamPalette
+val AmoledPalette: ColorScheme = OtiumAmoledPalette
 
 @Composable
 fun ColorScheme.animated(): ColorScheme {

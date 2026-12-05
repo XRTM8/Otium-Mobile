@@ -113,6 +113,8 @@ androidComponents {
 }
 
 dependencies {
+    implementation(project(":shared-design"))
+    implementation(project(":shared-protocol"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

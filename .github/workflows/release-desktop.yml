@@ -1,0 +1,81 @@
+name: Release Otium Desktop EXE
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Release Tag (e.g. desktop-v1.0.0)'
+        required: false
+        default: 'desktop-v1.0.0'
+      release_notes:
+        description: 'Release Notes'
+        required: false
+        default: 'Otium Desktop Official Windows Release'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Run Desktop Unit Tests
+        run: .\gradlew.bat :desktop:test --no-daemon --stacktrace
+
+      - name: Build Windows EXE Installer
+        run: .\gradlew.bat :desktop:packageExe --no-daemon --stacktrace
+
+      - name: Prepare Release Assets & latest-desktop.json
+        id: pkg
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag_name }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          $version = $tag -replace '^desktop-v', '' -replace '^v', ''
+
+          $exe = Get-ChildItem -Path "desktop\build\compose\binaries\main\exe" -Filter "*.exe" | Select-Object -First 1
+          if (-not $exe) { throw "No .exe installer found!" }
+
+          $outDir = "release-assets"
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+          $targetExe = Join-Path $outDir "Otium-Desktop-$version.exe"
+          Copy-Item $exe.FullName $targetExe -Force
+
+          $hash = (Get-FileHash $targetExe -Algorithm SHA256).Hash.ToLower()
+          $size = (Get-Item $targetExe).Length
+          $repo = "${{ github.repository }}"
+          $downloadUrl = "https://github.com/$repo/releases/download/$tag/Otium-Desktop-$version.exe"
+
+          $feed = @{
+            version = $version
+            notes = "${{ github.event.inputs.release_notes }}"
+            downloadUrl = $downloadUrl
+            sha256 = $hash
+            sizeBytes = $size
+          } | ConvertTo-Json
+
+          Set-Content -Path (Join-Path $outDir "latest-desktop.json") -Value $feed -Encoding UTF8
+          "TAG=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Upload Release to GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.pkg.outputs.TAG }}
+          name: "Otium Desktop ${{ steps.pkg.outputs.TAG }}"
+          files: |
+            release-assets/*.exe
+            release-assets/latest-desktop.json

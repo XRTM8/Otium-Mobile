@@ -1,0 +1,223 @@
+package com.otium.desktop.update
+
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+import java.util.Locale
+import java.util.Properties
+import java.util.concurrent.TimeUnit
+import kotlin.system.exitProcess
+
+data class DesktopUpdateInfo(
+    val version: String,
+    val notes: String,
+    val downloadUrl: String,
+    val sha256: String,
+    val sizeBytes: Long
+)
+
+sealed interface DesktopUpdateState {
+    data object Idle : DesktopUpdateState
+    data object Checking : DesktopUpdateState
+    data class UpToDate(val currentVersion: String) : DesktopUpdateState
+    data class Available(val update: DesktopUpdateInfo) : DesktopUpdateState
+    data class Downloading(val progress: Float, val downloadedMb: String, val totalMb: String) : DesktopUpdateState
+    data class ReadyToInstall(val installerFile: File) : DesktopUpdateState
+    data class Error(val message: String) : DesktopUpdateState
+}
+
+class DesktopUpdateManager {
+
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    private val feedUrl = "https://github.com/XRTM8/Otium-Mobile/releases/latest/download/latest-desktop.json"
+    private val apiFallbackUrl = "https://api.github.com/repos/XRTM8/Otium-Mobile/releases/latest"
+
+    private val updatesDir = File(System.getProperty("user.home"), ".otium-desktop/updates").apply { mkdirs() }
+
+    val currentVersion: String by lazy {
+        runCatching {
+            val stream = DesktopUpdateManager::class.java.classLoader.getResourceAsStream("version.properties")
+            if (stream != null) {
+                Properties().apply { load(stream) }.getProperty("version", "1.0.0")
+            } else "1.0.0"
+        }.getOrDefault("1.0.0")
+    }
+
+    fun checkForUpdates(silentOnNetworkError: Boolean = true): Flow<DesktopUpdateState> = flow {
+        if (!silentOnNetworkError) emit(DesktopUpdateState.Checking)
+        try {
+            val info = fetchFeed()
+            if (info != null && isNewer(info.version, currentVersion)) {
+                emit(DesktopUpdateState.Available(info))
+            } else {
+                emit(DesktopUpdateState.UpToDate(currentVersion))
+            }
+        } catch (e: Exception) {
+            if (silentOnNetworkError) {
+                emit(DesktopUpdateState.Idle)
+            } else {
+                emit(DesktopUpdateState.Error(e.localizedMessage ?: "Failed to check for updates"))
+            }
+        }
+    }.flowOn(Dispatchers.IO)
+
+    fun downloadUpdate(update: DesktopUpdateInfo): Flow<DesktopUpdateState> = flow {
+        val ext = if (update.downloadUrl.endsWith(".msi", ignoreCase = true)) ".msi" else ".exe"
+        val targetFile = File(updatesDir, "Otium-Desktop-${update.version}$ext")
+        if (targetFile.exists()) targetFile.delete()
+
+        val totalMb = String.format(Locale.US, "%.1f", update.sizeBytes.coerceAtLeast(1L) / (1024f * 1024f))
+        emit(DesktopUpdateState.Downloading(0f, "0.0", totalMb))
+
+        try {
+            val request = Request.Builder().url(update.downloadUrl).build()
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) {
+                    emit(DesktopUpdateState.Error("HTTP ${response.code}"))
+                    return@flow
+                }
+                val body = response.body ?: run {
+                    emit(DesktopUpdateState.Error("Empty response"))
+                    return@flow
+                }
+                val contentLength = body.contentLength().takeIf { it > 0 } ?: update.sizeBytes
+                val digest = MessageDigest.getInstance("SHA-256")
+                var downloaded = 0L
+
+                body.byteStream().use { input ->
+                    FileOutputStream(targetFile).use { output ->
+                        val buffer = ByteArray(16 * 1024)
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read == -1) break
+                            output.write(buffer, 0, read)
+                            digest.update(buffer, 0, read)
+                            downloaded += read
+                            val progress = if (contentLength > 0) (downloaded.toFloat() / contentLength).coerceIn(0f, 1f) else 0f
+                            val dlMb = String.format(Locale.US, "%.1f", downloaded / (1024f * 1024f))
+                            emit(DesktopUpdateState.Downloading(progress, dlMb, totalMb))
+                        }
+                    }
+                }
+
+                if (update.sha256.isNotBlank()) {
+                    val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (!actualHash.equals(update.sha256, ignoreCase = true)) {
+                        targetFile.delete()
+                        emit(DesktopUpdateState.Error("SHA-256 verification failed"))
+                        return@flow
+                    }
+                }
+                emit(DesktopUpdateState.ReadyToInstall(targetFile))
+            }
+        } catch (e: Exception) {
+            targetFile.delete()
+            emit(DesktopUpdateState.Error(e.localizedMessage ?: "Download failed"))
+        }
+    }.flowOn(Dispatchers.IO)
+
+    fun installAndRestart(installerFile: File) {
+        if (!installerFile.exists()) return
+        val pid = ProcessHandle.current().pid()
+        val exePath = ProcessHandle.current().info().command().orElse("")
+        val isExe = installerFile.name.endsWith(".exe", ignoreCase = true)
+
+        val scriptFile = File(updatesDir, "apply-update.ps1")
+        val installCommand = if (isExe) {
+            "Start-Process -FilePath '${installerFile.absolutePath}' -ArgumentList '/passive','/norestart' -Wait"
+        } else {
+            "Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i','\"${installerFile.absolutePath}\"','/passive','/norestart' -Wait"
+        }
+
+        val relaunchBlock = if (exePath.endsWith("Otium Desktop.exe", ignoreCase = true) && File(exePath).exists()) {
+            "Start-Process -FilePath '$exePath'"
+        } else {
+            ""
+        }
+
+        scriptFile.writeText(
+            """
+            |while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
+            |$installCommand
+            |$relaunchBlock
+            |""".trimMargin()
+        )
+
+        ProcessBuilder(
+            "powershell.exe",
+            "-NoProfile",
+            "-ExecutionPolicy", "Bypass",
+            "-WindowStyle", "Hidden",
+            "-File", scriptFile.absolutePath
+        ).start()
+
+        exitProcess(0)
+    }
+
+    private fun fetchFeed(): DesktopUpdateInfo? {
+        runCatching {
+            val req = Request.Builder().url(feedUrl).build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.isSuccessful) {
+                    val json = JsonParser.parseString(resp.body?.string() ?: "").asJsonObject
+                    return DesktopUpdateInfo(
+                        version = json.get("version").asString,
+                        notes = json.get("notes")?.asString ?: "",
+                        downloadUrl = json.get("downloadUrl").asString,
+                        sha256 = json.get("sha256")?.asString ?: "",
+                        sizeBytes = json.get("sizeBytes")?.asLong ?: 0L
+                    )
+                }
+            }
+        }
+
+        val req = Request.Builder()
+            .url(apiFallbackUrl)
+            .header("Accept", "application/vnd.github+json")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val json = JsonParser.parseString(resp.body?.string() ?: "").asJsonObject
+            val tag = json.get("tag_name")?.asString?.removePrefix("desktop-v")?.removePrefix("v") ?: return null
+            val notes = json.get("body")?.asString ?: ""
+            val assets = json.getAsJsonArray("assets") ?: return null
+            for (elem in assets) {
+                val asset = elem.asJsonObject
+                val name = asset.get("name")?.asString ?: continue
+                if (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".msi", ignoreCase = true)) {
+                    return DesktopUpdateInfo(
+                        version = tag,
+                        notes = notes,
+                        downloadUrl = asset.get("browser_download_url").asString,
+                        sha256 = "",
+                        sizeBytes = asset.get("size")?.asLong ?: 0L
+                    )
+                }
+            }
+        }
+        return null
+    }
+
+    internal fun isNewer(remote: String, local: String): Boolean {
+        val r = remote.removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
+        val l = local.removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
+        val maxLen = maxOf(r.size, l.size)
+        for (i in 0 until maxLen) {
+            val rv = r.getOrElse(i) { 0 }
+            val lv = l.getOrElse(i) { 0 }
+            if (rv != lv) return rv > lv
+        }
+        return false
+    }
+}

@@ -1,0 +1,93 @@
+package com.otium.desktop.pdf
+
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toComposeImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.rendering.ImageType
+import org.apache.pdfbox.rendering.PDFRenderer
+import org.apache.pdfbox.text.PDFTextStripper
+import java.io.File
+
+object DesktopPdfRenderer {
+
+    private val renderMutex = Mutex()
+    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(24, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 24
+    }
+    private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(80, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 80
+    }
+
+    suspend fun getPageCount(filePath: String): Int = withContext(Dispatchers.IO) {
+        val file = File(filePath)
+        if (!file.exists()) return@withContext 0
+        runCatching {
+            PDDocument.load(file).use { doc -> doc.numberOfPages }
+        }.getOrDefault(0)
+    }
+
+    suspend fun renderThumbnail(filePath: String, dpi: Float = 42f): ImageBitmap? =
+        renderThumbnailForPage(filePath, 0, dpi)
+
+    suspend fun renderThumbnailForPage(
+        filePath: String,
+        pageIndexZeroBased: Int,
+        dpi: Float = 36f
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val key = "$filePath#thumb#$pageIndexZeroBased"
+        thumbCache[key]?.let { return@withContext it }
+        val file = File(filePath)
+        if (!file.exists()) return@withContext null
+
+        renderMutex.withLock {
+            thumbCache[key]?.let { return@withLock it }
+            runCatching {
+                PDDocument.load(file).use { doc ->
+                    if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@use null
+                    val renderer = PDFRenderer(doc)
+                    val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
+                    buffered.toComposeImageBitmap().also { thumbCache[key] = it }
+                }
+            }.getOrNull()
+        }
+    }
+
+    suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {
+        val file = File(filePath)
+        if (!file.exists()) return@withContext emptyList()
+        runCatching {
+            PDDocument.load(file).use { doc ->
+                val stripper = PDFTextStripper()
+                (1..doc.numberOfPages).map { pageNum ->
+                    stripper.startPage = pageNum
+                    stripper.endPage = pageNum
+                    stripper.getText(doc) ?: ""
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float = 150f): ImageBitmap? =
+        withContext(Dispatchers.IO) {
+            val key = "$filePath#$pageIndexZeroBased@${dpi.toInt()}"
+            pageCache[key]?.let { return@withContext it }
+            val file = File(filePath)
+            if (!file.exists()) return@withContext null
+
+            renderMutex.withLock {
+                pageCache[key]?.let { return@withLock it }
+                runCatching {
+                    PDDocument.load(file).use { doc ->
+                        if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@use null
+                        val renderer = PDFRenderer(doc)
+                        val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
+                        buffered.toComposeImageBitmap().also { pageCache[key] = it }
+                    }
+                }.getOrNull()
+            }
+        }
+}

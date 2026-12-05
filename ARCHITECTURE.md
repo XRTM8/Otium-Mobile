@@ -57,4 +57,51 @@ com.otium.lab.<feature>/
 | **Core & DI** | `OtiumApp.kt`, `OtiumApplication.kt` | `ui.components.*` (`AppNavigationShell`, `UpdateBanner`) | `core.di.AppContainer`, `core.database.OtiumDbHelper`, `core.extensions.*`, `otium-bridge` |
 
 ---
+
+## 4. Monorepo Module Topology & Isolation Rules
+
+This repository is structured as a **strictly isolated Monorepo** targeting Android (`:app`) and Windows Desktop (`:desktop`) with shared visual tokens (`:shared-design`).
+
+```text
+Otium/
+├── :app             # Android-only app (Jetpack Compose, PdfRenderer, SQLite, otium-bridge)
+├── :shared-design   # KMP UI tokens ONLY (Light/Cream/AMOLED palettes, OtiumShapes, Typography)
+├── :desktop         # Desktop-only app (Compose Desktop, PDFBox, JSON store, EXE self-updater)
+├── crates/          # Rust workspace (otium-core, otium-bridge for Android JNI)
+├── scripts/         # Local helpers (e.g. install-desktop-local.ps1)
+└── .github/workflows/
+    ├── release.yml          # Android APK release (v* tags)
+    └── release-desktop.yml  # Windows EXE + latest-desktop.json release (desktop-v* tags)
+```
+
+### Module Boundary Rules (Zero-Bloat Guarantee)
+1. **No Cross-Platform Leakage:**
+   - `:app` MUST NEVER depend on `:desktop` or JVM-only libraries (`pdfbox-jvm`, `java.awt.*`).
+   - `:desktop` MUST NEVER depend on `:app` or Android APIs (`android.*`, `androidx.*` non-KMP).
+2. **`:shared-design` Stays Pure:**
+   - Contains ONLY platform-agnostic Compose Material 3 tokens (`OtiumThemeMode`, `OtiumLanguageMode`, `OtiumLightPalette`, `OtiumCreamPalette`, `OtiumAmoledPalette`, `OtiumShapes`, `createOtiumTypography`, `OtiumTheme`).
+   - No disk IO, no networking, no platform-specific `expect/actual` bloat unless strictly needed by both targets.
+3. **Desktop Modularity:**
+   - `:desktop` follows the exact same `< 200` / `< 150` line limits and package split (`library/`, `reader/`, `settings/`, `update/`, `store/`, `pdf/`, `i18n/`, `ui/`).
+
+---
+
+## 5. Desktop Packaging & In-App Self-Update Invariants
+
+To guarantee seamless in-place EXE upgrades **without manual uninstall/reinstall**, NEVER break these invariants in `desktop/build.gradle.kts` and `DesktopUpdateManager.kt`:
+
+1. **Fixed `upgradeUuid`:**
+   - `upgradeUuid = "9a7e4f2c-8b13-4d6e-a21c-3f8b5e1d9c40"` MUST NEVER be changed across releases. Changing it causes Windows to treat new versions as a separate app instead of upgrading in-place.
+2. **Version Bump:**
+   - Update `val desktopVersion = "x.y.z"` in `desktop/build.gradle.kts` before tagging `desktop-vx.y.z`. The `generateVersionProps` task embeds `version.properties` automatically into the JAR so `DesktopUpdateManager` always knows the running version.
+3. **Release Channels (Separated):**
+   - **Mobile:** Tag `v*` triggers `.github/workflows/release.yml` -> publishes APKs + `latest.json`.
+   - **Desktop:** Tag `desktop-v*` triggers `.github/workflows/release-desktop.yml` -> runs `.\gradlew.bat :desktop:packageExe`, computes `SHA-256`, and publishes `Otium-Desktop-<version>.exe` + `latest-desktop.json`.
+4. **Local Build & Verification Commands:**
+   - Run Desktop directly: `.\gradlew.bat :desktop:run`
+   - Compile Desktop check: `.\gradlew.bat :desktop:classes`
+   - Build Windows EXE installer: `.\gradlew.bat :desktop:packageExe`
+   - Output path: `desktop/build/compose/binaries/main/exe/Otium Desktop-<version>.exe`
+
+---
 *Enforced across all future commits, pull requests, and automated agents.*

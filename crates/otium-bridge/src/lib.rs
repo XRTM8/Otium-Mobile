@@ -58,6 +58,19 @@ pub fn bridge_find_arabic_matches(text: String, query: String) -> Vec<ArabicMatc
         .collect()
 }
 
+use std::ffi::CStr;
+use std::os::raw::c_char;
+
+#[no_mangle]
+pub extern "C" fn otium_count_arabic_matches(text_ptr: *const c_char, query_ptr: *const c_char) -> i32 {
+    if text_ptr.is_null() || query_ptr.is_null() {
+        return 0;
+    }
+    let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned();
+    let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy().into_owned();
+    bridge_find_arabic_matches(text, query).len() as i32
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

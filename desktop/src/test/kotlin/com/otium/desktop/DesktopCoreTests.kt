@@ -1,0 +1,67 @@
+package com.otium.desktop
+
+import com.otium.desktop.model.DesktopDocument
+import com.otium.desktop.pdf.OtiumNativeSearch
+import com.otium.desktop.update.DesktopUpdateManager
+import com.otium.shared.protocol.BeamCodec
+import com.otium.shared.protocol.BeamMessage
+import com.otium.shared.protocol.BeamPoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DesktopCoreTests {
+
+    @Test
+    fun versionComparisonWorksCorrectly() {
+        val manager = DesktopUpdateManager()
+        assertTrue(manager.isNewer("1.0.1", "1.0.0"))
+        assertTrue(manager.isNewer("2.0.0", "1.9.9"))
+        assertTrue(manager.isNewer("v1.2.0", "1.1.9"))
+        assertFalse(manager.isNewer("1.0.0", "1.0.0"))
+        assertFalse(manager.isNewer("1.0.0", "1.0.1"))
+    }
+
+    @Test
+    fun documentProgressAndCompletionAreAccurate() {
+        val reading = DesktopDocument(
+            id = "1",
+            filePath = "sample.pdf",
+            title = "Sample",
+            totalPages = 10,
+            lastPage = 5
+        )
+        assertEquals(0.5f, reading.progressFraction, 0.001f)
+        assertFalse(reading.isCompleted)
+
+        val done = reading.copy(lastPage = 10)
+        assertEquals(1.0f, done.progressFraction, 0.001f)
+        assertTrue(done.isCompleted)
+    }
+
+    @Test
+    fun arabicSearchFindsMatches() {
+        val text = "هذا الكتاب مفيد جداً وكتابهم رائع"
+        val count = OtiumNativeSearch.countMatches(text, "كتاب")
+        assertTrue("Expected at least 1 match, got $count", count >= 1)
+    }
+
+    @Test
+    fun beamProtocolRoundTripWorks() {
+        val pageMsg = BeamMessage.PageSync(page = 14)
+        val decodedPage = BeamCodec.decode(BeamCodec.encode(pageMsg))
+        assertEquals(pageMsg, decodedPage)
+
+        val stroke = BeamMessage.StrokeAdd(
+            id = "s1",
+            page = 2,
+            colorHex = "#72142B",
+            width = 4f,
+            points = listOf(BeamPoint(0.1f, 0.2f), BeamPoint(0.5f, 0.6f))
+        )
+        val decodedStroke = BeamCodec.decode(BeamCodec.encode(stroke)) as? BeamMessage.StrokeAdd
+        assertEquals("s1", decodedStroke?.id)
+        assertEquals(2, decodedStroke?.points?.size)
+    }
+}

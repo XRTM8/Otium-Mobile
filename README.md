@@ -13,3 +13,26 @@
 ## تطبيق الماسح الضوئي المستقل
 تم فصل الماسح الضوئي في مستودع مستقل لتطبيق خفيف وسريع:
 - **[Otium-Scanner](https://github.com/XRTM8/Otium-Scanner)**
+
+---
+
+## هيكلية المونوريبو (Monorepo: Mobile + Desktop)
+
+يضم المستودع موديولات معزولة تماماً بحيث لا يدخل كود منصة في الأخرى:
+- **`:app`**: تطبيق أندرويد الأصيل (Jetpack Compose + `otium-core` Rust).
+- **`:shared-design`**: حزمة التصميم المشتركة (ثيمات **Light / Cream / AMOLED**، الأشكال، والخطوط).
+- **`:desktop`**: تطبيق الحاسب لويندوز (Compose Desktop + PDFBox + التحديث الذاتي داخل التطبيق).
+
+### أوامر التشغيل وبناء نسخة الحاسب (Windows)
+- تشغيل مباشر للتطوير:
+  ```powershell
+  .\gradlew.bat :desktop:run
+  ```
+- بناء ملف التثبيت الرسمي (`.exe`) القابل للترقية المباشرة:
+  ```powershell
+  .\gradlew.bat :desktop:packageExe
+  ```
+  يُخرج المثبّت في `desktop/build/compose/binaries/main/exe/`.
+- لإصدار نسخة جديدة تتحدث تلقائياً داخل التطبيق: ارفع `desktopVersion` في `desktop/build.gradle.kts` ثم ادفع وسماً بصيغة `desktop-v1.0.1` ليقوم [release-desktop.yml](.github/workflows/release-desktop.yml) بنشر `.exe` و`latest-desktop.json`.
+
+> راجع [ARCHITECTURE.md](ARCHITECTURE.md) لقواعد العزل الصارمة وثوابت التحديث الذاتي.
