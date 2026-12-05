@@ -33,7 +33,7 @@ fun DesktopAppShell(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (!isFullscreen) {
+        if (!isFullscreen && activeTab != DesktopNavTab.READER) {
             Column(
                 modifier = Modifier
                     .width(196.dp)

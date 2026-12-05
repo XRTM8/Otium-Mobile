@@ -96,7 +96,9 @@ data class DesktopStrings(
     val beamDialogTitle: String,
     val beamDialogSubtitle: String,
     val beamConnectedLabel: (Int) -> String,
-    val beamStop: String
+    val beamStop: String,
+    val focusMode: String,
+    val exitFocusMode: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -193,7 +195,9 @@ val ArabicStrings = DesktopStrings(
     beamDialogTitle = "ربط Otium Mobile عبر الشبكة المحلية",
     beamDialogSubtitle = "أدخل هذا العنوان في تطبيق الهاتف أو امسحه للتحكم بالصفحات ومؤشر الليزر:",
     beamConnectedLabel = { n -> "الأجهزة المتصلة: $n" },
-    beamStop = "إيقاف البث"
+    beamStop = "إيقاف البث",
+    focusMode = "وضع التركيز (F11)",
+    exitFocusMode = "الخروج من وضع التركيز (Esc)"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -290,7 +294,9 @@ val EnglishStrings = DesktopStrings(
     beamDialogTitle = "Link Otium Mobile over LAN",
     beamDialogSubtitle = "Connect from your phone using this local Beam address to sync pages & laser:",
     beamConnectedLabel = { n -> "Connected devices: $n" },
-    beamStop = "Stop Beam"
+    beamStop = "Stop Beam",
+    focusMode = "Focus Mode (F11)",
+    exitFocusMode = "Exit Focus Mode (Esc)"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

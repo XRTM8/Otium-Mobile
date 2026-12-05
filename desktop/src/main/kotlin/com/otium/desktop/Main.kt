@@ -224,13 +224,8 @@ fun main(args: Array<String>) = application {
     }
 
     val windowState = rememberWindowState(
-        size = DpSize(1240.dp, 820.dp),
-        placement = if (isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
+        size = DpSize(1280.dp, 840.dp)
     )
-
-    LaunchedEffect(isFullscreen) {
-        windowState.placement = if (isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
-    }
 
     val appIcon = remember {
         runCatching {
@@ -381,7 +376,7 @@ fun main(args: Array<String>) = application {
                                     openDocuments = openDocuments,
                                     pageColorMode = prefs.pageColorMode,
                                     zoomScale = prefs.zoomScale,
-                                    isFullscreen = isFullscreen,
+                                    isFocusMode = isFullscreen,
                                     viewLayout = prefs.viewLayout,
                                     beamRunning = beamStatus.running,
                                     laserPoint = laserPoint,
@@ -425,7 +420,7 @@ fun main(args: Array<String>) = application {
                                         prefs = next
                                         scope.launch { store.savePreferences(next) }
                                     },
-                                    onToggleFullscreen = { isFullscreen = !isFullscreen },
+                                    onToggleFocusMode = { isFullscreen = !isFullscreen },
                                     onShowJumpDialog = { showJumpDialog = it },
                                     onShowSearchBar = { showSearchBar = it },
                                     modifier = Modifier.weight(1f)

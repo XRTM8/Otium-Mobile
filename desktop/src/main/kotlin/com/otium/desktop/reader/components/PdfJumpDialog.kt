@@ -2,6 +2,8 @@ package com.otium.desktop.reader.components
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.*
 import com.otium.desktop.i18n.DesktopStrings
 
 @Composable
@@ -25,7 +27,13 @@ fun PdfJumpDialog(
                 onValueChange = { raw -> input = raw.filter { it.isDigit() } },
                 label = { Text(strings.enterPageNumber(totalPages)) },
                 singleLine = true,
-                isError = input.isNotEmpty() && !valid
+                isError = input.isNotEmpty() && !valid,
+                modifier = Modifier.onKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter) && parsed != null && valid) {
+                        onJump(parsed)
+                        true
+                    } else false
+                }
             )
         },
         confirmButton = {

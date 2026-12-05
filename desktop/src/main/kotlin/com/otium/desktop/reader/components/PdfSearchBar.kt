@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.pdf.OtiumNativeSearch
@@ -51,7 +52,17 @@ fun PdfSearchBar(
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).onKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter) && query.isNotBlank() && !searching) {
+                            scope.launch {
+                                searching = true
+                                hits = OtiumNativeSearch.searchDocument(filePath, query)
+                                searching = false
+                                hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
+                            }
+                            true
+                        } else false
+                    }
                 )
                 Button(
                     onClick = {
