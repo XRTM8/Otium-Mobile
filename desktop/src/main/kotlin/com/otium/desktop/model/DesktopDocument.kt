@@ -57,7 +57,8 @@ data class DesktopHighlight(
     val yFraction: Float,
     val wFraction: Float,
     val hFraction: Float,
-    val colorHex: String = "#FFD54F"
+    val colorHex: String = "#FFD54F",
+    val textSnippet: String = ""
 )
 
 data class DesktopDocument(

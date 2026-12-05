@@ -304,7 +304,13 @@ fun main(args: Array<String>) = application {
 
     fun deleteHighlight(highlightId: String) {
         val doc = activeDoc ?: return
-        documents = documents.map { if (it.id == doc.id) doc.copy(highlights = doc.highlights.filterNot { h -> h.id == highlightId }) else it }
+        val target = doc.highlights.find { it.id == highlightId }
+        val remaining = if (target != null && target.textSnippet.isNotBlank()) {
+            doc.highlights.filterNot { it.page == target.page && it.textSnippet == target.textSnippet }
+        } else {
+            doc.highlights.filterNot { it.id == highlightId }
+        }
+        documents = documents.map { if (it.id == doc.id) doc.copy(highlights = remaining) else it }
         scope.launch { store.saveDocuments(documents) }
     }
 

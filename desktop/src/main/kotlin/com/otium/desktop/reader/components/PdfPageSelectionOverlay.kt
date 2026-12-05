@@ -2,18 +2,22 @@ package com.otium.desktop.reader.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -28,6 +32,7 @@ import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.pdf.PdfTextPositionExtractor
 import com.otium.desktop.pdf.PdfWordBox
+import com.otium.shared.core.OtiumHighlightColor
 import java.awt.Cursor
 import java.util.UUID
 import kotlin.math.max
@@ -137,24 +142,31 @@ fun PdfPageSelectionOverlay(
                     ) {
                         Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copyAllText, modifier = Modifier.size(16.dp))
                     }
-                    IconButton(
-                        onClick = {
-                            val newHighlights = selectedWords.map { w ->
-                                DesktopHighlight(
-                                    id = UUID.randomUUID().toString(),
-                                    page = pageNumber,
-                                    xFraction = w.xFraction,
-                                    yFraction = w.yFraction,
-                                    wFraction = w.wFraction,
-                                    hFraction = w.hFraction
-                                )
-                            }
-                            onAddHighlights(newHighlights)
-                            dragStart = null; dragEnd = null
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Rounded.BorderColor, contentDescription = strings.highlightAction, tint = Color(0xFFFFB300), modifier = Modifier.size(16.dp))
+                    OtiumHighlightColor.entries.forEach { hlColor ->
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .background(Color(hlColor.badgeArgb))
+                                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
+                                .clickable {
+                                    val snippet = selectedWords.joinToString(" ") { it.text }.take(180)
+                                    val newHighlights = selectedWords.map { w ->
+                                        DesktopHighlight(
+                                            id = UUID.randomUUID().toString(),
+                                            page = pageNumber,
+                                            xFraction = w.xFraction,
+                                            yFraction = w.yFraction,
+                                            wFraction = w.wFraction,
+                                            hFraction = w.hFraction,
+                                            colorHex = hlColor.hex,
+                                            textSnippet = snippet
+                                        )
+                                    }
+                                    onAddHighlights(newHighlights)
+                                    dragStart = null; dragEnd = null
+                                }
+                        )
                     }
                     IconButton(
                         onClick = {

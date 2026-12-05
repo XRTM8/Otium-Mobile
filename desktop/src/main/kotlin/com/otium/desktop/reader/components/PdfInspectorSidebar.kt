@@ -29,6 +29,7 @@ import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.PdfTocItem
+import com.otium.shared.core.OtiumHighlightColor
 
 private enum class InspectorTab { PAGES, TOC, BOOKMARKS, NOTES }
 
@@ -188,15 +189,29 @@ fun PdfInspectorSidebar(
                             item {
                                 Text(strings.highlightsTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
                             }
-                            items(highlights, key = { it.id }) { hl ->
+                            val displayHighlights = highlights.distinctBy { if (it.textSnippet.isNotBlank()) "${it.page}#${it.textSnippet}" else it.id }
+                            items(displayHighlights, key = { it.id }) { hl ->
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                                     modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onSelectPage(hl.page) }
                                 ) {
-                                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Icon(Icons.Rounded.BorderColor, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFFFB300), modifier = Modifier.size(15.dp))
-                                        Text(strings.pageOf(hl.page, totalPages), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(
+                                            Icons.Rounded.BorderColor,
+                                            contentDescription = null,
+                                            tint = androidx.compose.ui.graphics.Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb),
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.pageShort(hl.page), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(
+                                                text = hl.textSnippet.ifBlank { strings.pageOf(hl.page, totalPages) },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
                                         IconButton(onClick = { onDeleteHighlight(hl.id) }, modifier = Modifier.size(22.dp)) {
                                             Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
                                         }

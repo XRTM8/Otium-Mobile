@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val desktopVersion = "4.2.0"
+val desktopVersion = "5.0.0"
 
 kotlin {
     jvmToolchain(17)
@@ -15,6 +15,7 @@ kotlin {
 dependencies {
     implementation(project(":shared-design"))
     implementation(project(":shared-protocol"))
+    implementation(project(":shared-core"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)

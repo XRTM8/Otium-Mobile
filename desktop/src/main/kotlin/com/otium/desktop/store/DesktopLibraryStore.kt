@@ -53,7 +53,12 @@ class DesktopLibraryStore {
     internal fun sanitizeDocument(doc: DesktopDocument): DesktopDocument = doc.copy(
         bookmarks = doc.bookmarks ?: emptyList(),
         notes = doc.notes ?: emptyList(),
-        highlights = doc.highlights ?: emptyList()
+        highlights = (doc.highlights ?: emptyList()).map { hl ->
+            hl.copy(
+                colorHex = hl.colorHex ?: "#FFD54F",
+                textSnippet = hl.textSnippet ?: ""
+            )
+        }
     )
 
     suspend fun saveDocuments(documents: List<DesktopDocument>) = withContext(Dispatchers.IO) {

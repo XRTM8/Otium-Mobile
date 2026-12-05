@@ -31,6 +31,7 @@ import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.model.ZoomFitMode
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.shared.core.OtiumHighlightColor
 import com.otium.shared.protocol.BeamPoint
 import kotlinx.coroutines.delay
 
@@ -463,7 +464,7 @@ private fun PageAnnotationsOverlay(
     Canvas(modifier = modifier) {
         highlights.forEach { hl ->
             drawRect(
-                color = Color(0x55FFD54F),
+                color = Color(OtiumHighlightColor.fromHex(hl.colorHex).fillArgb),
                 topLeft = Offset(hl.xFraction * size.width, hl.yFraction * size.height),
                 size = Size(hl.wFraction * size.width, hl.hFraction * size.height)
             )

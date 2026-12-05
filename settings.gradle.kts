@@ -24,4 +24,5 @@ rootProject.name = "Otium"
 include(":app")
 include(":shared-design")
 include(":shared-protocol")
+include(":shared-core")
 include(":desktop")

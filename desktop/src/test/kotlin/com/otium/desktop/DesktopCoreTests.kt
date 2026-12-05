@@ -15,6 +15,9 @@ import org.apache.pdfbox.pdmodel.font.PDType1Font
 import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.update.DesktopUpdateManager
+import com.otium.shared.core.OtiumHighlightColor
+import com.otium.shared.core.SharedDocumentProgress
+import com.otium.shared.core.SharedLibrarySyncEngine
 import com.otium.shared.protocol.BeamCodec
 import com.otium.shared.protocol.BeamMessage
 import com.otium.shared.protocol.BeamPoint
@@ -181,5 +184,18 @@ class DesktopCoreTests {
             plainPdf.delete()
             lockedPdf.delete()
         }
+    }
+
+    @Test
+    fun sharedCoreSyncMergeAndHighlightColorsWork() {
+        assertEquals(OtiumHighlightColor.GREEN, OtiumHighlightColor.fromHex("#81C784"))
+        assertEquals(OtiumHighlightColor.YELLOW, OtiumHighlightColor.fromHex("unknown"))
+
+        val local = SharedDocumentProgress("Book", lastPage = 10, totalPages = 100, bookmarks = listOf(2, 10), updatedAtEpochMs = 1000L)
+        val remote = SharedDocumentProgress("Book", lastPage = 25, totalPages = 100, bookmarks = listOf(10, 25), updatedAtEpochMs = 2000L)
+        val merged = SharedLibrarySyncEngine.mergeProgress(local, remote)
+        assertEquals(25, merged.lastPage)
+        assertEquals(listOf(2, 10, 25), merged.bookmarks)
+        assertEquals(2000L, merged.updatedAtEpochMs)
     }
 }
