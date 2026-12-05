@@ -195,9 +195,12 @@ fun DesktopSettingsScreen(
 
                     Button(
                         onClick = onCheckUpdates,
-                        enabled = updateState !is DesktopUpdateState.Checking && updateState !is DesktopUpdateState.Downloading
+                        enabled = updateState !is DesktopUpdateState.Checking && updateState !is DesktopUpdateState.Downloading,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(38.dp)
                     ) {
-                        Text(if (updateState is DesktopUpdateState.Checking) strings.checkingUpdates else strings.checkForUpdates)
+                        Text(if (updateState is DesktopUpdateState.Checking) strings.checkingUpdates else strings.checkForUpdates, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -231,11 +234,14 @@ fun DesktopSettingsScreen(
                             runCatching {
                                 ProcessBuilder("cmd.exe", "/c", "start", "ms-settings:defaultapps").start()
                             }
-                        }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                        modifier = Modifier.height(38.dp)
                     ) {
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text(strings.openWindowsDefaultApps)
+                        Text(strings.openWindowsDefaultApps, style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
@@ -259,11 +265,21 @@ fun DesktopSettingsScreen(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = onImportBackup) {
-                            Text(strings.importBackup)
+                        OutlinedButton(
+                            onClick = onImportBackup,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Text(strings.importBackup, style = MaterialTheme.typography.labelLarge)
                         }
-                        Button(onClick = onExportBackup) {
-                            Text(strings.exportBackup)
+                        Button(
+                            onClick = onExportBackup,
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                            modifier = Modifier.height(38.dp)
+                        ) {
+                            Text(strings.exportBackup, style = MaterialTheme.typography.labelLarge)
                         }
                     }
                 }

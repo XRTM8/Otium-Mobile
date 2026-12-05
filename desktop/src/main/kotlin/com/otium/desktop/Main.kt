@@ -340,7 +340,6 @@ fun main(args: Array<String>) = application {
                         activeTab = activeTab,
                         isFullscreen = isFullscreen,
                         hasActiveDoc = activeDoc != null,
-                        appIcon = appIcon,
                         strings = strings,
                         onTabSelected = { activeTab = it }
                     ) {

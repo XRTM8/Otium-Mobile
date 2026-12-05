@@ -1,8 +1,9 @@
 package com.otium.desktop.ui
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoStories
@@ -13,7 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopNavTab
@@ -23,7 +24,6 @@ fun DesktopAppShell(
     activeTab: DesktopNavTab,
     isFullscreen: Boolean,
     hasActiveDoc: Boolean,
-    appIcon: Painter?,
     strings: DesktopStrings,
     onTabSelected: (DesktopNavTab) -> Unit,
     content: @Composable () -> Unit
@@ -34,49 +34,38 @@ fun DesktopAppShell(
             .background(MaterialTheme.colorScheme.background)
     ) {
         if (!isFullscreen) {
-            NavigationRail(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
-                header = {
-                    if (appIcon != null) {
-                        Box(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
-                            Image(
-                                painter = appIcon,
-                                contentDescription = strings.appTitle,
-                                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
-                            )
-                        }
-                    }
-                }
+            Column(
+                modifier = Modifier
+                    .width(196.dp)
+                    .fillMaxHeight()
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .padding(horizontal = 12.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Spacer(Modifier.height(8.dp))
-                NavigationRailItem(
+                SidebarNavItem(
+                    label = strings.navLibrary,
+                    icon = Icons.Rounded.LocalLibrary,
                     selected = activeTab == DesktopNavTab.LIBRARY,
-                    onClick = { onTabSelected(DesktopNavTab.LIBRARY) },
-                    icon = { Icon(Icons.Rounded.LocalLibrary, contentDescription = strings.navLibrary) },
-                    label = { Text(strings.navLibrary) }
+                    onClick = { onTabSelected(DesktopNavTab.LIBRARY) }
                 )
-                NavigationRailItem(
+                SidebarNavItem(
+                    label = strings.navReader,
+                    icon = Icons.Rounded.AutoStories,
                     selected = activeTab == DesktopNavTab.READER,
-                    onClick = { onTabSelected(DesktopNavTab.READER) },
-                    icon = {
-                        BadgedBox(badge = {
-                            if (hasActiveDoc && activeTab != DesktopNavTab.READER) {
-                                Badge(containerColor = MaterialTheme.colorScheme.primary)
-                            }
-                        }) {
-                            Icon(Icons.Rounded.AutoStories, contentDescription = strings.navReader)
-                        }
-                    },
-                    label = { Text(strings.navReader) }
+                    showDot = hasActiveDoc && activeTab != DesktopNavTab.READER,
+                    onClick = { onTabSelected(DesktopNavTab.READER) }
                 )
+
                 Spacer(Modifier.weight(1f))
-                NavigationRailItem(
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 6.dp))
+
+                SidebarNavItem(
+                    label = strings.navSettings,
+                    icon = Icons.Rounded.Settings,
                     selected = activeTab == DesktopNavTab.SETTINGS,
-                    onClick = { onTabSelected(DesktopNavTab.SETTINGS) },
-                    icon = { Icon(Icons.Rounded.Settings, contentDescription = strings.navSettings) },
-                    label = { Text(strings.navSettings) }
+                    onClick = { onTabSelected(DesktopNavTab.SETTINGS) }
                 )
-                Spacer(Modifier.height(12.dp))
             }
 
             VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -84,6 +73,45 @@ fun DesktopAppShell(
 
         Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
             content()
+        }
+    }
+}
+
+@Composable
+private fun SidebarNavItem(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    showDot: Boolean = false,
+    onClick: () -> Unit
+) {
+    val bgColor = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest
+    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = bgColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(19.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = contentColor,
+                modifier = Modifier.weight(1f)
+            )
+            if (showDot) {
+                Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+            }
         }
     }
 }

@@ -52,13 +52,14 @@ object DesktopBackupManager {
             val payload = gson.fromJson(sourceFile.readText(), OtiumBackupPayload::class.java)
                 ?: return@withContext null
             val byTitle = payload.documents.associateBy { it.title.lowercase() }
+            @Suppress("USELESS_ELVIS")
             existing.map { doc ->
                 val backup = byTitle[doc.title.lowercase()] ?: return@map doc
                 doc.copy(
                     lastPage = backup.lastPage.coerceIn(1, doc.totalPages.coerceAtLeast(1)),
-                    bookmarks = (doc.bookmarks + backup.bookmarks).distinct().sorted(),
-                    notes = (doc.notes + backup.notes).distinctBy { it.id },
-                    highlights = (doc.highlights + backup.highlights).distinctBy { it.id }
+                    bookmarks = ((doc.bookmarks ?: emptyList()) + (backup.bookmarks ?: emptyList())).distinct().sorted(),
+                    notes = ((doc.notes ?: emptyList()) + (backup.notes ?: emptyList())).distinctBy { it.id },
+                    highlights = ((doc.highlights ?: emptyList()) + (backup.highlights ?: emptyList())).distinctBy { it.id }
                 )
             }
         }.getOrNull()

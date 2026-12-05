@@ -4,6 +4,7 @@ import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.pdf.OtiumNativeSearch
 import com.otium.desktop.store.DesktopBackupManager
+import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.shared.protocol.BeamCodec
 import com.otium.shared.protocol.BeamMessage
@@ -95,6 +96,32 @@ class DesktopCoreTests {
             assertEquals(1, restored?.first()?.notes?.size)
         } finally {
             tempFile.delete()
+        }
+    }
+
+    @Test
+    fun legacyLibraryJsonWithoutListsDeserializesSafely() {
+        val tempPdf = File.createTempFile("legacy-doc", ".pdf")
+        try {
+            val legacyJson = """
+                [
+                  {
+                    "id": "old-1",
+                    "filePath": "${tempPdf.absolutePath.replace("\\", "\\\\")}",
+                    "title": "Legacy PDF",
+                    "totalPages": 12,
+                    "lastPage": 3,
+                    "lastOpenedEpochMs": 1700000000000
+                  }
+                ]
+            """.trimIndent()
+            val docs = DesktopLibraryStore().parseDocumentsJson(legacyJson)
+            assertEquals(1, docs.size)
+            assertEquals(emptyList<Int>(), docs.first().bookmarks)
+            assertEquals(emptyList<DesktopPageNote>(), docs.first().notes)
+            assertTrue(docs.first().highlights.isEmpty())
+        } finally {
+            tempPdf.delete()
         }
     }
 }

@@ -4,7 +4,11 @@ import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopPreferences
+import com.otium.desktop.model.DesktopViewLayout
+import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.shared.theme.OtiumLanguageMode
+import com.otium.shared.theme.OtiumThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -18,12 +22,23 @@ class DesktopLibraryStore {
 
     suspend fun loadDocuments(): List<DesktopDocument> = withContext(Dispatchers.IO) {
         if (!libraryFile.exists()) return@withContext emptyList()
-        runCatching {
-            val type = object : TypeToken<List<DesktopDocument>>() {}.type
-            val list: List<DesktopDocument> = gson.fromJson(libraryFile.readText(), type) ?: emptyList()
-            list.filter { File(it.filePath).exists() }.sortedByDescending { it.lastOpenedEpochMs }
-        }.getOrDefault(emptyList())
+        parseDocumentsJson(libraryFile.readText())
     }
+
+    internal fun parseDocumentsJson(json: String): List<DesktopDocument> = runCatching {
+        val type = object : TypeToken<List<DesktopDocument>>() {}.type
+        val list: List<DesktopDocument> = gson.fromJson(json, type) ?: emptyList()
+        list.map { sanitizeDocument(it) }
+            .filter { File(it.filePath).exists() }
+            .sortedByDescending { it.lastOpenedEpochMs }
+    }.getOrDefault(emptyList())
+
+    @Suppress("USELESS_ELVIS")
+    internal fun sanitizeDocument(doc: DesktopDocument): DesktopDocument = doc.copy(
+        bookmarks = doc.bookmarks ?: emptyList(),
+        notes = doc.notes ?: emptyList(),
+        highlights = doc.highlights ?: emptyList()
+    )
 
     suspend fun saveDocuments(documents: List<DesktopDocument>) = withContext(Dispatchers.IO) {
         runCatching {
@@ -34,7 +49,15 @@ class DesktopLibraryStore {
     suspend fun loadPreferences(): DesktopPreferences = withContext(Dispatchers.IO) {
         if (!prefsFile.exists()) return@withContext DesktopPreferences()
         runCatching {
-            gson.fromJson(prefsFile.readText(), DesktopPreferences::class.java) ?: DesktopPreferences()
+            val raw = gson.fromJson(prefsFile.readText(), DesktopPreferences::class.java)
+                ?: return@withContext DesktopPreferences()
+            @Suppress("USELESS_ELVIS")
+            raw.copy(
+                themeMode = raw.themeMode ?: OtiumThemeMode.AMOLED,
+                languageMode = raw.languageMode ?: OtiumLanguageMode.ARABIC,
+                pageColorMode = raw.pageColorMode ?: PageColorMode.NORMAL,
+                viewLayout = raw.viewLayout ?: DesktopViewLayout.CONTINUOUS
+            )
         }.getOrDefault(DesktopPreferences())
     }
 
