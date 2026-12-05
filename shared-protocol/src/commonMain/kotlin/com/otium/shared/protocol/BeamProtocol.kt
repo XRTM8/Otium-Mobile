@@ -39,6 +39,14 @@ sealed interface BeamMessage {
     data object ClearStrokes : BeamMessage {
         override val type: String = "stroke_clear"
     }
+
+    data class DocumentProgressSync(
+        val title: String,
+        val lastPage: Int,
+        val bookmarks: List<Int>
+    ) : BeamMessage {
+        override val type: String = "doc_sync"
+    }
 }
 
 object BeamCodec {
@@ -57,6 +65,10 @@ object BeamCodec {
             """{"type":"stroke_undo","page":${msg.page}}"""
         BeamMessage.ClearStrokes ->
             """{"type":"stroke_clear"}"""
+        is BeamMessage.DocumentProgressSync -> {
+            val bms = msg.bookmarks.joinToString(",")
+            """{"type":"doc_sync","title":"${escape(msg.title)}","lastPage":${msg.lastPage},"bookmarks":[$bms]}"""
+        }
     }
 
     fun decode(raw: String): BeamMessage? {
@@ -78,6 +90,13 @@ object BeamCodec {
                 page = extractInt(raw, "page") ?: 1
             )
             "stroke_clear" -> BeamMessage.ClearStrokes
+            "doc_sync" -> {
+                val title = extractString(raw, "title") ?: return null
+                val lastPage = extractInt(raw, "lastPage") ?: 1
+                val arrMatch = Regex(""""bookmarks"\s*:\s*\[(.*?)]""").find(raw)?.groupValues?.getOrNull(1).orEmpty()
+                val bms = arrMatch.split(",").mapNotNull { it.trim().toIntOrNull() }
+                BeamMessage.DocumentProgressSync(title, lastPage, bms)
+            }
             "stroke_add" -> {
                 val id = extractString(raw, "id") ?: return null
                 val page = extractInt(raw, "page") ?: 1

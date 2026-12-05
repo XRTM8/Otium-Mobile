@@ -71,6 +71,9 @@ fun PdfPageCanvas(
     onOpenPageText: () -> Unit,
     onToggleBookmark: () -> Unit,
     onOpenNoteDialog: () -> Unit,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit,
+    onPrintDocument: () -> Unit,
     onToggleFocusMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -130,6 +133,9 @@ fun PdfPageCanvas(
                 colorFilter = colorFilter,
                 highlights = highlights,
                 laserPoint = laserPoint,
+                strings = strings,
+                onAddHighlights = onAddHighlights,
+                onAddNoteWithText = onAddNoteWithText,
                 onVisiblePageChange = onVisiblePageChange
             )
 
@@ -141,7 +147,10 @@ fun PdfPageCanvas(
                 effectiveScale = (spreadPageWidth.value / 540f).coerceIn(0.6f, 2.2f),
                 colorFilter = colorFilter,
                 highlights = highlights,
-                laserPoint = laserPoint
+                laserPoint = laserPoint,
+                strings = strings,
+                onAddHighlights = onAddHighlights,
+                onAddNoteWithText = onAddNoteWithText
             )
 
             else -> SinglePdfPageView(
@@ -151,7 +160,10 @@ fun PdfPageCanvas(
                 effectiveScale = effectiveScale,
                 colorFilter = colorFilter,
                 highlights = highlights.filter { it.page == currentPage },
-                laserPoint = laserPoint
+                laserPoint = laserPoint,
+                strings = strings,
+                onAddHighlights = onAddHighlights,
+                onAddNoteWithText = onAddNoteWithText
             )
         }
 
@@ -164,6 +176,7 @@ fun PdfPageCanvas(
             DropdownMenuItem(text = { Text(strings.copyPageText) }, onClick = { contextMenuOpen = false; onOpenPageText() })
             DropdownMenuItem(text = { Text(strings.addBookmark) }, onClick = { contextMenuOpen = false; onToggleBookmark() })
             DropdownMenuItem(text = { Text(strings.addNote) }, onClick = { contextMenuOpen = false; onOpenNoteDialog() })
+            DropdownMenuItem(text = { Text(strings.printDocument) }, onClick = { contextMenuOpen = false; onPrintDocument() })
             HorizontalDivider()
             DropdownMenuItem(text = { Text(strings.focusMode) }, onClick = { contextMenuOpen = false; onToggleFocusMode() })
         }
@@ -180,6 +193,9 @@ private fun ContinuousPdfList(
     colorFilter: ColorFilter?,
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
+    strings: DesktopStrings,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit,
     onVisiblePageChange: (Int) -> Unit
 ) {
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0)))
@@ -229,7 +245,10 @@ private fun ContinuousPdfList(
                         effectiveScale = effectiveScale,
                         colorFilter = colorFilter,
                         highlights = highlights.filter { it.page == pageNum },
-                        laserPoint = if (pageNum == currentPage) laserPoint else null
+                        laserPoint = if (pageNum == currentPage) laserPoint else null,
+                        strings = strings,
+                        onAddHighlights = onAddHighlights,
+                        onAddNoteWithText = onAddNoteWithText
                     )
                 }
             }
@@ -254,7 +273,10 @@ private fun SpreadPdfView(
     effectiveScale: Float,
     colorFilter: ColorFilter?,
     highlights: List<DesktopHighlight>,
-    laserPoint: BeamPoint?
+    laserPoint: BeamPoint?,
+    strings: DesktopStrings,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit
 ) {
     val firstPage = if (currentPage % 2 == 1) currentPage else (currentPage - 1).coerceAtLeast(1)
     val secondPage = if (firstPage + 1 <= totalPages) firstPage + 1 else null
@@ -276,7 +298,10 @@ private fun SpreadPdfView(
                     effectiveScale = effectiveScale,
                     colorFilter = colorFilter,
                     highlights = highlights.filter { it.page == firstPage },
-                    laserPoint = if (currentPage == firstPage) laserPoint else null
+                    laserPoint = if (currentPage == firstPage) laserPoint else null,
+                    strings = strings,
+                    onAddHighlights = onAddHighlights,
+                    onAddNoteWithText = onAddNoteWithText
                 )
                 if (secondPage != null) {
                     ProgressivePdfPageCard(
@@ -288,7 +313,10 @@ private fun SpreadPdfView(
                         effectiveScale = effectiveScale,
                         colorFilter = colorFilter,
                         highlights = highlights.filter { it.page == secondPage },
-                        laserPoint = if (currentPage == secondPage) laserPoint else null
+                        laserPoint = if (currentPage == secondPage) laserPoint else null,
+                        strings = strings,
+                        onAddHighlights = onAddHighlights,
+                        onAddNoteWithText = onAddNoteWithText
                     )
                 }
             }
@@ -308,7 +336,10 @@ private fun ProgressivePdfPageCard(
     effectiveScale: Float,
     colorFilter: ColorFilter?,
     highlights: List<DesktopHighlight>,
-    laserPoint: BeamPoint?
+    laserPoint: BeamPoint?,
+    strings: DesktopStrings,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit
 ) {
     var bitmap by remember(filePath, pageNumber) { mutableStateOf<ImageBitmap?>(null) }
     var aspectRatio by remember(filePath, pageNumber) { mutableStateOf(1.414f) }
@@ -349,6 +380,14 @@ private fun ProgressivePdfPageCard(
                 modifier = Modifier.fillMaxWidth()
             )
             PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
+            PdfPageSelectionOverlay(
+                filePath = filePath,
+                pageNumber = pageNumber,
+                strings = strings,
+                onAddHighlights = onAddHighlights,
+                onAddNoteWithText = onAddNoteWithText,
+                modifier = Modifier.matchParentSize()
+            )
         } else {
             Text("$pageNumber", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -363,7 +402,10 @@ private fun SinglePdfPageView(
     effectiveScale: Float,
     colorFilter: ColorFilter?,
     highlights: List<DesktopHighlight>,
-    laserPoint: BeamPoint?
+    laserPoint: BeamPoint?,
+    strings: DesktopStrings,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit
 ) {
     var pageBitmap by remember(filePath, currentPage) { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember(filePath, currentPage) { mutableStateOf(true) }
@@ -393,6 +435,14 @@ private fun SinglePdfPageView(
                 Box(modifier = Modifier.width(pageWidth).shadow(8.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
                     Image(bitmap = img, contentDescription = "Page $currentPage", contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
                     PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
+                    PdfPageSelectionOverlay(
+                        filePath = filePath,
+                        pageNumber = currentPage,
+                        strings = strings,
+                        onAddHighlights = onAddHighlights,
+                        onAddNoteWithText = onAddNoteWithText,
+                        modifier = Modifier.matchParentSize()
+                    )
                 }
             } else if (isLoading) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)

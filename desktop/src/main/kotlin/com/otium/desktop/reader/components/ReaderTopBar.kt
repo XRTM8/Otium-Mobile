@@ -50,6 +50,7 @@ fun ReaderTopBar(
     onOpenJumpDialog: () -> Unit,
     onOpenPageText: () -> Unit,
     onOpenNoteDialog: () -> Unit,
+    onPrintDocument: () -> Unit,
     onEnterFocusMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -158,6 +159,7 @@ fun ReaderTopBar(
                         onClick = onToggleBookmark
                     )
                     ToolbarTipButton(Icons.AutoMirrored.Rounded.NoteAdd, strings.addNote, onClick = onOpenNoteDialog)
+                    ToolbarTipButton(Icons.Rounded.Print, strings.printDocument, onClick = onPrintDocument)
                     ToolbarTipButton(Icons.Rounded.Cast, strings.beamAction, active = beamRunning, onClick = onOpenBeamDialog)
                     ToolbarTipButton(Icons.Rounded.CenterFocusStrong, strings.focusMode, onClick = onEnterFocusMode)
                 }

@@ -120,7 +120,13 @@ data class DesktopStrings(
     val prevMatch: String,
     val collapseSidebar: String,
     val expandSidebar: String,
-    val pagesCountLabel: (Int) -> String
+    val pagesCountLabel: (Int) -> String,
+    val passwordDialogTitle: String,
+    val passwordPlaceholder: String,
+    val passwordWrongError: String,
+    val unlockAction: String,
+    val printDocument: String,
+    val highlightAction: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -241,7 +247,13 @@ val ArabicStrings = DesktopStrings(
     prevMatch = "النتيجة السابقة",
     collapseSidebar = "طي القائمة",
     expandSidebar = "توسيع القائمة",
-    pagesCountLabel = { n -> "$n صفحة" }
+    pagesCountLabel = { n -> "$n صفحة" },
+    passwordDialogTitle = "ملف PDF محمي بكلمة مرور",
+    passwordPlaceholder = "أدخل كلمة المرور",
+    passwordWrongError = "كلمة المرور غير صحيحة، حاول مجدداً",
+    unlockAction = "فتح الملف",
+    printDocument = "طباعة المستند (Ctrl+Shift+P)",
+    highlightAction = "تظليل النص"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -362,7 +374,13 @@ val EnglishStrings = DesktopStrings(
     prevMatch = "Previous Match",
     collapseSidebar = "Collapse Sidebar",
     expandSidebar = "Expand Sidebar",
-    pagesCountLabel = { n -> "$n pages" }
+    pagesCountLabel = { n -> "$n pages" },
+    passwordDialogTitle = "Password Protected PDF",
+    passwordPlaceholder = "Enter password",
+    passwordWrongError = "Incorrect password, please try again",
+    unlockAction = "Unlock",
+    printDocument = "Print Document (Ctrl+Shift+P)",
+    highlightAction = "Highlight Text"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

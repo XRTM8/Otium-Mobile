@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
@@ -18,6 +19,12 @@ data class PdfTocItem(
     val pageNumber: Int,
     val level: Int
 )
+
+sealed interface PdfOpenStatus {
+    data class Ready(val pageCount: Int) : PdfOpenStatus
+    data object PasswordRequired : PdfOpenStatus
+    data object Failed : PdfOpenStatus
+}
 
 object DesktopPdfRenderer {
 
@@ -37,6 +44,7 @@ object DesktopPdfRenderer {
     }
 
     private val aspectRatioCache = HashMap<String, Float>()
+    private val passwordCache = HashMap<String, String>()
 
     private val pageCache = object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
@@ -61,13 +69,33 @@ object DesktopPdfRenderer {
         pageCache[key] = bmp
     }
 
-    private fun obtainDocument(filePath: String): PDDocument? {
+    internal fun obtainDocument(filePath: String): PDDocument? {
         docPool[filePath]?.let { return it }
         val file = File(filePath)
         if (!file.exists()) return null
+        val pwd = passwordCache[filePath]
         return runCatching {
-            PDDocument.load(file).also { docPool[filePath] = it }
+            (if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)).also { docPool[filePath] = it }
         }.getOrNull()
+    }
+
+    suspend fun probeDocument(filePath: String, password: String? = null): PdfOpenStatus = withContext(Dispatchers.IO) {
+        renderMutex.withLock {
+            docPool[filePath]?.let { return@withLock PdfOpenStatus.Ready(it.numberOfPages) }
+            val file = File(filePath)
+            if (!file.exists()) return@withLock PdfOpenStatus.Failed
+            try {
+                val pwd = password ?: passwordCache[filePath]
+                val doc = if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)
+                if (pwd != null) passwordCache[filePath] = pwd
+                docPool[filePath] = doc
+                PdfOpenStatus.Ready(doc.numberOfPages)
+            } catch (_: InvalidPasswordException) {
+                PdfOpenStatus.PasswordRequired
+            } catch (_: Exception) {
+                PdfOpenStatus.Failed
+            }
+        }
     }
 
     suspend fun evictDocument(filePath: String) = withContext(Dispatchers.IO) {

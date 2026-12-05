@@ -68,6 +68,12 @@ class DesktopCoreTests {
         val decodedStroke = BeamCodec.decode(BeamCodec.encode(stroke)) as? BeamMessage.StrokeAdd
         assertEquals("s1", decodedStroke?.id)
         assertEquals(2, decodedStroke?.points?.size)
+
+        val docSync = BeamMessage.DocumentProgressSync(title = "Clean Code", lastPage = 42, bookmarks = listOf(3, 18, 42))
+        val decodedSync = BeamCodec.decode(BeamCodec.encode(docSync)) as? BeamMessage.DocumentProgressSync
+        assertEquals("Clean Code", decodedSync?.title)
+        assertEquals(42, decodedSync?.lastPage)
+        assertEquals(listOf(3, 18, 42), decodedSync?.bookmarks)
     }
 
     @Test

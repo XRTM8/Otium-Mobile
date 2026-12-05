@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
+import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.model.ZoomFitMode
@@ -53,7 +54,9 @@ fun DesktopReaderScreen(
     onPageChange: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
     onAddNote: (Int, String) -> Unit,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onPrintDocument: () -> Unit,
     onSelectViewLayout: (DesktopViewLayout) -> Unit,
     onSelectPageColor: (PageColorMode) -> Unit,
     onOpenBeamDialog: () -> Unit,
@@ -118,6 +121,7 @@ fun DesktopReaderScreen(
                 onOpenJumpDialog = { onShowJumpDialog(true) },
                 onOpenPageText = { showPageTextDialog = true },
                 onOpenNoteDialog = { showNoteDialog = true },
+                onPrintDocument = onPrintDocument,
                 onEnterFocusMode = onToggleFocusMode
             )
         }
@@ -185,6 +189,9 @@ fun DesktopReaderScreen(
                     onOpenPageText = { showPageTextDialog = true },
                     onToggleBookmark = { onToggleBookmark(document.lastPage) },
                     onOpenNoteDialog = { showNoteDialog = true },
+                    onAddHighlights = onAddHighlights,
+                    onAddNoteWithText = onAddNote,
+                    onPrintDocument = onPrintDocument,
                     onToggleFocusMode = onToggleFocusMode,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
@@ -208,6 +215,9 @@ fun DesktopReaderScreen(
                         onOpenPageText = {},
                         onToggleBookmark = {},
                         onOpenNoteDialog = {},
+                        onAddHighlights = {},
+                        onAddNoteWithText = { _, _ -> },
+                        onPrintDocument = {},
                         onToggleFocusMode = onToggleFocusMode,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )

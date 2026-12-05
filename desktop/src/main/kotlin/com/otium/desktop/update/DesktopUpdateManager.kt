@@ -167,7 +167,11 @@ class DesktopUpdateManager {
 
     private fun fetchFeed(): DesktopUpdateInfo? {
         runCatching {
-            val req = Request.Builder().url(feedUrl).build()
+            val freshUrl = "$feedUrl?t=${System.currentTimeMillis()}"
+            val req = Request.Builder()
+                .url(freshUrl)
+                .header("Cache-Control", "no-cache")
+                .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     val json = JsonParser.parseString(resp.body?.string() ?: "").asJsonObject

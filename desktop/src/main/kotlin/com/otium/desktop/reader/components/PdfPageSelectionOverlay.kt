@@ -1,0 +1,161 @@
+package com.otium.desktop.reader.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.rounded.BorderColor
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
+import com.otium.desktop.i18n.DesktopStrings
+import com.otium.desktop.model.DesktopHighlight
+import com.otium.desktop.pdf.PdfTextPositionExtractor
+import com.otium.desktop.pdf.PdfWordBox
+import java.awt.Cursor
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.min
+
+@Composable
+fun PdfPageSelectionOverlay(
+    filePath: String,
+    pageNumber: Int,
+    strings: DesktopStrings,
+    onAddHighlights: (List<DesktopHighlight>) -> Unit,
+    onAddNoteWithText: (Int, String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val clipboard = LocalClipboardManager.current
+    var words by remember(filePath, pageNumber) { mutableStateOf<List<PdfWordBox>>(emptyList()) }
+    var dragStart by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
+    var dragEnd by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
+
+    LaunchedEffect(filePath, pageNumber) {
+        words = PdfTextPositionExtractor.extractWords(filePath, pageNumber)
+    }
+
+    val selectedWords = remember(words, dragStart, dragEnd) {
+        val s = dragStart
+        val e = dragEnd
+        if (s == null || e == null) emptyList()
+        else {
+            val selRect = Rect(min(s.x, e.x), min(s.y, e.y), max(s.x, e.x), max(s.y, e.y))
+            if (selRect.width < 0.008f && selRect.height < 0.008f) emptyList()
+            else words.filter { w ->
+                val wr = Rect(w.xFraction, w.yFraction, w.xFraction + w.wFraction, w.yFraction + w.hFraction)
+                selRect.overlaps(wr)
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .pointerHoverIcon(PointerIcon(Cursor(Cursor.TEXT_CURSOR)))
+            .pointerInput(filePath, pageNumber) {
+                detectDragGestures(
+                    onDragStart = { offset ->
+                        val norm = Offset(
+                            (offset.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                            (offset.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        )
+                        dragStart = norm
+                        dragEnd = norm
+                    },
+                    onDrag = { change, _ ->
+                        change.consume()
+                        dragEnd = Offset(
+                            (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                            (change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        )
+                    }
+                )
+            }
+    ) {
+        if (selectedWords.isNotEmpty()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                selectedWords.forEach { w ->
+                    drawRect(
+                        color = Color(0x503B82F6),
+                        topLeft = Offset(w.xFraction * size.width, w.yFraction * size.height),
+                        size = Size(w.wFraction * size.width, w.hFraction * size.height)
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 8.dp,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    IconButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(selectedWords.joinToString(" ") { it.text }))
+                            dragStart = null; dragEnd = null
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copyAllText, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            val newHighlights = selectedWords.map { w ->
+                                DesktopHighlight(
+                                    id = UUID.randomUUID().toString(),
+                                    page = pageNumber,
+                                    xFraction = w.xFraction,
+                                    yFraction = w.yFraction,
+                                    wFraction = w.wFraction,
+                                    hFraction = w.hFraction
+                                )
+                            }
+                            onAddHighlights(newHighlights)
+                            dragStart = null; dragEnd = null
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.Rounded.BorderColor, contentDescription = strings.highlightAction, tint = Color(0xFFFFB300), modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            onAddNoteWithText(pageNumber, selectedWords.joinToString(" ") { it.text })
+                            dragStart = null; dragEnd = null
+                        },
+                        modifier = Modifier.size(32.dp)
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.addNote, modifier = Modifier.size(16.dp))
+                    }
+                    IconButton(
+                        onClick = { dragStart = null; dragEnd = null },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.cancel, modifier = Modifier.size(14.dp))
+                    }
+                }
+            }
+        }
+    }
+}

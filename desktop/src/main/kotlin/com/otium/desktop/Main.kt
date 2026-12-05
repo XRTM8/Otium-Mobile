@@ -25,10 +25,13 @@ import com.otium.desktop.i18n.stringsFor
 import com.otium.desktop.library.DesktopLibraryScreen
 import com.otium.desktop.model.*
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.DesktopPrintHelper
 import com.otium.desktop.reader.DesktopReaderScreen
+import com.otium.desktop.reader.components.PdfPasswordDialog
 import com.otium.desktop.settings.DesktopSettingsScreen
 import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.store.DesktopLibraryStore
+import com.otium.desktop.store.PdfImportResult
 import com.otium.desktop.ui.CommandPaletteDialog
 import com.otium.desktop.ui.DesktopAppShell
 import com.otium.desktop.ui.DesktopTitleBar
@@ -74,6 +77,8 @@ fun main(args: Array<String>) = application {
     var showSearchBar by remember { mutableStateOf(false) }
     var showBeamDialog by remember { mutableStateOf(false) }
     var showCommandPalette by remember { mutableStateOf(false) }
+    var passwordPromptFile by remember { mutableStateOf<File?>(null) }
+    var passwordRetry by remember { mutableStateOf(false) }
     var isDraggingFile by remember { mutableStateOf(false) }
     var backupNotice by remember { mutableStateOf<String?>(null) }
     var laserPoint by remember { mutableStateOf<BeamPoint?>(null) }
@@ -92,12 +97,15 @@ fun main(args: Array<String>) = application {
         var loadedDocs = store.loadDocuments()
         val argFile = args.firstOrNull()?.let { File(it) }
         if (argFile != null && argFile.exists() && argFile.name.endsWith(".pdf", ignoreCase = true)) {
-            val imported = store.importOrUpdatePdf(argFile, loadedDocs)
-            if (imported != null) {
-                loadedDocs = imported.second
-                openDocIds = listOf(imported.first.id)
-                activeDocId = imported.first.id
-                activeTab = DesktopNavTab.READER
+            when (val imported = store.importOrUpdatePdf(argFile, loadedDocs)) {
+                is PdfImportResult.Success -> {
+                    loadedDocs = imported.documents
+                    openDocIds = listOf(imported.document.id)
+                    activeDocId = imported.document.id
+                    activeTab = DesktopNavTab.READER
+                }
+                is PdfImportResult.PasswordRequired -> passwordPromptFile = imported.file
+                PdfImportResult.Failed -> {}
             }
         } else {
             val validIds = loadedDocs.map { it.id }.toSet()
@@ -180,12 +188,23 @@ fun main(args: Array<String>) = application {
         persistTabs(emptyList(), null)
     }
 
-    fun importFile(file: File) {
+    fun importFile(file: File, password: String? = null) {
         scope.launch {
-            val result = store.importOrUpdatePdf(file, documents)
-            if (result != null) {
-                documents = result.second
-                openDocumentInTab(result.first)
+            when (val result = store.importOrUpdatePdf(file, documents, password)) {
+                is PdfImportResult.Success -> {
+                    passwordPromptFile = null
+                    passwordRetry = false
+                    documents = result.documents
+                    openDocumentInTab(result.document)
+                }
+                is PdfImportResult.PasswordRequired -> {
+                    passwordRetry = password != null
+                    passwordPromptFile = result.file
+                }
+                PdfImportResult.Failed -> {
+                    passwordPromptFile = null
+                    passwordRetry = false
+                }
             }
         }
     }
@@ -205,7 +224,10 @@ fun main(args: Array<String>) = application {
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
         val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
         documents = listOf(updated) + documents.filterNot { it.id == doc.id }
-        if (beamStatus.running) beamHost.broadcast(BeamMessage.PageSync(clamped))
+        if (beamStatus.running) {
+            beamHost.broadcast(BeamMessage.PageSync(clamped))
+            beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks))
+        }
         scope.launch { store.saveDocuments(documents) }
     }
 
@@ -214,6 +236,15 @@ fun main(args: Array<String>) = application {
             when (msg) {
                 is BeamMessage.PageSync -> updatePage(msg.page)
                 is BeamMessage.LaserMove -> laserPoint = if (msg.active) BeamPoint(msg.x, msg.y) else null
+                is BeamMessage.DocumentProgressSync -> {
+                    val target = documents.find { it.title.equals(msg.title, ignoreCase = true) }
+                    if (target != null) {
+                        val mergedMarks = (target.bookmarks + msg.bookmarks).distinct().sorted()
+                        val updated = target.copy(lastPage = msg.lastPage.coerceIn(1, target.totalPages.coerceAtLeast(1)), bookmarks = mergedMarks)
+                        documents = documents.map { if (it.id == target.id) updated else it }
+                        scope.launch { store.saveDocuments(documents) }
+                    }
+                }
                 else -> {}
             }
         }
@@ -253,7 +284,15 @@ fun main(args: Array<String>) = application {
     fun addNote(page: Int, text: String) {
         val doc = activeDoc ?: return
         val note = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = text)
-        documents = documents.map { if (it.id == doc.id) doc.copy(notes = doc.notes + note) else it }
+        val updated = doc.copy(notes = doc.notes + note)
+        documents = documents.map { if (it.id == doc.id) updated else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
+    fun addHighlights(newHighlights: List<DesktopHighlight>) {
+        val doc = activeDoc ?: return
+        val updated = doc.copy(highlights = doc.highlights + newHighlights)
+        documents = documents.map { if (it.id == doc.id) updated else it }
         scope.launch { store.saveDocuments(documents) }
     }
 
@@ -281,6 +320,9 @@ fun main(args: Array<String>) = application {
             if (event.type != KeyEventType.KeyDown) return@Window false
             val isRtl = layoutDirection == LayoutDirection.Rtl
             when {
+                event.isCtrlPressed && event.isShiftPressed && event.key == Key.P -> {
+                    activeDoc?.let { d -> scope.launch { DesktopPrintHelper.printDocument(d.filePath, d.title) } }; true
+                }
                 event.isCtrlPressed && (event.key == Key.K || event.key == Key.P) -> { showCommandPalette = !showCommandPalette; true }
                 event.isCtrlPressed && event.key == Key.O -> { openPdfPicker(); true }
                 event.key == Key.F11 -> { isFullscreen = !isFullscreen; true }
@@ -409,7 +451,9 @@ fun main(args: Array<String>) = application {
                                         onPageChange = ::updatePage,
                                         onToggleBookmark = ::toggleBookmark,
                                         onAddNote = ::addNote,
+                                        onAddHighlights = ::addHighlights,
                                         onDeleteNote = ::deleteNote,
+                                        onPrintDocument = { activeDoc?.let { d -> scope.launch { DesktopPrintHelper.printDocument(d.filePath, d.title) } } },
                                         onSelectViewLayout = { savePrefs(prefs.copy(viewLayout = it)) },
                                         onSelectPageColor = { savePrefs(prefs.copy(pageColorMode = it)) },
                                         onOpenBeamDialog = { if (!beamStatus.running) beamHost.start(); showBeamDialog = true },
@@ -475,6 +519,16 @@ fun main(args: Array<String>) = application {
                         strings = strings,
                         onStopBeam = { beamHost.stop(); laserPoint = null },
                         onDismiss = { showBeamDialog = false }
+                    )
+                }
+
+                passwordPromptFile?.let { targetFile ->
+                    PdfPasswordDialog(
+                        fileName = targetFile.name,
+                        isRetry = passwordRetry,
+                        strings = strings,
+                        onDismiss = { passwordPromptFile = null; passwordRetry = false },
+                        onUnlock = { pwd -> importFile(targetFile, pwd) }
                     )
                 }
             }

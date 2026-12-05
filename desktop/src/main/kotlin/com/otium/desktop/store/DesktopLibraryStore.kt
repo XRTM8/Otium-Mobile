@@ -2,26 +2,39 @@ package com.otium.desktop.store
 
 import com.google.gson.GsonBuilder
 import com.google.gson.reflect.TypeToken
-import com.otium.desktop.model.DesktopDocument
-import com.otium.desktop.model.DesktopPreferences
-import com.otium.desktop.model.DesktopViewLayout
-import com.otium.desktop.model.LibrarySortMode
-import com.otium.desktop.model.LibraryViewMode
-import com.otium.desktop.model.PageColorMode
-import com.otium.desktop.model.ZoomFitMode
+import com.otium.desktop.model.*
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.PdfOpenStatus
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.UUID
+
+sealed interface PdfImportResult {
+    data class Success(val document: DesktopDocument, val documents: List<DesktopDocument>) : PdfImportResult
+    data class PasswordRequired(val file: File) : PdfImportResult
+    data object Failed : PdfImportResult
+}
 
 class DesktopLibraryStore {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val baseDir = File(System.getProperty("user.home"), ".otium-desktop").apply { mkdirs() }
     private val libraryFile = File(baseDir, "library.json")
     private val prefsFile = File(baseDir, "preferences.json")
+
+    private fun writeAtomic(target: File, content: String) {
+        val tmp = File(target.parentFile, "${target.name}.tmp")
+        tmp.writeText(content, Charsets.UTF_8)
+        runCatching {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        }.onFailure {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
 
     suspend fun loadDocuments(): List<DesktopDocument> = withContext(Dispatchers.IO) {
         if (!libraryFile.exists()) return@withContext emptyList()
@@ -45,7 +58,7 @@ class DesktopLibraryStore {
 
     suspend fun saveDocuments(documents: List<DesktopDocument>) = withContext(Dispatchers.IO) {
         runCatching {
-            libraryFile.writeText(gson.toJson(documents))
+            writeAtomic(libraryFile, gson.toJson(documents))
         }
     }
 
@@ -74,33 +87,39 @@ class DesktopLibraryStore {
 
     suspend fun savePreferences(prefs: DesktopPreferences) = withContext(Dispatchers.IO) {
         runCatching {
-            prefsFile.writeText(gson.toJson(prefs))
+            writeAtomic(prefsFile, gson.toJson(prefs))
         }
     }
 
-    suspend fun importOrUpdatePdf(file: File, existing: List<DesktopDocument>): Pair<DesktopDocument, List<DesktopDocument>>? {
-        if (!file.exists() || !file.name.endsWith(".pdf", ignoreCase = true)) return null
+    suspend fun importOrUpdatePdf(
+        file: File,
+        existing: List<DesktopDocument>,
+        password: String? = null
+    ): PdfImportResult {
+        if (!file.exists() || !file.name.endsWith(".pdf", ignoreCase = true)) return PdfImportResult.Failed
         val canonical = file.canonicalPath
+        val status = DesktopPdfRenderer.probeDocument(canonical, password)
+        if (status is PdfOpenStatus.PasswordRequired) return PdfImportResult.PasswordRequired(file)
+        if (status !is PdfOpenStatus.Ready || status.pageCount <= 0) return PdfImportResult.Failed
+
         val already = existing.find { it.filePath.equals(canonical, ignoreCase = true) }
         val now = System.currentTimeMillis()
         if (already != null) {
             val updated = already.copy(lastOpenedEpochMs = now)
-            val newList = (listOf(updated) + existing.filterNot { it.id == already.id })
+            val newList = listOf(updated) + existing.filterNot { it.id == already.id }
             saveDocuments(newList)
-            return updated to newList
+            return PdfImportResult.Success(updated, newList)
         }
-        val pageCount = DesktopPdfRenderer.getPageCount(canonical)
-        if (pageCount <= 0) return null
         val created = DesktopDocument(
             id = UUID.randomUUID().toString(),
             filePath = canonical,
             title = file.nameWithoutExtension,
-            totalPages = pageCount,
+            totalPages = status.pageCount,
             lastPage = 1,
             lastOpenedEpochMs = now
         )
         val newList = listOf(created) + existing
         saveDocuments(newList)
-        return created to newList
+        return PdfImportResult.Success(created, newList)
     }
 }
