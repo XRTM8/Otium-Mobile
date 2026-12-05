@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material3.*
@@ -24,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import java.awt.Desktop
+import java.io.File
 
 @Composable
 fun DocumentGridCard(
@@ -118,6 +121,18 @@ fun DocumentGridCard(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false }
                 ) {
+                    DropdownMenuItem(
+                        text = { Text(strings.openInExplorer) },
+                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            runCatching {
+                                File(document.filePath).parentFile?.let { dir ->
+                                    if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(dir)
+                                }
+                            }
+                        }
+                    )
                     DropdownMenuItem(
                         text = { Text(strings.rename) },
                         leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },

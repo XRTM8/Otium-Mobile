@@ -64,7 +64,20 @@ data class DesktopStrings(
     val searchInDocPlaceholder: String,
     val searchAction: String,
     val searchingLabel: String,
-    val pageShort: (Int) -> String
+    val pageShort: (Int) -> String,
+    val openInExplorer: String,
+    val sortRecent: String,
+    val sortAlpha: String,
+    val tabThumbnails: String,
+    val tabToc: String,
+    val tabBookmarks: String,
+    val noTocAvailable: String,
+    val noBookmarksYet: String,
+    val addBookmark: String,
+    val removeBookmark: String,
+    val viewContinuous: String,
+    val viewSinglePage: String,
+    val fitWidth: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -129,7 +142,20 @@ val ArabicStrings = DesktopStrings(
     searchInDocPlaceholder = "ابحث داخل المستند (يدعم الصرف العربي)...",
     searchAction = "بحث",
     searchingLabel = "جاري البحث...",
-    pageShort = { p -> "ص $p" }
+    pageShort = { p -> "ص $p" },
+    openInExplorer = "عرض في المجلد",
+    sortRecent = "الأحدث",
+    sortAlpha = "أبجدي",
+    tabThumbnails = "الصفحات",
+    tabToc = "الفهرس",
+    tabBookmarks = "العلامات",
+    noTocAvailable = "لا يوجد فهرس مضمن في هذا المستند",
+    noBookmarksYet = "لا توجد علامات مرجعية بعد",
+    addBookmark = "إضافة علامة مرجعية",
+    removeBookmark = "إزالة العلامة المرجعية",
+    viewContinuous = "تمرير مستمر",
+    viewSinglePage = "صفحة بصفحة",
+    fitWidth = "ملاءمة العرض"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -194,7 +220,20 @@ val EnglishStrings = DesktopStrings(
     searchInDocPlaceholder = "Search inside document (Arabic stemming enabled)...",
     searchAction = "Search",
     searchingLabel = "Searching...",
-    pageShort = { p -> "p.$p" }
+    pageShort = { p -> "p.$p" },
+    openInExplorer = "Show in Folder",
+    sortRecent = "Recent",
+    sortAlpha = "A–Z",
+    tabThumbnails = "Pages",
+    tabToc = "Contents",
+    tabBookmarks = "Bookmarks",
+    noTocAvailable = "No table of contents in this PDF",
+    noBookmarksYet = "No bookmarks yet",
+    addBookmark = "Add Bookmark",
+    removeBookmark = "Remove Bookmark",
+    viewContinuous = "Continuous",
+    viewSinglePage = "Single Page",
+    fitWidth = "Fit Width"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

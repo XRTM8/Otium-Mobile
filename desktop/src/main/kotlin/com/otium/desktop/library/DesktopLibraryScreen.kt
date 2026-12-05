@@ -45,66 +45,68 @@ fun DesktopLibraryScreen(
         }
     }
 
-    Column(
-        modifier = modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        LibraryToolbar(
-            strings = strings,
-            query = query,
-            onQueryChange = { query = it },
-            activeFilter = filter,
-            onFilterChange = { filter = it },
-            onOpenPdfPicker = onOpenPdfPicker
-        )
-
-        if (documents.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(56.dp)
-                    )
-                    Text(strings.emptyLibraryTitle, style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        strings.emptyLibrarySubtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        } else {
-            val mostRecent = documents.firstOrNull()
-            if (mostRecent != null && query.isBlank() && filter == LibraryFilter.ALL) {
-                ContinueReadingHero(
-                    document = mostRecent,
-                    strings = strings,
-                    onOpen = onOpenDocument
-                )
-            }
-
-            Text(
-                text = "${strings.recentDocuments} (${filtered.size})",
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onBackground
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier.widthIn(max = 1040.dp).fillMaxSize().padding(horizontal = 32.dp, vertical = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            LibraryToolbar(
+                strings = strings,
+                query = query,
+                onQueryChange = { query = it },
+                activeFilter = filter,
+                onFilterChange = { filter = it },
+                onOpenPdfPicker = onOpenPdfPicker
             )
 
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 320.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(filtered, key = { it.id }) { doc ->
-                    DocumentGridCard(
-                        document = doc,
+            if (documents.isEmpty()) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Text(strings.emptyLibraryTitle, style = MaterialTheme.typography.titleLarge)
+                        Text(
+                            strings.emptyLibrarySubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                val mostRecent = documents.firstOrNull()
+                if (mostRecent != null && query.isBlank() && filter == LibraryFilter.ALL) {
+                    ContinueReadingHero(
+                        document = mostRecent,
                         strings = strings,
-                        onOpen = onOpenDocument,
-                        onRename = { renamingDoc = it },
-                        onDelete = onDeleteDocument
+                        onOpen = onOpenDocument
                     )
+                }
+
+                Text(
+                    text = "${strings.recentDocuments} (${filtered.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 300.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(filtered, key = { it.id }) { doc ->
+                        DocumentGridCard(
+                            document = doc,
+                            strings = strings,
+                            onOpen = onOpenDocument,
+                            onRename = { renamingDoc = it },
+                            onDelete = onDeleteDocument
+                        )
+                    }
                 }
             }
         }

@@ -7,10 +7,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
 import org.apache.pdfbox.text.PDFTextStripper
 import java.io.File
+
+data class PdfTocItem(
+    val title: String,
+    val pageNumber: Int,
+    val level: Int
+)
 
 object DesktopPdfRenderer {
 
@@ -67,6 +74,34 @@ object DesktopPdfRenderer {
                     stripper.endPage = pageNum
                     stripper.getText(doc) ?: ""
                 }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    suspend fun extractOutline(filePath: String): List<PdfTocItem> = withContext(Dispatchers.IO) {
+        val file = File(filePath)
+        if (!file.exists()) return@withContext emptyList()
+        runCatching {
+            PDDocument.load(file).use { doc ->
+                val outline = doc.documentCatalog?.documentOutline ?: return@use emptyList()
+                val items = mutableListOf<PdfTocItem>()
+                fun walk(node: PDOutlineItem?, level: Int) {
+                    var current = node
+                    while (current != null && items.size < 500) {
+                        val destPage = runCatching { current.findDestinationPage(doc) }.getOrNull()
+                        val pageIdx = if (destPage != null) doc.pages.indexOf(destPage) else -1
+                        val title = current.title?.trim().orEmpty()
+                        if (title.isNotEmpty() && pageIdx >= 0) {
+                            items.add(PdfTocItem(title = title, pageNumber = pageIdx + 1, level = level))
+                        }
+                        if (current.hasChildren()) {
+                            walk(current.firstChild, level + 1)
+                        }
+                        current = current.nextSibling
+                    }
+                }
+                walk(outline.firstChild, 0)
+                items
             }
         }.getOrDefault(emptyList())
     }

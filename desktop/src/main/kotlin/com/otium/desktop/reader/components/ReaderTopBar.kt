@@ -25,10 +25,12 @@ fun ReaderTopBar(
     isFullscreen: Boolean,
     showThumbnails: Boolean,
     showSearchBar: Boolean,
+    continuousScroll: Boolean,
     strings: DesktopStrings,
     onBack: () -> Unit,
     onToggleThumbnails: () -> Unit,
     onToggleSearch: () -> Unit,
+    onToggleContinuousScroll: () -> Unit,
     onOpenJumpDialog: () -> Unit,
     onCyclePageColor: () -> Unit,
     onZoomIn: () -> Unit,
@@ -86,6 +88,12 @@ fun ReaderTopBar(
                 IconButton(onClick = onOpenJumpDialog) {
                     Icon(Icons.Rounded.FindInPage, contentDescription = strings.jumpToPage)
                 }
+                FilterChip(
+                    selected = continuousScroll,
+                    onClick = onToggleContinuousScroll,
+                    leadingIcon = { Icon(Icons.Rounded.ViewStream, contentDescription = null, modifier = Modifier.size(16.dp)) },
+                    label = { Text(if (continuousScroll) strings.viewContinuous else strings.viewSinglePage) }
+                )
                 FilterChip(
                     selected = pageColorMode != PageColorMode.NORMAL,
                     onClick = onCyclePageColor,

@@ -29,6 +29,7 @@ import com.otium.desktop.reader.DesktopReaderScreen
 import com.otium.desktop.settings.DesktopSettingsScreen
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.ui.DesktopAppShell
+import com.otium.desktop.ui.DesktopTitleBar
 import com.otium.desktop.update.DesktopUpdateBanner
 import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.desktop.update.DesktopUpdateState
@@ -121,6 +122,14 @@ fun main(args: Array<String>) = application {
         scope.launch { store.saveDocuments(documents) }
     }
 
+    fun toggleBookmark(page: Int) {
+        val doc = activeDoc ?: return
+        val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
+        val updated = doc.copy(bookmarks = updatedMarks.sorted())
+        documents = documents.map { if (it.id == doc.id) updated else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
     val windowState = rememberWindowState(
         size = DpSize(1240.dp, 820.dp),
         placement = if (isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
@@ -143,6 +152,7 @@ fun main(args: Array<String>) = application {
         state = windowState,
         title = strings.appTitle,
         icon = appIcon,
+        undecorated = true,
         onKeyEvent = { event ->
             if (event.type != KeyEventType.KeyDown) return@Window false
             when {
@@ -211,103 +221,131 @@ fun main(args: Array<String>) = application {
                 themeMode = prefs.themeMode,
                 fontFamily = DesktopTajawalFontFamily
             ) {
-                DesktopAppShell(
-                    activeTab = activeTab,
-                    isFullscreen = isFullscreen,
-                    hasActiveDoc = activeDoc != null,
-                    strings = strings,
-                    onTabSelected = { activeTab = it }
-                ) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        DesktopUpdateBanner(
-                            state = updateState,
-                            strings = strings,
-                            onDownload = { info ->
-                                scope.launch {
-                                    updateManager.downloadUpdate(info).collect { updateState = it }
+                Column(modifier = Modifier.fillMaxSize()) {
+                    if (!isFullscreen) {
+                        DesktopTitleBar(
+                            title = strings.appTitle,
+                            subtitle = if (activeTab == DesktopNavTab.READER) activeDoc?.title else null,
+                            appIcon = appIcon,
+                            isMaximized = windowState.placement == WindowPlacement.Maximized,
+                            onMinimize = { windowState.isMinimized = true },
+                            onToggleMaximize = {
+                                windowState.placement = if (windowState.placement == WindowPlacement.Maximized) {
+                                    WindowPlacement.Floating
+                                } else {
+                                    WindowPlacement.Maximized
                                 }
                             },
-                            onInstallAndRestart = { file ->
-                                updateManager.installAndRestart(file)
-                            },
-                            onDismiss = { updateState = DesktopUpdateState.Idle }
+                            onClose = ::exitApplication
                         )
+                    }
 
-                        when (activeTab) {
-                            DesktopNavTab.LIBRARY -> DesktopLibraryScreen(
-                                documents = documents,
+                    DesktopAppShell(
+                        activeTab = activeTab,
+                        isFullscreen = isFullscreen,
+                        hasActiveDoc = activeDoc != null,
+                        appIcon = appIcon,
+                        strings = strings,
+                        onTabSelected = { activeTab = it }
+                    ) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            DesktopUpdateBanner(
+                                state = updateState,
                                 strings = strings,
-                                onOpenDocument = { doc ->
-                                    activeDocId = doc.id
-                                    activeTab = DesktopNavTab.READER
-                                },
-                                onOpenPdfPicker = ::openPdfPicker,
-                                onRenameDocument = { doc, newTitle ->
-                                    documents = documents.map { if (it.id == doc.id) it.copy(title = newTitle) else it }
-                                    scope.launch { store.saveDocuments(documents) }
-                                },
-                                onDeleteDocument = { doc ->
-                                    documents = documents.filterNot { it.id == doc.id }
-                                    if (activeDocId == doc.id) activeDocId = null
-                                    scope.launch { store.saveDocuments(documents) }
-                                },
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            DesktopNavTab.READER -> DesktopReaderScreen(
-                                document = activeDoc,
-                                pageColorMode = prefs.pageColorMode,
-                                zoomScale = prefs.zoomScale,
-                                isFullscreen = isFullscreen,
-                                showJumpDialog = showJumpDialog,
-                                showSearchBar = showSearchBar,
-                                strings = strings,
-                                onBackToLibrary = { activeTab = DesktopNavTab.LIBRARY },
-                                onPageChange = ::updatePage,
-                                onCyclePageColor = {
-                                    val nextMode = when (prefs.pageColorMode) {
-                                        PageColorMode.NORMAL -> PageColorMode.CREAM
-                                        PageColorMode.CREAM -> PageColorMode.DARK
-                                        PageColorMode.DARK -> PageColorMode.NORMAL
-                                    }
-                                    val next = prefs.copy(pageColorMode = nextMode)
-                                    prefs = next
-                                    scope.launch { store.savePreferences(next) }
-                                },
-                                onZoomChange = { newZoom ->
-                                    val next = prefs.copy(zoomScale = newZoom)
-                                    prefs = next
-                                    scope.launch { store.savePreferences(next) }
-                                },
-                                onToggleFullscreen = { isFullscreen = !isFullscreen },
-                                onShowJumpDialog = { showJumpDialog = it },
-                                onShowSearchBar = { showSearchBar = it },
-                                modifier = Modifier.weight(1f)
-                            )
-
-                            DesktopNavTab.SETTINGS -> DesktopSettingsScreen(
-                                themeMode = prefs.themeMode,
-                                languageMode = prefs.languageMode,
-                                currentVersion = updateManager.currentVersion,
-                                updateState = updateState,
-                                strings = strings,
-                                onThemeSelected = { mode ->
-                                    val next = prefs.copy(themeMode = mode)
-                                    prefs = next
-                                    scope.launch { store.savePreferences(next) }
-                                },
-                                onLanguageSelected = { lang ->
-                                    val next = prefs.copy(languageMode = lang)
-                                    prefs = next
-                                    scope.launch { store.savePreferences(next) }
-                                },
-                                onCheckUpdates = {
+                                onDownload = { info ->
                                     scope.launch {
-                                        updateManager.checkForUpdates(silentOnNetworkError = false).collect { updateState = it }
+                                        updateManager.downloadUpdate(info).collect { updateState = it }
                                     }
                                 },
-                                modifier = Modifier.weight(1f)
+                                onInstallAndRestart = { file ->
+                                    updateManager.installAndRestart(file)
+                                },
+                                onDismiss = { updateState = DesktopUpdateState.Idle }
                             )
+
+                            when (activeTab) {
+                                DesktopNavTab.LIBRARY -> DesktopLibraryScreen(
+                                    documents = documents,
+                                    strings = strings,
+                                    onOpenDocument = { doc ->
+                                        activeDocId = doc.id
+                                        activeTab = DesktopNavTab.READER
+                                    },
+                                    onOpenPdfPicker = ::openPdfPicker,
+                                    onRenameDocument = { doc, newTitle ->
+                                        documents = documents.map { if (it.id == doc.id) it.copy(title = newTitle) else it }
+                                        scope.launch { store.saveDocuments(documents) }
+                                    },
+                                    onDeleteDocument = { doc ->
+                                        documents = documents.filterNot { it.id == doc.id }
+                                        if (activeDocId == doc.id) activeDocId = null
+                                        scope.launch { store.saveDocuments(documents) }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                DesktopNavTab.READER -> DesktopReaderScreen(
+                                    document = activeDoc,
+                                    pageColorMode = prefs.pageColorMode,
+                                    zoomScale = prefs.zoomScale,
+                                    isFullscreen = isFullscreen,
+                                    continuousScroll = prefs.continuousScroll,
+                                    showJumpDialog = showJumpDialog,
+                                    showSearchBar = showSearchBar,
+                                    strings = strings,
+                                    onBackToLibrary = { activeTab = DesktopNavTab.LIBRARY },
+                                    onPageChange = ::updatePage,
+                                    onToggleBookmark = ::toggleBookmark,
+                                    onToggleContinuousScroll = {
+                                        val next = prefs.copy(continuousScroll = !prefs.continuousScroll)
+                                        prefs = next
+                                        scope.launch { store.savePreferences(next) }
+                                    },
+                                    onCyclePageColor = {
+                                        val nextMode = when (prefs.pageColorMode) {
+                                            PageColorMode.NORMAL -> PageColorMode.CREAM
+                                            PageColorMode.CREAM -> PageColorMode.DARK
+                                            PageColorMode.DARK -> PageColorMode.NORMAL
+                                        }
+                                        val next = prefs.copy(pageColorMode = nextMode)
+                                        prefs = next
+                                        scope.launch { store.savePreferences(next) }
+                                    },
+                                    onZoomChange = { newZoom ->
+                                        val next = prefs.copy(zoomScale = newZoom)
+                                        prefs = next
+                                        scope.launch { store.savePreferences(next) }
+                                    },
+                                    onToggleFullscreen = { isFullscreen = !isFullscreen },
+                                    onShowJumpDialog = { showJumpDialog = it },
+                                    onShowSearchBar = { showSearchBar = it },
+                                    modifier = Modifier.weight(1f)
+                                )
+
+                                DesktopNavTab.SETTINGS -> DesktopSettingsScreen(
+                                    themeMode = prefs.themeMode,
+                                    languageMode = prefs.languageMode,
+                                    currentVersion = updateManager.currentVersion,
+                                    updateState = updateState,
+                                    strings = strings,
+                                    onThemeSelected = { mode ->
+                                        val next = prefs.copy(themeMode = mode)
+                                        prefs = next
+                                        scope.launch { store.savePreferences(next) }
+                                    },
+                                    onLanguageSelected = { lang ->
+                                        val next = prefs.copy(languageMode = lang)
+                                        prefs = next
+                                        scope.launch { store.savePreferences(next) }
+                                    },
+                                    onCheckUpdates = {
+                                        scope.launch {
+                                            updateManager.checkForUpdates(silentOnNetworkError = false).collect { updateState = it }
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }

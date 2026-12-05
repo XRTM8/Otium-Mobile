@@ -37,149 +37,163 @@ fun DesktopSettingsScreen(
     onCheckUpdates: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(24.dp)
-    ) {
-        Text(
-            text = strings.settingsTitle,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-
-        // Theme Selection Card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = 760.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 32.dp, vertical = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(strings.themeSection, style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                    ThemeOptionCard(
-                        label = strings.themeLight,
-                        bgPreview = Color(0xFFFFFFFF),
-                        accentPreview = Color(0xFF72142B),
-                        selected = themeMode == OtiumThemeMode.LIGHT,
-                        onClick = { onThemeSelected(OtiumThemeMode.LIGHT) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeOptionCard(
-                        label = strings.themeCream,
-                        bgPreview = Color(0xFFFBF7EE),
-                        accentPreview = Color(0xFF72142B),
-                        selected = themeMode == OtiumThemeMode.CREAM,
-                        onClick = { onThemeSelected(OtiumThemeMode.CREAM) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ThemeOptionCard(
-                        label = strings.themeAmoled,
-                        bgPreview = Color(0xFF000000),
-                        accentPreview = Color(0xFFB91C47),
-                        selected = themeMode == OtiumThemeMode.AMOLED,
-                        onClick = { onThemeSelected(OtiumThemeMode.AMOLED) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-        }
+            Text(
+                text = strings.settingsTitle,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
-        // Language Selection Card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(strings.languageSection, style = MaterialTheme.typography.titleMedium)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    FilterChip(
-                        selected = languageMode == OtiumLanguageMode.ARABIC,
-                        onClick = { onLanguageSelected(OtiumLanguageMode.ARABIC) },
-                        label = { Text(strings.langArabic) }
-                    )
-                    FilterChip(
-                        selected = languageMode == OtiumLanguageMode.ENGLISH,
-                        onClick = { onLanguageSelected(OtiumLanguageMode.ENGLISH) },
-                        label = { Text(strings.langEnglish) }
-                    )
-                }
-            }
-        }
-
-        // Keyboard Shortcuts & About
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Icon(Icons.Rounded.Keyboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                    Text(strings.shortcutsTitle, style = MaterialTheme.typography.titleMedium)
-                }
-                Text(
-                    strings.shortcutsBody,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                Text(strings.aboutSection, style = MaterialTheme.typography.titleSmall)
-                Text(
-                    strings.aboutDescription,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        // In-App Updates Card
-        Surface(
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(20.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            // Theme Selection Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Text(strings.themeSection, style = MaterialTheme.typography.titleMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        ThemeOptionCard(
+                            label = strings.themeLight,
+                            bgPreview = Color(0xFFFFFFFF),
+                            surfacePreview = Color(0xFFF6F7F9),
+                            accentPreview = Color(0xFF72142B),
+                            selected = themeMode == OtiumThemeMode.LIGHT,
+                            onClick = { onThemeSelected(OtiumThemeMode.LIGHT) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionCard(
+                            label = strings.themeCream,
+                            bgPreview = Color(0xFFFBF7EE),
+                            surfacePreview = Color(0xFFF4ECE0),
+                            accentPreview = Color(0xFF72142B),
+                            selected = themeMode == OtiumThemeMode.CREAM,
+                            onClick = { onThemeSelected(OtiumThemeMode.CREAM) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ThemeOptionCard(
+                            label = strings.themeAmoled,
+                            bgPreview = Color(0xFF000000),
+                            surfacePreview = Color(0xFF0E0F14),
+                            accentPreview = Color(0xFFB91C47),
+                            selected = themeMode == OtiumThemeMode.AMOLED,
+                            onClick = { onThemeSelected(OtiumThemeMode.AMOLED) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            // Language Selection Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text(strings.updatesSection, style = MaterialTheme.typography.titleMedium)
+                        Icon(Icons.Rounded.Translate, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.languageSection, style = MaterialTheme.typography.titleMedium)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(
+                            selected = languageMode == OtiumLanguageMode.ARABIC,
+                            onClick = { onLanguageSelected(OtiumLanguageMode.ARABIC) },
+                            label = { Text(strings.langArabic) }
+                        )
+                        FilterChip(
+                            selected = languageMode == OtiumLanguageMode.ENGLISH,
+                            onClick = { onLanguageSelected(OtiumLanguageMode.ENGLISH) },
+                            label = { Text(strings.langEnglish) }
+                        )
+                    }
+                }
+            }
+
+            // Keyboard Shortcuts & About
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Rounded.Keyboard, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(strings.shortcutsTitle, style = MaterialTheme.typography.titleMedium)
                     }
                     Text(
-                        strings.currentVersionLabel(currentVersion),
+                        strings.shortcutsBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                    Text(strings.aboutSection, style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        strings.aboutDescription,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    when (updateState) {
-                        is DesktopUpdateState.UpToDate -> Text(
-                            strings.upToDateLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        is DesktopUpdateState.Error -> Text(
-                            updateState.message,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                        else -> {}
-                    }
                 }
+            }
 
-                Button(
-                    onClick = onCheckUpdates,
-                    enabled = updateState !is DesktopUpdateState.Checking && updateState !is DesktopUpdateState.Downloading
+            // In-App Updates Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(if (updateState is DesktopUpdateState.Checking) strings.checkingUpdates else strings.checkForUpdates)
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Icon(Icons.Rounded.SystemUpdateAlt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(strings.updatesSection, style = MaterialTheme.typography.titleMedium)
+                        }
+                        Text(
+                            strings.currentVersionLabel(currentVersion),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        when (updateState) {
+                            is DesktopUpdateState.UpToDate -> Text(
+                                strings.upToDateLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            is DesktopUpdateState.Error -> Text(
+                                updateState.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                            else -> {}
+                        }
+                    }
+
+                    Button(
+                        onClick = onCheckUpdates,
+                        enabled = updateState !is DesktopUpdateState.Checking && updateState !is DesktopUpdateState.Downloading
+                    ) {
+                        Text(if (updateState is DesktopUpdateState.Checking) strings.checkingUpdates else strings.checkForUpdates)
+                    }
                 }
             }
         }
@@ -190,6 +204,7 @@ fun DesktopSettingsScreen(
 private fun ThemeOptionCard(
     label: String,
     bgPreview: Color,
+    surfacePreview: Color,
     accentPreview: Color,
     selected: Boolean,
     onClick: () -> Unit,
@@ -204,27 +219,44 @@ private fun ThemeOptionCard(
         ),
         modifier = modifier.clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(
-                    modifier = Modifier.size(28.dp).clip(CircleShape).background(bgPreview),
-                    contentAlignment = Alignment.Center
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(bgPreview)
+                    .padding(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(modifier = Modifier.size(12.dp).clip(CircleShape).background(accentPreview))
+                    Box(
+                        modifier = Modifier
+                            .width(56.dp)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(surfacePreview)
+                    )
+                    Box(modifier = Modifier.size(16.dp).clip(CircleShape).background(accentPreview))
                 }
-                Text(label, style = MaterialTheme.typography.labelLarge)
             }
-            if (selected) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, style = MaterialTheme.typography.labelLarge)
+                if (selected) {
+                    Icon(
+                        Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

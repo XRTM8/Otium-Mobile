@@ -27,7 +27,8 @@ data class DesktopDocument(
     val title: String,
     val totalPages: Int,
     val lastPage: Int = 1,
-    val lastOpenedEpochMs: Long = System.currentTimeMillis()
+    val lastOpenedEpochMs: Long = System.currentTimeMillis(),
+    val bookmarks: List<Int> = emptyList()
 ) {
     val progressFraction: Float
         get() = if (totalPages > 0) (lastPage.toFloat() / totalPages.toFloat()).coerceIn(0f, 1f) else 0f
@@ -40,5 +41,6 @@ data class DesktopPreferences(
     val themeMode: OtiumThemeMode = OtiumThemeMode.AMOLED,
     val languageMode: OtiumLanguageMode = OtiumLanguageMode.ARABIC,
     val pageColorMode: PageColorMode = PageColorMode.NORMAL,
-    val zoomScale: Float = 1.0f
+    val zoomScale: Float = 1.0f,
+    val continuousScroll: Boolean = true
 )

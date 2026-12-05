@@ -1,9 +1,10 @@
 package com.otium.desktop.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.AutoStories
 import androidx.compose.material.icons.rounded.LocalLibrary
 import androidx.compose.material.icons.rounded.Settings
@@ -11,6 +12,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopNavTab
@@ -20,6 +23,7 @@ fun DesktopAppShell(
     activeTab: DesktopNavTab,
     isFullscreen: Boolean,
     hasActiveDoc: Boolean,
+    appIcon: Painter?,
     strings: DesktopStrings,
     onTabSelected: (DesktopNavTab) -> Unit,
     content: @Composable () -> Unit
@@ -33,16 +37,14 @@ fun DesktopAppShell(
             NavigationRail(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
                 header = {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(vertical = 16.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                            contentDescription = strings.appTitle,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(28.dp)
-                        )
+                    if (appIcon != null) {
+                        Box(modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
+                            Image(
+                                painter = appIcon,
+                                contentDescription = strings.appTitle,
+                                modifier = Modifier.size(34.dp).clip(RoundedCornerShape(9.dp))
+                            )
+                        }
                     }
                 }
             ) {

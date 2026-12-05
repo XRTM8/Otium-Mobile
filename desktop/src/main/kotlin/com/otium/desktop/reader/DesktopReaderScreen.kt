@@ -12,10 +12,10 @@ import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.PageColorMode
+import com.otium.desktop.reader.components.PdfInspectorSidebar
 import com.otium.desktop.reader.components.PdfJumpDialog
 import com.otium.desktop.reader.components.PdfPageCanvas
 import com.otium.desktop.reader.components.PdfSearchBar
-import com.otium.desktop.reader.components.PdfThumbnailsSidebar
 import com.otium.desktop.reader.components.ReaderBottomBar
 import com.otium.desktop.reader.components.ReaderTopBar
 
@@ -25,11 +25,14 @@ fun DesktopReaderScreen(
     pageColorMode: PageColorMode,
     zoomScale: Float,
     isFullscreen: Boolean,
+    continuousScroll: Boolean,
     showJumpDialog: Boolean,
     showSearchBar: Boolean,
     strings: DesktopStrings,
     onBackToLibrary: () -> Unit,
     onPageChange: (Int) -> Unit,
+    onToggleBookmark: (Int) -> Unit,
+    onToggleContinuousScroll: () -> Unit,
     onCyclePageColor: () -> Unit,
     onZoomChange: (Float) -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -63,28 +66,32 @@ fun DesktopReaderScreen(
         return
     }
 
-    var showThumbnails by remember { mutableStateOf(false) }
+    var showInspector by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        ReaderTopBar(
-            document = document,
-            currentPage = document.lastPage,
-            pageColorMode = pageColorMode,
-            zoomScale = zoomScale,
-            isFullscreen = isFullscreen,
-            showThumbnails = showThumbnails,
-            showSearchBar = showSearchBar,
-            strings = strings,
-            onBack = onBackToLibrary,
-            onToggleThumbnails = { showThumbnails = !showThumbnails },
-            onToggleSearch = { onShowSearchBar(!showSearchBar) },
-            onOpenJumpDialog = { onShowJumpDialog(true) },
-            onCyclePageColor = onCyclePageColor,
-            onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
-            onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.6f)) },
-            onResetZoom = { onZoomChange(1.0f) },
-            onToggleFullscreen = onToggleFullscreen
-        )
+        if (!isFullscreen) {
+            ReaderTopBar(
+                document = document,
+                currentPage = document.lastPage,
+                pageColorMode = pageColorMode,
+                zoomScale = zoomScale,
+                isFullscreen = isFullscreen,
+                showThumbnails = showInspector,
+                showSearchBar = showSearchBar,
+                continuousScroll = continuousScroll,
+                strings = strings,
+                onBack = onBackToLibrary,
+                onToggleThumbnails = { showInspector = !showInspector },
+                onToggleSearch = { onShowSearchBar(!showSearchBar) },
+                onToggleContinuousScroll = onToggleContinuousScroll,
+                onOpenJumpDialog = { onShowJumpDialog(true) },
+                onCyclePageColor = onCyclePageColor,
+                onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
+                onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.6f)) },
+                onResetZoom = { onZoomChange(1.0f) },
+                onToggleFullscreen = onToggleFullscreen
+            )
+        }
 
         AnimatedVisibility(visible = showSearchBar) {
             PdfSearchBar(
@@ -95,32 +102,45 @@ fun DesktopReaderScreen(
             )
         }
 
-        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            AnimatedVisibility(visible = showThumbnails) {
-                PdfThumbnailsSidebar(
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                AnimatedVisibility(visible = showInspector && !isFullscreen) {
+                    PdfInspectorSidebar(
+                        filePath = document.filePath,
+                        totalPages = document.totalPages,
+                        currentPage = document.lastPage,
+                        bookmarks = document.bookmarks,
+                        strings = strings,
+                        onSelectPage = onPageChange
+                    )
+                }
+
+                PdfPageCanvas(
                     filePath = document.filePath,
                     totalPages = document.totalPages,
                     currentPage = document.lastPage,
-                    onSelectPage = onPageChange
+                    zoomScale = zoomScale,
+                    pageColorMode = pageColorMode,
+                    continuousScroll = continuousScroll,
+                    onVisiblePageChange = onPageChange,
+                    onZoomChange = onZoomChange,
+                    modifier = Modifier.weight(1f).fillMaxHeight()
                 )
             }
 
-            PdfPageCanvas(
-                filePath = document.filePath,
-                currentPage = document.lastPage,
-                zoomScale = zoomScale,
-                pageColorMode = pageColorMode,
-                onZoomChange = onZoomChange,
-                modifier = Modifier.weight(1f).fillMaxHeight()
-            )
+            if (!isFullscreen) {
+                ReaderBottomBar(
+                    currentPage = document.lastPage,
+                    totalPages = document.totalPages,
+                    isBookmarked = document.lastPage in document.bookmarks,
+                    strings = strings,
+                    onPageSelected = onPageChange,
+                    onOpenJumpDialog = { onShowJumpDialog(true) },
+                    onToggleBookmark = { onToggleBookmark(document.lastPage) },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                )
+            }
         }
-
-        ReaderBottomBar(
-            currentPage = document.lastPage,
-            totalPages = document.totalPages,
-            strings = strings,
-            onPageSelected = onPageChange
-        )
     }
 
     if (showJumpDialog) {
