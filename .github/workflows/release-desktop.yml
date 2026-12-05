@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release Tag (e.g. desktop-v1.0.0)'
+        description: 'Release Tag (e.g. desktop-v2.0.1)'
         required: false
-        default: 'desktop-v1.0.0'
+        default: ''
       release_notes:
         description: 'Release Notes'
         required: false
@@ -53,7 +53,9 @@ jobs:
           $outDir = "release-assets"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           $targetExe = Join-Path $outDir "Otium-Desktop-$version.exe"
+          $setupExe = Join-Path $outDir "Otium-Desktop-Setup.exe"
           Copy-Item $exe.FullName $targetExe -Force
+          Copy-Item $exe.FullName $setupExe -Force
 
           $hash = (Get-FileHash $targetExe -Algorithm SHA256).Hash.ToLower()
           $size = (Get-Item $targetExe).Length
@@ -71,11 +73,22 @@ jobs:
           Set-Content -Path (Join-Path $outDir "latest-desktop.json") -Value $feed -Encoding UTF8
           "TAG=$tag" >> $env:GITHUB_OUTPUT
 
-      - name: Upload Release to GitHub
+      - name: Upload Versioned Desktop Release (Keep Mobile as Latest)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.pkg.outputs.TAG }}
           name: "Otium Desktop ${{ steps.pkg.outputs.TAG }}"
+          make_latest: false
           files: |
-            release-assets/*.exe
+            release-assets/Otium-Desktop-*.exe
+            release-assets/latest-desktop.json
+
+      - name: Update Rolling desktop-latest Channel
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: desktop-latest
+          name: "Otium Desktop (Latest Channel)"
+          make_latest: false
+          files: |
+            release-assets/Otium-Desktop-Setup.exe
             release-assets/latest-desktop.json

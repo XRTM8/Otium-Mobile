@@ -40,8 +40,8 @@ class DesktopUpdateManager {
         .readTimeout(60, TimeUnit.SECONDS)
         .build()
 
-    private val feedUrl = "https://github.com/XRTM8/Otium-Mobile/releases/latest/download/latest-desktop.json"
-    private val apiFallbackUrl = "https://api.github.com/repos/XRTM8/Otium-Mobile/releases/latest"
+    private val feedUrl = "https://github.com/XRTM8/Otium-Mobile/releases/download/desktop-latest/latest-desktop.json"
+    private val apiFallbackUrl = "https://api.github.com/repos/XRTM8/Otium-Mobile/releases?per_page=15"
 
     private val updatesDir = File(System.getProperty("user.home"), ".otium-desktop/updates").apply { mkdirs() }
 
@@ -188,21 +188,27 @@ class DesktopUpdateManager {
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
-            val json = JsonParser.parseString(resp.body?.string() ?: "").asJsonObject
-            val tag = json.get("tag_name")?.asString?.removePrefix("desktop-v")?.removePrefix("v") ?: return null
-            val notes = json.get("body")?.asString ?: ""
-            val assets = json.getAsJsonArray("assets") ?: return null
-            for (elem in assets) {
-                val asset = elem.asJsonObject
-                val name = asset.get("name")?.asString ?: continue
-                if (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".msi", ignoreCase = true)) {
-                    return DesktopUpdateInfo(
-                        version = tag,
-                        notes = notes,
-                        downloadUrl = asset.get("browser_download_url").asString,
-                        sha256 = "",
-                        sizeBytes = asset.get("size")?.asLong ?: 0L
-                    )
+            val releases = JsonParser.parseString(resp.body?.string() ?: "").asJsonArray
+            for (relElem in releases) {
+                val json = relElem.asJsonObject
+                val rawTag = json.get("tag_name")?.asString ?: continue
+                if (!rawTag.startsWith("desktop-v") && rawTag != "desktop-latest") continue
+                val tag = rawTag.removePrefix("desktop-v").removePrefix("v")
+                if (tag == "desktop-latest") continue
+                val notes = json.get("body")?.asString ?: ""
+                val assets = json.getAsJsonArray("assets") ?: continue
+                for (elem in assets) {
+                    val asset = elem.asJsonObject
+                    val name = asset.get("name")?.asString ?: continue
+                    if (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".msi", ignoreCase = true)) {
+                        return DesktopUpdateInfo(
+                            version = tag,
+                            notes = notes,
+                            downloadUrl = asset.get("browser_download_url").asString,
+                            sha256 = "",
+                            sizeBytes = asset.get("size")?.asLong ?: 0L
+                        )
+                    }
                 }
             }
         }

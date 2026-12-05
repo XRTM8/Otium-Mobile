@@ -1,6 +1,18 @@
-# Otium Mobile (Otium Reader)
+# Otium (Mobile & Desktop)
 
-قارئ PDF أصيل، خفيف، وسريع لأندرويد — **100% أوفلاين وبدون أي تتبع**.
+قارئ PDF أصيل، خفيف، وسريع — **100% أوفلاين وبدون أي تتبع**.
+
+## التحميل المباشر (آخر الإصدارات الرسمية)
+
+| المنصة | الإصدار | رابط التحميل المباشر |
+| :--- | :--- | :--- |
+| **Android (الهاتف)** | أحدث إصدار (`Latest`) | [تحميل APK لأندرويد](https://github.com/XRTM8/Otium-Mobile/releases/latest) |
+| **Windows (الحاسب)** | `desktop-latest` | [تحميل Otium-Desktop-Setup.exe](https://github.com/XRTM8/Otium-Mobile/releases/download/desktop-latest/Otium-Desktop-Setup.exe) |
+| **Web (المتصفح)** | نسخة الويب المستقلة | [فتح Otium Web](https://xrtm8.github.io/Otium/) |
+
+> جميع إصدارات الهاتف والحاسب تدعم **التحديث التلقائي من داخل التطبيق** بدون حذف أو إعادة تنصيب.
+
+---
 
 ## المزايا الرئيسية (`v3.6.0`)
 - **محرك قراءة PDF أصيل** مع كاش مقيد بالذاكرة (KB-bounded `LruCache`)، وحفظ نسب أبعاد الصفحات، وتقليب عمودي أو أفقي (RTL/LTR).
