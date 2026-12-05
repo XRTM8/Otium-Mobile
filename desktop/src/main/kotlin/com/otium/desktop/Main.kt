@@ -23,6 +23,7 @@ import com.otium.desktop.i18n.stringsFor
 import com.otium.desktop.library.DesktopLibraryScreen
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopNavTab
+import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.model.DesktopPreferences
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.reader.DesktopReaderScreen
@@ -59,6 +60,7 @@ fun main(args: Array<String>) = application {
     var documents by remember { mutableStateOf<List<DesktopDocument>>(emptyList()) }
     var prefs by remember { mutableStateOf(DesktopPreferences()) }
     var activeTab by remember { mutableStateOf(DesktopNavTab.LIBRARY) }
+    var openDocIds by remember { mutableStateOf<List<String>>(emptyList()) }
     var activeDocId by remember { mutableStateOf<String?>(null) }
     var isFullscreen by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
@@ -73,6 +75,7 @@ fun main(args: Array<String>) = application {
             val imported = store.importOrUpdatePdf(argFile, loadedDocs)
             if (imported != null) {
                 loadedDocs = imported.second
+                openDocIds = listOf(imported.first.id)
                 activeDocId = imported.first.id
                 activeTab = DesktopNavTab.READER
             }
@@ -85,19 +88,36 @@ fun main(args: Array<String>) = application {
         }
     }
 
+    val openDocuments = remember(documents, openDocIds) {
+        openDocIds.mapNotNull { id -> documents.find { it.id == id } }
+    }
     val activeDoc = remember(documents, activeDocId) {
         documents.find { it.id == activeDocId }
     }
     val strings = remember(prefs.languageMode) { stringsFor(prefs.languageMode) }
     val layoutDirection = if (prefs.languageMode == OtiumLanguageMode.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
 
+    fun openDocumentInTab(doc: DesktopDocument) {
+        if (doc.id !in openDocIds) openDocIds = openDocIds + doc.id
+        activeDocId = doc.id
+        activeTab = DesktopNavTab.READER
+    }
+
+    fun closeDocumentTab(doc: DesktopDocument) {
+        val remaining = openDocIds - doc.id
+        openDocIds = remaining
+        if (activeDocId == doc.id) {
+            activeDocId = remaining.lastOrNull()
+            if (activeDocId == null) activeTab = DesktopNavTab.LIBRARY
+        }
+    }
+
     fun importFile(file: File) {
         scope.launch {
             val result = store.importOrUpdatePdf(file, documents)
             if (result != null) {
                 documents = result.second
-                activeDocId = result.first.id
-                activeTab = DesktopNavTab.READER
+                openDocumentInTab(result.first)
             }
         }
     }
@@ -126,6 +146,21 @@ fun main(args: Array<String>) = application {
         val doc = activeDoc ?: return
         val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
         val updated = doc.copy(bookmarks = updatedMarks.sorted())
+        documents = documents.map { if (it.id == doc.id) updated else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
+    fun addNote(page: Int, text: String) {
+        val doc = activeDoc ?: return
+        val note = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = text)
+        val updated = doc.copy(notes = doc.notes + note)
+        documents = documents.map { if (it.id == doc.id) updated else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
+    fun deleteNote(noteId: String) {
+        val doc = activeDoc ?: return
+        val updated = doc.copy(notes = doc.notes.filterNot { it.id == noteId })
         documents = documents.map { if (it.id == doc.id) updated else it }
         scope.launch { store.saveDocuments(documents) }
     }
@@ -170,6 +205,9 @@ fun main(args: Array<String>) = application {
                 }
                 activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.F -> {
                     showSearchBar = !showSearchBar; true
+                }
+                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.W -> {
+                    closeDocumentTab(activeDoc); true
                 }
                 activeTab == DesktopNavTab.READER && activeDoc != null && (event.key == Key.DirectionRight || event.key == Key.PageDown) -> {
                     updatePage(activeDoc.lastPage + 1); true
@@ -267,10 +305,7 @@ fun main(args: Array<String>) = application {
                                 DesktopNavTab.LIBRARY -> DesktopLibraryScreen(
                                     documents = documents,
                                     strings = strings,
-                                    onOpenDocument = { doc ->
-                                        activeDocId = doc.id
-                                        activeTab = DesktopNavTab.READER
-                                    },
+                                    onOpenDocument = ::openDocumentInTab,
                                     onOpenPdfPicker = ::openPdfPicker,
                                     onRenameDocument = { doc, newTitle ->
                                         documents = documents.map { if (it.id == doc.id) it.copy(title = newTitle) else it }
@@ -278,7 +313,7 @@ fun main(args: Array<String>) = application {
                                     },
                                     onDeleteDocument = { doc ->
                                         documents = documents.filterNot { it.id == doc.id }
-                                        if (activeDocId == doc.id) activeDocId = null
+                                        closeDocumentTab(doc)
                                         scope.launch { store.saveDocuments(documents) }
                                     },
                                     modifier = Modifier.weight(1f)
@@ -286,6 +321,7 @@ fun main(args: Array<String>) = application {
 
                                 DesktopNavTab.READER -> DesktopReaderScreen(
                                     document = activeDoc,
+                                    openDocuments = openDocuments,
                                     pageColorMode = prefs.pageColorMode,
                                     zoomScale = prefs.zoomScale,
                                     isFullscreen = isFullscreen,
@@ -294,8 +330,13 @@ fun main(args: Array<String>) = application {
                                     showSearchBar = showSearchBar,
                                     strings = strings,
                                     onBackToLibrary = { activeTab = DesktopNavTab.LIBRARY },
+                                    onSelectTab = ::openDocumentInTab,
+                                    onCloseTab = ::closeDocumentTab,
+                                    onOpenNewPdf = ::openPdfPicker,
                                     onPageChange = ::updatePage,
                                     onToggleBookmark = ::toggleBookmark,
+                                    onAddNote = ::addNote,
+                                    onDeleteNote = ::deleteNote,
                                     onToggleContinuousScroll = {
                                         val next = prefs.copy(continuousScroll = !prefs.continuousScroll)
                                         prefs = next

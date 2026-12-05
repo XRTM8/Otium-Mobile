@@ -155,6 +155,9 @@ private fun ContinuousPdfList(
                     if (bitmap != null) delay(180)
                     val renderDpi = (140f * zoomScale.coerceIn(0.8f, 2.2f))
                     bitmap = DesktopPdfRenderer.renderPage(filePath, index, dpi = renderDpi)
+                    if (index + 1 < totalPages) {
+                        DesktopPdfRenderer.renderPage(filePath, index + 1, dpi = renderDpi)
+                    }
                 }
 
                 Box(

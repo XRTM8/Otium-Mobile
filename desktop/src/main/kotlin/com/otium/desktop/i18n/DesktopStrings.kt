@@ -77,7 +77,16 @@ data class DesktopStrings(
     val removeBookmark: String,
     val viewContinuous: String,
     val viewSinglePage: String,
-    val fitWidth: String
+    val fitWidth: String,
+    val setDefaultPdfApp: String,
+    val setDefaultPdfAppDesc: String,
+    val openWindowsDefaultApps: String,
+    val copyPageText: String,
+    val copyAllText: String,
+    val copiedNotice: String,
+    val addNote: String,
+    val notePlaceholder: String,
+    val notesTitle: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -155,7 +164,16 @@ val ArabicStrings = DesktopStrings(
     removeBookmark = "إزالة العلامة المرجعية",
     viewContinuous = "تمرير مستمر",
     viewSinglePage = "صفحة بصفحة",
-    fitWidth = "ملاءمة العرض"
+    fitWidth = "ملاءمة العرض",
+    setDefaultPdfApp = "التطبيق الافتراضي لملفات PDF",
+    setDefaultPdfAppDesc = "اجعل Otium Desktop قارئك الأساسي لفتح أي ملف PDF من مستكشف ويندوز بنقرة واحدة.",
+    openWindowsDefaultApps = "فتح إعدادات ويندوز",
+    copyPageText = "نسخ وتحديد نص الصفحة",
+    copyAllText = "نسخ الكل",
+    copiedNotice = "تم النسخ إلى الحافظة",
+    addNote = "إضافة ملاحظة",
+    notePlaceholder = "اكتب ملاحظة لهذه الصفحة...",
+    notesTitle = "الملاحظات"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -233,7 +251,16 @@ val EnglishStrings = DesktopStrings(
     removeBookmark = "Remove Bookmark",
     viewContinuous = "Continuous",
     viewSinglePage = "Single Page",
-    fitWidth = "Fit Width"
+    fitWidth = "Fit Width",
+    setDefaultPdfApp = "Default PDF Reader",
+    setDefaultPdfAppDesc = "Set Otium Desktop as your primary app to open any PDF file directly from Windows Explorer.",
+    openWindowsDefaultApps = "Open Default Apps",
+    copyPageText = "Select & Copy Page Text",
+    copyAllText = "Copy All",
+    copiedNotice = "Copied to clipboard",
+    addNote = "Add Note",
+    notePlaceholder = "Write a note for this page...",
+    notesTitle = "Notes"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

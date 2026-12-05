@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val desktopVersion = "2.0.1"
+val desktopVersion = "2.1.0"
 
 kotlin {
     jvmToolchain(17)
@@ -76,6 +76,11 @@ compose.desktop {
                 dirChooser = true
                 iconFile.set(project.file("src/main/resources/icons/otium.ico"))
             }
+            fileAssociation(
+                mimeType = "application/pdf",
+                extension = "pdf",
+                description = "PDF Document"
+            )
         }
     }
 }

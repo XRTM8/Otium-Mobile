@@ -22,8 +22,8 @@ data class PdfTocItem(
 object DesktopPdfRenderer {
 
     private val renderMutex = Mutex()
-    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(24, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 24
+    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 48
     }
     private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(80, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 80
@@ -61,6 +61,20 @@ object DesktopPdfRenderer {
                 }
             }.getOrNull()
         }
+    }
+
+    suspend fun extractPageText(filePath: String, pageNumberOneBased: Int): String = withContext(Dispatchers.IO) {
+        val file = File(filePath)
+        if (!file.exists()) return@withContext ""
+        runCatching {
+            PDDocument.load(file).use { doc ->
+                if (pageNumberOneBased !in 1..doc.numberOfPages) return@use ""
+                PDFTextStripper().apply {
+                    startPage = pageNumberOneBased
+                    endPage = pageNumberOneBased
+                }.getText(doc)?.trim().orEmpty()
+            }
+        }.getOrDefault("")
     }
 
     suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {

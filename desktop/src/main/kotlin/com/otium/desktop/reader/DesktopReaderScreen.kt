@@ -14,14 +14,18 @@ import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.reader.components.PdfInspectorSidebar
 import com.otium.desktop.reader.components.PdfJumpDialog
+import com.otium.desktop.reader.components.PdfNoteDialog
 import com.otium.desktop.reader.components.PdfPageCanvas
+import com.otium.desktop.reader.components.PdfPageTextDialog
 import com.otium.desktop.reader.components.PdfSearchBar
 import com.otium.desktop.reader.components.ReaderBottomBar
+import com.otium.desktop.reader.components.ReaderTabsBar
 import com.otium.desktop.reader.components.ReaderTopBar
 
 @Composable
 fun DesktopReaderScreen(
     document: DesktopDocument?,
+    openDocuments: List<DesktopDocument>,
     pageColorMode: PageColorMode,
     zoomScale: Float,
     isFullscreen: Boolean,
@@ -30,8 +34,13 @@ fun DesktopReaderScreen(
     showSearchBar: Boolean,
     strings: DesktopStrings,
     onBackToLibrary: () -> Unit,
+    onSelectTab: (DesktopDocument) -> Unit,
+    onCloseTab: (DesktopDocument) -> Unit,
+    onOpenNewPdf: () -> Unit,
     onPageChange: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
+    onAddNote: (Int, String) -> Unit,
+    onDeleteNote: (String) -> Unit,
     onToggleContinuousScroll: () -> Unit,
     onCyclePageColor: () -> Unit,
     onZoomChange: (Float) -> Unit,
@@ -58,8 +67,13 @@ fun DesktopReaderScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(onClick = onBackToLibrary) {
-                    Text(strings.navLibrary)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = onOpenNewPdf) {
+                        Text(strings.openPdf)
+                    }
+                    OutlinedButton(onClick = onBackToLibrary) {
+                        Text(strings.navLibrary)
+                    }
                 }
             }
         }
@@ -67,9 +81,20 @@ fun DesktopReaderScreen(
     }
 
     var showInspector by remember { mutableStateOf(false) }
+    var showPageTextDialog by remember { mutableStateOf(false) }
+    var showNoteDialog by remember { mutableStateOf(false) }
 
     Column(modifier = modifier.fillMaxSize()) {
         if (!isFullscreen) {
+            ReaderTabsBar(
+                openDocuments = openDocuments,
+                activeDocId = document.id,
+                strings = strings,
+                onSelectDoc = onSelectTab,
+                onCloseDoc = onCloseTab,
+                onOpenNewPdf = onOpenNewPdf
+            )
+
             ReaderTopBar(
                 document = document,
                 currentPage = document.lastPage,
@@ -85,6 +110,8 @@ fun DesktopReaderScreen(
                 onToggleSearch = { onShowSearchBar(!showSearchBar) },
                 onToggleContinuousScroll = onToggleContinuousScroll,
                 onOpenJumpDialog = { onShowJumpDialog(true) },
+                onOpenPageText = { showPageTextDialog = true },
+                onOpenNoteDialog = { showNoteDialog = true },
                 onCyclePageColor = onCyclePageColor,
                 onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
                 onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.6f)) },
@@ -110,8 +137,10 @@ fun DesktopReaderScreen(
                         totalPages = document.totalPages,
                         currentPage = document.lastPage,
                         bookmarks = document.bookmarks,
+                        notes = document.notes,
                         strings = strings,
-                        onSelectPage = onPageChange
+                        onSelectPage = onPageChange,
+                        onDeleteNote = onDeleteNote
                     )
                 }
 
@@ -152,6 +181,27 @@ fun DesktopReaderScreen(
             onJump = { page ->
                 onPageChange(page)
                 onShowJumpDialog(false)
+            }
+        )
+    }
+
+    if (showPageTextDialog) {
+        PdfPageTextDialog(
+            filePath = document.filePath,
+            pageNumber = document.lastPage,
+            strings = strings,
+            onDismiss = { showPageTextDialog = false }
+        )
+    }
+
+    if (showNoteDialog) {
+        PdfNoteDialog(
+            pageNumber = document.lastPage,
+            strings = strings,
+            onDismiss = { showNoteDialog = false },
+            onSave = { noteText ->
+                onAddNote(document.lastPage, noteText)
+                showNoteDialog = false
             }
         )
     }

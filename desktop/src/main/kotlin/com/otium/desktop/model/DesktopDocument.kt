@@ -21,6 +21,12 @@ enum class PageColorMode {
     DARK
 }
 
+data class DesktopPageNote(
+    val id: String,
+    val page: Int,
+    val text: String
+)
+
 data class DesktopDocument(
     val id: String,
     val filePath: String,
@@ -28,7 +34,8 @@ data class DesktopDocument(
     val totalPages: Int,
     val lastPage: Int = 1,
     val lastOpenedEpochMs: Long = System.currentTimeMillis(),
-    val bookmarks: List<Int> = emptyList()
+    val bookmarks: List<Int> = emptyList(),
+    val notes: List<DesktopPageNote> = emptyList()
 ) {
     val progressFraction: Float
         get() = if (totalPages > 0) (lastPage.toFloat() / totalPages.toFloat()).coerceIn(0f, 1f) else 0f

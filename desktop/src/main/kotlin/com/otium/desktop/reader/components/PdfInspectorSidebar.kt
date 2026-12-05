@@ -9,7 +9,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -20,6 +22,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
+import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.PdfTocItem
 
@@ -31,8 +34,10 @@ fun PdfInspectorSidebar(
     totalPages: Int,
     currentPage: Int,
     bookmarks: List<Int>,
+    notes: List<DesktopPageNote>,
     strings: DesktopStrings,
     onSelectPage: (Int) -> Unit,
+    onDeleteNote: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(InspectorTab.PAGES) }
@@ -129,12 +134,12 @@ fun PdfInspectorSidebar(
                     }
                 }
 
-                InspectorTab.BOOKMARKS -> if (bookmarks.isEmpty()) {
+                InspectorTab.BOOKMARKS -> if (bookmarks.isEmpty() && notes.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Text(strings.noBookmarksYet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(bookmarks.sorted()) { pageNum ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
@@ -144,6 +149,29 @@ fun PdfInspectorSidebar(
                                 Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Icon(Icons.Rounded.Bookmark, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
                                     Text(strings.pageOf(pageNum, totalPages), style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                        if (notes.isNotEmpty()) {
+                            item {
+                                Text(strings.notesTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+                            }
+                            items(notes, key = { it.id }) { note ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onSelectPage(note.page) }
+                                ) {
+                                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.AutoMirrored.Rounded.StickyNote2, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(strings.pageShort(note.page), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                                            Text(note.text, style = MaterialTheme.typography.bodySmall, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                                        }
+                                        IconButton(onClick = { onDeleteNote(note.id) }, modifier = Modifier.size(22.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        }
+                                    }
                                 }
                             }
                         }

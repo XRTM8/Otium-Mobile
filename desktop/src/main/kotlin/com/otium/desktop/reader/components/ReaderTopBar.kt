@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -32,6 +33,8 @@ fun ReaderTopBar(
     onToggleSearch: () -> Unit,
     onToggleContinuousScroll: () -> Unit,
     onOpenJumpDialog: () -> Unit,
+    onOpenPageText: () -> Unit,
+    onOpenNoteDialog: () -> Unit,
     onCyclePageColor: () -> Unit,
     onZoomIn: () -> Unit,
     onZoomOut: () -> Unit,
@@ -87,6 +90,12 @@ fun ReaderTopBar(
                 }
                 IconButton(onClick = onOpenJumpDialog) {
                     Icon(Icons.Rounded.FindInPage, contentDescription = strings.jumpToPage)
+                }
+                IconButton(onClick = onOpenPageText) {
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copyPageText)
+                }
+                IconButton(onClick = onOpenNoteDialog) {
+                    Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.addNote)
                 }
                 FilterChip(
                     selected = continuousScroll,
