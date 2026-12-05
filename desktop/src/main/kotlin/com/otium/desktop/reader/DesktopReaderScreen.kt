@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
+import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.reader.components.PdfInspectorSidebar
 import com.otium.desktop.reader.components.PdfJumpDialog
@@ -21,6 +22,7 @@ import com.otium.desktop.reader.components.PdfSearchBar
 import com.otium.desktop.reader.components.ReaderBottomBar
 import com.otium.desktop.reader.components.ReaderTabsBar
 import com.otium.desktop.reader.components.ReaderTopBar
+import com.otium.shared.protocol.BeamPoint
 
 @Composable
 fun DesktopReaderScreen(
@@ -29,7 +31,9 @@ fun DesktopReaderScreen(
     pageColorMode: PageColorMode,
     zoomScale: Float,
     isFullscreen: Boolean,
-    continuousScroll: Boolean,
+    viewLayout: DesktopViewLayout,
+    beamRunning: Boolean,
+    laserPoint: BeamPoint?,
     showJumpDialog: Boolean,
     showSearchBar: Boolean,
     strings: DesktopStrings,
@@ -41,7 +45,8 @@ fun DesktopReaderScreen(
     onToggleBookmark: (Int) -> Unit,
     onAddNote: (Int, String) -> Unit,
     onDeleteNote: (String) -> Unit,
-    onToggleContinuousScroll: () -> Unit,
+    onCycleViewLayout: () -> Unit,
+    onOpenBeamDialog: () -> Unit,
     onCyclePageColor: () -> Unit,
     onZoomChange: (Float) -> Unit,
     onToggleFullscreen: () -> Unit,
@@ -103,12 +108,14 @@ fun DesktopReaderScreen(
                 isFullscreen = isFullscreen,
                 showThumbnails = showInspector,
                 showSearchBar = showSearchBar,
-                continuousScroll = continuousScroll,
+                viewLayout = viewLayout,
+                beamRunning = beamRunning,
                 strings = strings,
                 onBack = onBackToLibrary,
                 onToggleThumbnails = { showInspector = !showInspector },
                 onToggleSearch = { onShowSearchBar(!showSearchBar) },
-                onToggleContinuousScroll = onToggleContinuousScroll,
+                onCycleViewLayout = onCycleViewLayout,
+                onOpenBeamDialog = onOpenBeamDialog,
                 onOpenJumpDialog = { onShowJumpDialog(true) },
                 onOpenPageText = { showPageTextDialog = true },
                 onOpenNoteDialog = { showNoteDialog = true },
@@ -150,7 +157,9 @@ fun DesktopReaderScreen(
                     currentPage = document.lastPage,
                     zoomScale = zoomScale,
                     pageColorMode = pageColorMode,
-                    continuousScroll = continuousScroll,
+                    viewLayout = viewLayout,
+                    highlights = document.highlights,
+                    laserPoint = laserPoint,
                     onVisiblePageChange = onPageChange,
                     onZoomChange = onZoomChange,
                     modifier = Modifier.weight(1f).fillMaxHeight()

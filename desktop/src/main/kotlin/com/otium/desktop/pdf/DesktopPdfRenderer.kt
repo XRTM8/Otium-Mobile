@@ -22,8 +22,25 @@ data class PdfTocItem(
 object DesktopPdfRenderer {
 
     private val renderMutex = Mutex()
-    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 48
+    private const val MAX_PAGE_CACHE_BYTES = 160L * 1024L * 1024L
+    private var currentCacheBytes = 0L
+    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
+            if (currentCacheBytes > MAX_PAGE_CACHE_BYTES && eldest != null) {
+                currentCacheBytes -= estimateBytes(eldest.value)
+                return true
+            }
+            return false
+        }
+    }
+
+    private fun estimateBytes(bmp: ImageBitmap): Long = bmp.width.toLong() * bmp.height.toLong() * 4L
+
+    private fun putPageCache(key: String, bmp: ImageBitmap) {
+        val old = pageCache.remove(key)
+        if (old != null) currentCacheBytes -= estimateBytes(old)
+        currentCacheBytes += estimateBytes(bmp)
+        pageCache[key] = bmp
     }
     private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(80, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 80
@@ -134,7 +151,7 @@ object DesktopPdfRenderer {
                         if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@use null
                         val renderer = PDFRenderer(doc)
                         val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
-                        buffered.toComposeImageBitmap().also { pageCache[key] = it }
+                        buffered.toComposeImageBitmap().also { putPageCache(key, it) }
                     }
                 }.getOrNull()
             }

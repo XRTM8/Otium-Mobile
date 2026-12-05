@@ -21,10 +21,26 @@ enum class PageColorMode {
     DARK
 }
 
+enum class DesktopViewLayout {
+    CONTINUOUS,
+    SINGLE,
+    SPREAD
+}
+
 data class DesktopPageNote(
     val id: String,
     val page: Int,
     val text: String
+)
+
+data class DesktopHighlight(
+    val id: String,
+    val page: Int,
+    val xFraction: Float,
+    val yFraction: Float,
+    val wFraction: Float,
+    val hFraction: Float,
+    val colorHex: String = "#FFD54F"
 )
 
 data class DesktopDocument(
@@ -35,7 +51,8 @@ data class DesktopDocument(
     val lastPage: Int = 1,
     val lastOpenedEpochMs: Long = System.currentTimeMillis(),
     val bookmarks: List<Int> = emptyList(),
-    val notes: List<DesktopPageNote> = emptyList()
+    val notes: List<DesktopPageNote> = emptyList(),
+    val highlights: List<DesktopHighlight> = emptyList()
 ) {
     val progressFraction: Float
         get() = if (totalPages > 0) (lastPage.toFloat() / totalPages.toFloat()).coerceIn(0f, 1f) else 0f
@@ -49,5 +66,5 @@ data class DesktopPreferences(
     val languageMode: OtiumLanguageMode = OtiumLanguageMode.ARABIC,
     val pageColorMode: PageColorMode = PageColorMode.NORMAL,
     val zoomScale: Float = 1.0f,
-    val continuousScroll: Boolean = true
+    val viewLayout: DesktopViewLayout = DesktopViewLayout.CONTINUOUS
 )

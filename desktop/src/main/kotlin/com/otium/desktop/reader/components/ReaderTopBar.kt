@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
+import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 
 @Composable
@@ -26,12 +27,14 @@ fun ReaderTopBar(
     isFullscreen: Boolean,
     showThumbnails: Boolean,
     showSearchBar: Boolean,
-    continuousScroll: Boolean,
+    viewLayout: DesktopViewLayout,
+    beamRunning: Boolean,
     strings: DesktopStrings,
     onBack: () -> Unit,
     onToggleThumbnails: () -> Unit,
     onToggleSearch: () -> Unit,
-    onToggleContinuousScroll: () -> Unit,
+    onCycleViewLayout: () -> Unit,
+    onOpenBeamDialog: () -> Unit,
     onOpenJumpDialog: () -> Unit,
     onOpenPageText: () -> Unit,
     onOpenNoteDialog: () -> Unit,
@@ -97,11 +100,26 @@ fun ReaderTopBar(
                 IconButton(onClick = onOpenNoteDialog) {
                     Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.addNote)
                 }
+                IconButton(onClick = onOpenBeamDialog) {
+                    Icon(
+                        Icons.Rounded.Cast,
+                        contentDescription = strings.beamAction,
+                        tint = if (beamRunning) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 FilterChip(
-                    selected = continuousScroll,
-                    onClick = onToggleContinuousScroll,
+                    selected = viewLayout != DesktopViewLayout.SINGLE,
+                    onClick = onCycleViewLayout,
                     leadingIcon = { Icon(Icons.Rounded.ViewStream, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                    label = { Text(if (continuousScroll) strings.viewContinuous else strings.viewSinglePage) }
+                    label = {
+                        Text(
+                            when (viewLayout) {
+                                DesktopViewLayout.CONTINUOUS -> strings.viewContinuous
+                                DesktopViewLayout.SINGLE -> strings.viewSinglePage
+                                DesktopViewLayout.SPREAD -> strings.viewSpread
+                            }
+                        )
+                    }
                 )
                 FilterChip(
                     selected = pageColorMode != PageColorMode.NORMAL,

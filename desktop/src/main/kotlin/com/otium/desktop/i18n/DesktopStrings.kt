@@ -86,7 +86,17 @@ data class DesktopStrings(
     val copiedNotice: String,
     val addNote: String,
     val notePlaceholder: String,
-    val notesTitle: String
+    val notesTitle: String,
+    val viewSpread: String,
+    val backupSection: String,
+    val exportBackup: String,
+    val importBackup: String,
+    val backupDone: String,
+    val beamAction: String,
+    val beamDialogTitle: String,
+    val beamDialogSubtitle: String,
+    val beamConnectedLabel: (Int) -> String,
+    val beamStop: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -173,7 +183,17 @@ val ArabicStrings = DesktopStrings(
     copiedNotice = "تم النسخ إلى الحافظة",
     addNote = "إضافة ملاحظة",
     notePlaceholder = "اكتب ملاحظة لهذه الصفحة...",
-    notesTitle = "الملاحظات"
+    notesTitle = "الملاحظات",
+    viewSpread = "صفحتان",
+    backupSection = "النسخ الاحتياطي والمزامنة",
+    exportBackup = "تصدير نسخة احتياطية",
+    importBackup = "استيراد نسخة احتياطية",
+    backupDone = "تمت العملية بنجاح",
+    beamAction = "ربط الهاتف (Beam)",
+    beamDialogTitle = "ربط Otium Mobile عبر الشبكة المحلية",
+    beamDialogSubtitle = "أدخل هذا العنوان في تطبيق الهاتف أو امسحه للتحكم بالصفحات ومؤشر الليزر:",
+    beamConnectedLabel = { n -> "الأجهزة المتصلة: $n" },
+    beamStop = "إيقاف البث"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -260,7 +280,17 @@ val EnglishStrings = DesktopStrings(
     copiedNotice = "Copied to clipboard",
     addNote = "Add Note",
     notePlaceholder = "Write a note for this page...",
-    notesTitle = "Notes"
+    notesTitle = "Notes",
+    viewSpread = "Two Pages",
+    backupSection = "Backup & Cross-Device Sync",
+    exportBackup = "Export Backup",
+    importBackup = "Import Backup",
+    backupDone = "Completed successfully",
+    beamAction = "Beam Link",
+    beamDialogTitle = "Link Otium Mobile over LAN",
+    beamDialogSubtitle = "Connect from your phone using this local Beam address to sync pages & laser:",
+    beamConnectedLabel = { n -> "Connected devices: $n" },
+    beamStop = "Stop Beam"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

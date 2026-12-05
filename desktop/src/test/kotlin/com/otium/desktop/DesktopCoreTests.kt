@@ -1,11 +1,15 @@
 package com.otium.desktop
 
 import com.otium.desktop.model.DesktopDocument
+import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.pdf.OtiumNativeSearch
+import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.shared.protocol.BeamCodec
 import com.otium.shared.protocol.BeamMessage
 import com.otium.shared.protocol.BeamPoint
+import kotlinx.coroutines.runBlocking
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -63,5 +67,34 @@ class DesktopCoreTests {
         val decodedStroke = BeamCodec.decode(BeamCodec.encode(stroke)) as? BeamMessage.StrokeAdd
         assertEquals("s1", decodedStroke?.id)
         assertEquals(2, decodedStroke?.points?.size)
+    }
+
+    @Test
+    fun backupExportAndImportMergesReadingState() = runBlocking {
+        val tempFile = File.createTempFile("otium-backup-test", ".json")
+        try {
+            val source = listOf(
+                DesktopDocument(
+                    id = "1",
+                    filePath = "a.pdf",
+                    title = "Physics",
+                    totalPages = 50,
+                    lastPage = 22,
+                    bookmarks = listOf(5, 19),
+                    notes = listOf(DesktopPageNote("n1", 5, "Key formula"))
+                )
+            )
+            assertTrue(DesktopBackupManager.exportToFile(tempFile, source))
+
+            val target = listOf(
+                DesktopDocument(id = "2", filePath = "b.pdf", title = "Physics", totalPages = 50, lastPage = 1)
+            )
+            val restored = DesktopBackupManager.importFromFile(tempFile, target)
+            assertEquals(22, restored?.first()?.lastPage)
+            assertEquals(listOf(5, 19), restored?.first()?.bookmarks)
+            assertEquals(1, restored?.first()?.notes?.size)
+        } finally {
+            tempFile.delete()
+        }
     }
 }

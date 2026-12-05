@@ -19,21 +19,27 @@ import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import javax.imageio.ImageIO
+import com.otium.desktop.beam.BeamPairingDialog
+import com.otium.desktop.beam.DesktopBeamHost
 import com.otium.desktop.i18n.stringsFor
 import com.otium.desktop.library.DesktopLibraryScreen
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopNavTab
 import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.model.DesktopPreferences
+import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.reader.DesktopReaderScreen
 import com.otium.desktop.settings.DesktopSettingsScreen
+import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.ui.DesktopAppShell
 import com.otium.desktop.ui.DesktopTitleBar
 import com.otium.desktop.update.DesktopUpdateBanner
 import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.desktop.update.DesktopUpdateState
+import com.otium.shared.protocol.BeamMessage
+import com.otium.shared.protocol.BeamPoint
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumTheme
 import kotlinx.coroutines.launch
@@ -56,6 +62,7 @@ fun main(args: Array<String>) = application {
     val store = remember { DesktopLibraryStore() }
     val updateManager = remember { DesktopUpdateManager() }
     val scope = rememberCoroutineScope()
+    val beamHost = remember { DesktopBeamHost(scope) }
 
     var documents by remember { mutableStateOf<List<DesktopDocument>>(emptyList()) }
     var prefs by remember { mutableStateOf(DesktopPreferences()) }
@@ -65,7 +72,11 @@ fun main(args: Array<String>) = application {
     var isFullscreen by remember { mutableStateOf(false) }
     var showJumpDialog by remember { mutableStateOf(false) }
     var showSearchBar by remember { mutableStateOf(false) }
+    var showBeamDialog by remember { mutableStateOf(false) }
+    var backupNotice by remember { mutableStateOf<String?>(null) }
+    var laserPoint by remember { mutableStateOf<BeamPoint?>(null) }
     var updateState by remember { mutableStateOf<DesktopUpdateState>(DesktopUpdateState.Idle) }
+    val beamStatus by beamHost.status.collectAsState()
 
     LaunchedEffect(Unit) {
         prefs = store.loadPreferences()
@@ -139,7 +150,54 @@ fun main(args: Array<String>) = application {
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
         val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
         documents = listOf(updated) + documents.filterNot { it.id == doc.id }
+        if (beamStatus.running) {
+            beamHost.broadcast(BeamMessage.PageSync(clamped))
+        }
         scope.launch { store.saveDocuments(documents) }
+    }
+
+    LaunchedEffect(beamHost) {
+        beamHost.incoming.collect { msg ->
+            when (msg) {
+                is BeamMessage.PageSync -> updatePage(msg.page)
+                is BeamMessage.LaserMove -> laserPoint = if (msg.active) BeamPoint(msg.x, msg.y) else null
+                else -> {}
+            }
+        }
+    }
+
+    fun exportBackup() {
+        val dialog = FileDialog(null as Frame?, strings.exportBackup, FileDialog.SAVE).apply {
+            file = "otium-backup.json"
+            isVisible = true
+        }
+        val dir = dialog.directory
+        val file = dialog.file
+        if (dir != null && file != null) {
+            scope.launch {
+                val ok = DesktopBackupManager.exportToFile(File(dir, file), documents)
+                if (ok) backupNotice = strings.backupDone
+            }
+        }
+    }
+
+    fun importBackup() {
+        val dialog = FileDialog(null as Frame?, strings.importBackup, FileDialog.LOAD).apply {
+            setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
+            isVisible = true
+        }
+        val dir = dialog.directory
+        val file = dialog.file
+        if (dir != null && file != null) {
+            scope.launch {
+                val merged = DesktopBackupManager.importFromFile(File(dir, file), documents)
+                if (merged != null) {
+                    documents = merged
+                    store.saveDocuments(merged)
+                    backupNotice = strings.backupDone
+                }
+            }
+        }
     }
 
     fun toggleBookmark(page: Int) {
@@ -325,7 +383,9 @@ fun main(args: Array<String>) = application {
                                     pageColorMode = prefs.pageColorMode,
                                     zoomScale = prefs.zoomScale,
                                     isFullscreen = isFullscreen,
-                                    continuousScroll = prefs.continuousScroll,
+                                    viewLayout = prefs.viewLayout,
+                                    beamRunning = beamStatus.running,
+                                    laserPoint = laserPoint,
                                     showJumpDialog = showJumpDialog,
                                     showSearchBar = showSearchBar,
                                     strings = strings,
@@ -337,10 +397,19 @@ fun main(args: Array<String>) = application {
                                     onToggleBookmark = ::toggleBookmark,
                                     onAddNote = ::addNote,
                                     onDeleteNote = ::deleteNote,
-                                    onToggleContinuousScroll = {
-                                        val next = prefs.copy(continuousScroll = !prefs.continuousScroll)
+                                    onCycleViewLayout = {
+                                        val nextLayout = when (prefs.viewLayout) {
+                                            DesktopViewLayout.CONTINUOUS -> DesktopViewLayout.SINGLE
+                                            DesktopViewLayout.SINGLE -> DesktopViewLayout.SPREAD
+                                            DesktopViewLayout.SPREAD -> DesktopViewLayout.CONTINUOUS
+                                        }
+                                        val next = prefs.copy(viewLayout = nextLayout)
                                         prefs = next
                                         scope.launch { store.savePreferences(next) }
+                                    },
+                                    onOpenBeamDialog = {
+                                        if (!beamStatus.running) beamHost.start()
+                                        showBeamDialog = true
                                     },
                                     onCyclePageColor = {
                                         val nextMode = when (prefs.pageColorMode) {
@@ -384,12 +453,29 @@ fun main(args: Array<String>) = application {
                                             updateManager.checkForUpdates(silentOnNetworkError = false).collect { updateState = it }
                                         }
                                     },
+                                    onExportBackup = ::exportBackup,
+                                    onImportBackup = ::importBackup,
+                                    backupNotice = backupNotice,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+
+        if (showBeamDialog) {
+            OtiumTheme(themeMode = prefs.themeMode, fontFamily = DesktopTajawalFontFamily) {
+                BeamPairingDialog(
+                    status = beamStatus,
+                    strings = strings,
+                    onStopBeam = {
+                        beamHost.stop()
+                        laserPoint = null
+                    },
+                    onDismiss = { showBeamDialog = false }
+                )
             }
         }
     }

@@ -37,6 +37,9 @@ fun DesktopSettingsScreen(
     onThemeSelected: (OtiumThemeMode) -> Unit,
     onLanguageSelected: (OtiumLanguageMode) -> Unit,
     onCheckUpdates: () -> Unit,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit,
+    backupNotice: String?,
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -233,6 +236,35 @@ fun DesktopSettingsScreen(
                         Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.openWindowsDefaultApps)
+                    }
+                }
+            }
+
+            // Cross-Device Backup Export/Import Card
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(strings.backupSection, style = MaterialTheme.typography.titleMedium)
+                        if (!backupNotice.isNullOrBlank()) {
+                            Text(backupNotice, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onImportBackup) {
+                            Text(strings.importBackup)
+                        }
+                        Button(onClick = onExportBackup) {
+                            Text(strings.exportBackup)
+                        }
                     }
                 }
             }
