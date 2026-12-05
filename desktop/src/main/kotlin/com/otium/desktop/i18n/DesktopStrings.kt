@@ -126,7 +126,8 @@ data class DesktopStrings(
     val passwordWrongError: String,
     val unlockAction: String,
     val printDocument: String,
-    val highlightAction: String
+    val highlightAction: String,
+    val highlightsTitle: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -253,7 +254,8 @@ val ArabicStrings = DesktopStrings(
     passwordWrongError = "كلمة المرور غير صحيحة، حاول مجدداً",
     unlockAction = "فتح الملف",
     printDocument = "طباعة المستند (Ctrl+Shift+P)",
-    highlightAction = "تظليل النص"
+    highlightAction = "تظليل النص",
+    highlightsTitle = "التظليلات"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -380,7 +382,8 @@ val EnglishStrings = DesktopStrings(
     passwordWrongError = "Incorrect password, please try again",
     unlockAction = "Unlock",
     printDocument = "Print Document (Ctrl+Shift+P)",
-    highlightAction = "Highlight Text"
+    highlightAction = "Highlight Text",
+    highlightsTitle = "Highlights"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

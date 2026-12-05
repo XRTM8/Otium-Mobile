@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
@@ -24,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
+import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopPageNote
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.PdfTocItem
@@ -37,10 +39,12 @@ fun PdfInspectorSidebar(
     currentPage: Int,
     bookmarks: List<Int>,
     notes: List<DesktopPageNote>,
+    highlights: List<DesktopHighlight>,
     sidebarWidth: Dp,
     strings: DesktopStrings,
     onSelectPage: (Int) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onDeleteHighlight: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(InspectorTab.PAGES) }
@@ -156,7 +160,7 @@ fun PdfInspectorSidebar(
                     }
                 }
 
-                InspectorTab.NOTES -> if (notes.isEmpty()) {
+                InspectorTab.NOTES -> if (notes.isEmpty() && highlights.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
                         Text(strings.noNotesYet, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
@@ -176,6 +180,26 @@ fun PdfInspectorSidebar(
                                     }
                                     IconButton(onClick = { onDeleteNote(note.id) }, modifier = Modifier.size(22.dp)) {
                                         Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                    }
+                                }
+                            }
+                        }
+                        if (highlights.isNotEmpty()) {
+                            item {
+                                Text(strings.highlightsTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
+                            }
+                            items(highlights, key = { it.id }) { hl ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable { onSelectPage(hl.page) }
+                                ) {
+                                    Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(Icons.Rounded.BorderColor, contentDescription = null, tint = androidx.compose.ui.graphics.Color(0xFFFFB300), modifier = Modifier.size(15.dp))
+                                        Text(strings.pageOf(hl.page, totalPages), style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                        IconButton(onClick = { onDeleteHighlight(hl.id) }, modifier = Modifier.size(22.dp)) {
+                                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(14.dp))
+                                        }
                                     }
                                 }
                             }

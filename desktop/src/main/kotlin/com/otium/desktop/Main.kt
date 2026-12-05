@@ -302,6 +302,12 @@ fun main(args: Array<String>) = application {
         scope.launch { store.saveDocuments(documents) }
     }
 
+    fun deleteHighlight(highlightId: String) {
+        val doc = activeDoc ?: return
+        documents = documents.map { if (it.id == doc.id) doc.copy(highlights = doc.highlights.filterNot { h -> h.id == highlightId }) else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
     val appIcon = remember {
         runCatching {
             DesktopLibraryStore::class.java.classLoader.getResourceAsStream("icons/otium.png")?.use { stream ->
@@ -453,6 +459,7 @@ fun main(args: Array<String>) = application {
                                         onAddNote = ::addNote,
                                         onAddHighlights = ::addHighlights,
                                         onDeleteNote = ::deleteNote,
+                                        onDeleteHighlight = ::deleteHighlight,
                                         onPrintDocument = { activeDoc?.let { d -> scope.launch { DesktopPrintHelper.printDocument(d.filePath, d.title) } } },
                                         onSelectViewLayout = { savePrefs(prefs.copy(viewLayout = it)) },
                                         onSelectPageColor = { savePrefs(prefs.copy(pageColorMode = it)) },

@@ -56,6 +56,7 @@ fun DesktopReaderScreen(
     onAddNote: (Int, String) -> Unit,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onDeleteHighlight: (String) -> Unit,
     onPrintDocument: () -> Unit,
     onSelectViewLayout: (DesktopViewLayout) -> Unit,
     onSelectPageColor: (PageColorMode) -> Unit,
@@ -150,10 +151,12 @@ fun DesktopReaderScreen(
                             currentPage = document.lastPage,
                             bookmarks = document.bookmarks,
                             notes = document.notes,
+                            highlights = document.highlights,
                             sidebarWidth = inspectorWidthDp.dp,
                             strings = strings,
                             onSelectPage = onPageChange,
-                            onDeleteNote = onDeleteNote
+                            onDeleteNote = onDeleteNote,
+                            onDeleteHighlight = onDeleteHighlight
                         )
                         Box(
                             modifier = Modifier

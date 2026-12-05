@@ -2,7 +2,16 @@ package com.otium.desktop
 
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopPageNote
+import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.OtiumNativeSearch
+import com.otium.desktop.pdf.PdfOpenStatus
+import com.otium.desktop.pdf.PdfTextPositionExtractor
+import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.pdmodel.PDPage
+import org.apache.pdfbox.pdmodel.PDPageContentStream
+import org.apache.pdfbox.pdmodel.encryption.AccessPermission
+import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import org.apache.pdfbox.pdmodel.font.PDType1Font
 import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.update.DesktopUpdateManager
@@ -128,6 +137,49 @@ class DesktopCoreTests {
             assertTrue(docs.first().highlights.isEmpty())
         } finally {
             tempPdf.delete()
+        }
+    }
+
+    @Test
+    fun realPdfWordExtractionAndPasswordUnlockWork() = runBlocking {
+        val plainPdf = File.createTempFile("otium-plain", ".pdf")
+        val lockedPdf = File.createTempFile("otium-locked", ".pdf")
+        try {
+            PDDocument().use { doc ->
+                val page = PDPage()
+                doc.addPage(page)
+                PDPageContentStream(doc, page).use { cs ->
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA, 14f)
+                    cs.newLineAtOffset(72f, 700f)
+                    cs.showText("Hello Otium Desktop Reader")
+                    cs.endText()
+                }
+                doc.save(plainPdf)
+            }
+
+            val status = DesktopPdfRenderer.probeDocument(plainPdf.absolutePath)
+            assertEquals(PdfOpenStatus.Ready(1), status)
+
+            val words = PdfTextPositionExtractor.extractWords(plainPdf.absolutePath, 1)
+            assertTrue("Expected extracted words, got ${words.size}", words.size >= 4)
+            assertTrue(words.any { it.text.contains("Otium") })
+            assertTrue(words.all { it.xFraction in 0f..1f && it.yFraction in 0f..1f })
+
+            PDDocument().use { doc ->
+                doc.addPage(PDPage())
+                val policy = StandardProtectionPolicy("owner123", "secret456", AccessPermission())
+                doc.protect(policy)
+                doc.save(lockedPdf)
+            }
+
+            assertEquals(PdfOpenStatus.PasswordRequired, DesktopPdfRenderer.probeDocument(lockedPdf.absolutePath))
+            assertEquals(PdfOpenStatus.Ready(1), DesktopPdfRenderer.probeDocument(lockedPdf.absolutePath, "secret456"))
+        } finally {
+            DesktopPdfRenderer.evictDocument(plainPdf.absolutePath)
+            DesktopPdfRenderer.evictDocument(lockedPdf.absolutePath)
+            plainPdf.delete()
+            lockedPdf.delete()
         }
     }
 }

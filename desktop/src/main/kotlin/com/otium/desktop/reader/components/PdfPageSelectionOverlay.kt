@@ -54,13 +54,30 @@ fun PdfPageSelectionOverlay(
     val selectedWords = remember(words, dragStart, dragEnd) {
         val s = dragStart
         val e = dragEnd
-        if (s == null || e == null) emptyList()
+        if (s == null || e == null || words.isEmpty()) emptyList()
         else {
-            val selRect = Rect(min(s.x, e.x), min(s.y, e.y), max(s.x, e.x), max(s.y, e.y))
-            if (selRect.width < 0.008f && selRect.height < 0.008f) emptyList()
-            else words.filter { w ->
-                val wr = Rect(w.xFraction, w.yFraction, w.xFraction + w.wFraction, w.yFraction + w.hFraction)
-                selRect.overlaps(wr)
+            val dist = kotlin.math.hypot((e.x - s.x).toDouble(), (e.y - s.y).toDouble())
+            if (dist < 0.008) emptyList()
+            else {
+                fun nearestIdx(pt: Offset): Int {
+                    var bestIdx = 0
+                    var bestDist = Float.MAX_VALUE
+                    words.forEachIndexed { idx, w ->
+                        val cx = w.xFraction + w.wFraction * 0.5f
+                        val cy = w.yFraction + w.hFraction * 0.5f
+                        val dx = cx - pt.x
+                        val dy = (cy - pt.y) * 2.2f
+                        val d = dx * dx + dy * dy
+                        if (d < bestDist) {
+                            bestDist = d
+                            bestIdx = idx
+                        }
+                    }
+                    return bestIdx
+                }
+                val i1 = nearestIdx(s)
+                val i2 = nearestIdx(e)
+                words.subList(min(i1, i2), max(i1, i2) + 1)
             }
         }
     }

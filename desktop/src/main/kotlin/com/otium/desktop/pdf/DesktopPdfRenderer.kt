@@ -69,6 +69,8 @@ object DesktopPdfRenderer {
         pageCache[key] = bmp
     }
 
+    internal fun getPassword(filePath: String): String? = passwordCache[filePath]
+
     internal fun obtainDocument(filePath: String): PDDocument? {
         docPool[filePath]?.let { return it }
         val file = File(filePath)
