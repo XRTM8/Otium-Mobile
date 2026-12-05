@@ -1,10 +1,13 @@
 package com.otium.lab.pdf.components
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,7 +15,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -34,6 +37,11 @@ fun TocHighlightsList(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    var selectedColorFilter by remember { mutableStateOf<Long?>(null) }
+    val distinctColors = remember(highlights) { highlights.map { it.colorArgb }.distinct() }
+    val visibleHighlights = remember(highlights, selectedColorFilter) {
+        if (selectedColorFilter == null) highlights else highlights.filter { it.colorArgb == selectedColorFilter }
+    }
 
     fun exportMarkdown() {
         val sb = StringBuilder()
@@ -66,7 +74,7 @@ fun TocHighlightsList(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = stringResource(R.string.highlights_header_count, highlights.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(text = stringResource(R.string.highlights_header_count, visibleHighlights.size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 TextButton(onClick = ::exportMarkdown, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
                     Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -74,8 +82,40 @@ fun TocHighlightsList(
                 }
             }
 
+            if (distinctColors.size > 1) {
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    item {
+                        FilterChip(
+                            selected = selectedColorFilter == null,
+                            onClick = { selectedColorFilter = null },
+                            label = { Text(stringResource(R.string.filter_all_colors), style = MaterialTheme.typography.labelSmall) },
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                    }
+                    items(distinctColors) { colorArgb ->
+                        val isSel = selectedColorFilter == colorArgb
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(Color(colorArgb))
+                                .border(
+                                    width = if (isSel) 2.5.dp else 1.dp,
+                                    color = if (isSel) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = CircleShape
+                                )
+                                .clickable { selectedColorFilter = if (isSel) null else colorArgb }
+                        )
+                    }
+                }
+            }
+
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 12.dp)) {
-                items(highlights, key = { it.id }) { h ->
+                items(visibleHighlights, key = { it.id }) { h ->
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,

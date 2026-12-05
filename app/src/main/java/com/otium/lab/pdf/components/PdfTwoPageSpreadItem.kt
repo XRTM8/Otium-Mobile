@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.*
@@ -31,6 +32,10 @@ fun PdfTwoPageSpreadItem(
     selectedPage: Int,
     searchQuery: String,
     renderTargetWidth: Int,
+    zoomScale: Float = 1f,
+    zoomOffsetX: Float = 0f,
+    zoomOffsetY: Float = 0f,
+    viewportSize: IntSize = IntSize.Zero,
     isSelectionModeActive: Boolean,
     isInkModeActive: Boolean,
     inkColorArgb: Long,
@@ -38,6 +43,7 @@ fun PdfTwoPageSpreadItem(
     isInkEraserActive: Boolean = false,
     cropMargins: Boolean,
     contrastLevel: Float = 1.0f,
+    pageRotations: Map<Int, Int> = emptyMap(),
     onSelectSpans: (Int, List<PdfTextSpan>) -> Unit,
     onTapHighlight: (PdfHighlight) -> Unit,
     onClearSelection: () -> Unit,
@@ -72,6 +78,10 @@ fun PdfTwoPageSpreadItem(
                 searchQuery = searchQuery,
                 pageSearchMatches = matchesByPage[leftPage] ?: emptyList(),
                 renderTargetWidth = (renderTargetWidth / 2).coerceAtLeast(720),
+                zoomScale = zoomScale,
+                zoomOffsetX = zoomOffsetX,
+                zoomOffsetY = zoomOffsetY,
+                viewportSize = viewportSize,
                 isSelectionModeActive = isSelectionModeActive,
                 isInkModeActive = isInkModeActive,
                 inkColorArgb = inkColorArgb,
@@ -79,6 +89,7 @@ fun PdfTwoPageSpreadItem(
                 isInkEraserActive = isInkEraserActive,
                 cropMargins = cropMargins,
                 contrastLevel = contrastLevel,
+                rotationDegrees = pageRotations[leftPage] ?: 0,
                 onSelectSpans = { spans -> onSelectSpans(leftPage, spans) },
                 onTapHighlight = onTapHighlight,
                 onClearSelection = onClearSelection,
@@ -103,6 +114,10 @@ fun PdfTwoPageSpreadItem(
                     searchQuery = searchQuery,
                     pageSearchMatches = matchesByPage[rightPage] ?: emptyList(),
                     renderTargetWidth = (renderTargetWidth / 2).coerceAtLeast(720),
+                    zoomScale = zoomScale,
+                    zoomOffsetX = zoomOffsetX,
+                    zoomOffsetY = zoomOffsetY,
+                    viewportSize = viewportSize,
                     isSelectionModeActive = isSelectionModeActive,
                     isInkModeActive = isInkModeActive,
                     inkColorArgb = inkColorArgb,
@@ -110,6 +125,7 @@ fun PdfTwoPageSpreadItem(
                     isInkEraserActive = isInkEraserActive,
                     cropMargins = cropMargins,
                     contrastLevel = contrastLevel,
+                    rotationDegrees = pageRotations[rightPage] ?: 0,
                     onSelectSpans = { spans -> onSelectSpans(rightPage, spans) },
                     onTapHighlight = onTapHighlight,
                     onClearSelection = onClearSelection,

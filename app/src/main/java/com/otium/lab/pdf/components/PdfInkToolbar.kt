@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoFixNormal
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -50,6 +51,7 @@ fun PdfInkToolbar(
     onToggleEraser: () -> Unit = {},
     onUndo: () -> Unit,
     onRedo: () -> Unit = {},
+    onClearPage: () -> Unit = {},
     onDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -129,6 +131,14 @@ fun PdfInkToolbar(
                         imageVector = Icons.AutoMirrored.Rounded.Redo,
                         contentDescription = stringResource(R.string.ink_redo),
                         tint = if (canRedo) MaterialTheme.colorScheme.inverseOnSurface else MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.3f),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                IconButton(onClick = onClearPage, enabled = canUndo, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteSweep,
+                        contentDescription = stringResource(R.string.clear_page_ink),
+                        tint = if (canUndo) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.3f),
                         modifier = Modifier.size(18.dp)
                     )
                 }

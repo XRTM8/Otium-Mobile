@@ -9,7 +9,7 @@ import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -20,10 +20,13 @@ import com.otium.lab.R
 
 @Composable
 fun BackupRestoreCard(
-    onExportBackup: () -> Unit,
+    onExportJsonBackup: () -> Unit,
+    onExportZipBackup: () -> Unit,
     onImportBackup: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showExportMenu by remember { mutableStateOf(false) }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -46,14 +49,29 @@ fun BackupRestoreCard(
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilledTonalButton(
-                    onClick = onExportBackup,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = stringResource(R.string.backup_export_btn), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Box(modifier = Modifier.weight(1f)) {
+                    FilledTonalButton(
+                        onClick = { showExportMenu = true },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = stringResource(R.string.backup_export_btn), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    }
+                    DropdownMenu(
+                        expanded = showExportMenu,
+                        onDismissRequest = { showExportMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.backup_export_zip)) },
+                            onClick = { showExportMenu = false; onExportZipBackup() }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.backup_export_db)) },
+                            onClick = { showExportMenu = false; onExportJsonBackup() }
+                        )
+                    }
                 }
                 OutlinedButton(
                     onClick = onImportBackup,

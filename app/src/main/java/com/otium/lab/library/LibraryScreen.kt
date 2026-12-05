@@ -36,6 +36,8 @@ fun LibraryScreen(
     var documentToRelink by remember { mutableStateOf<StoredDocument?>(null) }
     var showBatchFolderDialog by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showMergeOrderDialog by remember { mutableStateOf(false) }
+    var folderToManage by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = uiState.selectedUris.isNotEmpty()) { viewModel.clearSelection() }
 
@@ -164,13 +166,7 @@ fun LibraryScreen(
                     onClearSelection = viewModel::clearSelection,
                     onSelectAll = { viewModel.selectAll(filtered.map { it.uriString }) },
                     onBatchFolder = { showBatchFolderDialog = true },
-                    onMergeSelected = {
-                        viewModel.mergeSelected(context) { res ->
-                            val msg = if (res.isSuccess) context.getString(R.string.merge_success)
-                            else context.getString(R.string.merge_failed, res.exceptionOrNull()?.localizedMessage ?: "")
-                            scope.launch { snackbarHostState.showSnackbar(msg) }
-                        }
-                    },
+                    onMergeSelected = { showMergeOrderDialog = true },
                     onDeleteSelected = { showBatchDeleteConfirm = true }
                 )
             }
@@ -191,7 +187,9 @@ fun LibraryScreen(
                 onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder,
+                onManageFolder = { folderToManage = it },
                 onSelectSortMode = viewModel::selectSortMode, onClearFilters = viewModel::clearFilters,
+                onRefresh = { viewModel.refreshLibrary(context) },
                 onCleanupDeadLinks = onCleanup, onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }
             )
         } else {
@@ -200,7 +198,9 @@ fun LibraryScreen(
                 onToggleSearch = viewModel::toggleSearchExpanded, onToggleGridView = viewModel::toggleGridView, onQueryChange = viewModel::setSearchQuery,
                 onOpenPdfPicker = { openPdfLauncher.launch(arrayOf("application/pdf")) }, onOpenSettings = onOpenSettings,
                 onSelectFilter = viewModel::selectFilter, onSelectFolder = viewModel::selectFolder,
+                onManageFolder = { folderToManage = it },
                 onSelectSortMode = viewModel::selectSortMode, onClearFilters = viewModel::clearFilters,
+                onRefresh = { viewModel.refreshLibrary(context) },
                 onCleanupDeadLinks = onCleanup, onOpenPdf = { onOpenPdf(it.uri, it.title) }, renderCard = { d, m -> renderCard(d, m) }
             )
         }
@@ -268,6 +268,37 @@ fun LibraryScreen(
                 dismissButton = {
                     TextButton(onClick = { showBatchDeleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
                 }
+            )
+        }
+        if (showMergeOrderDialog) {
+            val selectedDocs = uiState.documents.filter { it.uriString in uiState.selectedUris }
+            MergeOrderDialog(
+                initialDocs = selectedDocs,
+                onConfirm = { ordered, name ->
+                    showMergeOrderDialog = false
+                    viewModel.mergeOrdered(context, ordered, name) { res ->
+                        val msg = if (res.isSuccess) context.getString(R.string.merge_success)
+                        else context.getString(R.string.merge_failed, res.exceptionOrNull()?.localizedMessage ?: "")
+                        scope.launch { snackbarHostState.showSnackbar(msg) }
+                    }
+                },
+                onDismiss = { showMergeOrderDialog = false }
+            )
+        }
+        folderToManage?.let { folder ->
+            FolderManageDialog(
+                folderName = folder,
+                onRename = { newName ->
+                    folderToManage = null
+                    viewModel.renameFolder(folder, newName)
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
+                },
+                onRemoveFolder = {
+                    folderToManage = null
+                    viewModel.renameFolder(folder, "")
+                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
+                },
+                onDismiss = { folderToManage = null }
             )
         }
     }

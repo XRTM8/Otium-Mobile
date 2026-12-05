@@ -27,6 +27,7 @@ import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.PdfOpenException
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.store.PdfPasswordStore
 import com.otium.lab.pdf.text.PdfBackgroundIndexer
 import com.otium.lab.pdf.text.PdfOutlineExtractor
 import com.otium.lab.pdf.text.PdfSearchEngine
@@ -95,6 +96,14 @@ class PdfViewerState(
     var lockHorizontalPan by mutableStateOf(false)
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
+    var pageRotations by mutableStateOf<Map<Int, Int>>(emptyMap())
+    var previousJumpPage by mutableStateOf<Int?>(null)
+
+    fun rotatePage90(pageIndex: Int) {
+        val current = pageRotations[pageIndex] ?: 0
+        val next = (current + 90) % 360
+        pageRotations = if (next == 0) pageRotations - pageIndex else pageRotations + (pageIndex to next)
+    }
 
     var savedPage by mutableIntStateOf(1)
     var savedOffset by mutableIntStateOf(0)
@@ -373,6 +382,19 @@ class PdfViewerState(
             }
         }
     }
+
+    fun clearPageInk(scope: CoroutineScope, pageIndex: Int) {
+        val pageStrokes = allInkStrokes.filter { it.pageIndex == pageIndex }
+        if (pageStrokes.isEmpty()) return
+        inkUndoStack = inkUndoStack + InkHistoryEntry(deleted = pageStrokes, added = emptyList())
+        inkRedoStack = emptyList()
+        scope.launch {
+            allInkStrokes = withContext(Dispatchers.IO) {
+                pageStrokes.forEach { inkAnnotationStore.deleteStroke(it.id) }
+                inkAnnotationStore.getAllStrokes(activeUri)
+            }
+        }
+    }
 }
 
 @Composable
@@ -398,6 +420,7 @@ fun rememberPdfViewerState(
         }
     )
 
+    val passwordStore = remember(context) { PdfPasswordStore(context) }
     val state = remember(uri) {
         PdfViewerState(
             uri = uri,
@@ -411,6 +434,7 @@ fun rememberPdfViewerState(
             listState = listState,
             pagerState = pagerState
         ).apply {
+            pdfPassword = passwordStore.getPassword(uri)
             readingLayout = if (themePreferences.defaultHorizontalLayout.value) ReadingLayout.HORIZONTAL else ReadingLayout.VERTICAL
             isHorizontalRtl = layoutDir == LayoutDirection.Rtl
             pageColorMode = when (themePreferences.currentTheme.value) {
@@ -533,6 +557,9 @@ fun rememberPdfViewerState(
             state.showResumePill = lastPage > 1
             state.isLoaded = true
         } catch (e: PdfOpenException) {
+            if (e is PdfOpenException.InvalidPassword) {
+                passwordStore.clearPassword(state.activeUri)
+            }
             state.openError = e
             state.errorMessage = when (e) {
                 is PdfOpenException.PasswordProtected -> context.getString(R.string.error_password_protected)

@@ -53,6 +53,7 @@ fun PdfDisplayOptionsSheet(
     onToggleHorizontalDirection: () -> Unit,
     onToggleTwoPageSpread: () -> Unit = {},
     onToggleCropMargins: () -> Unit = {},
+    onRotateCurrentPage: () -> Unit = {},
     onToggleSelectionMode: () -> Unit,
     onToggleInkMode: () -> Unit = {},
     onToggleTts: () -> Unit = {},
@@ -219,6 +220,13 @@ fun PdfDisplayOptionsSheet(
                 subtitle = stringResource(R.string.crop_margins_subtitle),
                 checked = cropMargins,
                 onToggle = onToggleCropMargins
+            )
+            SheetActionRow(
+                icon = Icons.Rounded.RotateRight,
+                title = stringResource(R.string.rotate_page_title),
+                subtitle = stringResource(R.string.rotate_page_subtitle),
+                active = false,
+                onClick = onRotateCurrentPage
             )
             SheetSwitchRow(
                 icon = Icons.Rounded.Highlight,

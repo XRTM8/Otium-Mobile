@@ -1,6 +1,7 @@
 package com.otium.lab.library.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -8,6 +9,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.*
@@ -31,6 +33,7 @@ fun DocumentFilterChips(
     showSortChip: Boolean,
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit = {},
+    onManageFolder: (String) -> Unit = {},
     onSelectSortMode: (LibrarySortMode) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -153,6 +156,17 @@ fun DocumentFilterChips(
                         selected = isFolderSelected,
                         onClick = { onSelectFolder(folder) },
                         leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(14.dp)) },
+                        trailingIcon = if (isFolderSelected) {
+                            {
+                                Icon(
+                                    Icons.Rounded.Edit,
+                                    contentDescription = stringResource(R.string.rename_folder_title),
+                                    modifier = Modifier
+                                        .size(14.dp)
+                                        .clickable { onManageFolder(folder) }
+                                )
+                            }
+                        } else null,
                         shape = RoundedCornerShape(10.dp),
                         label = {
                             Text(

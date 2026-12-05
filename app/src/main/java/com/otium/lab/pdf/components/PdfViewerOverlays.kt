@@ -47,6 +47,7 @@ fun PdfViewerOverlays(
     selectedHighlight: PdfHighlight?,
     showResumePill: Boolean,
     resumedPage: Int,
+    previousJumpPage: Int? = null,
     sliderValue: Float,
     isDraggingSlider: Boolean,
     showJumpDialog: Boolean,
@@ -81,12 +82,14 @@ fun PdfViewerOverlays(
     onToggleHorizontalDirection: () -> Unit = {},
     onToggleTwoPageSpread: () -> Unit = {},
     onToggleCropMargins: () -> Unit = {},
+    onRotateCurrentPage: () -> Unit = {},
     onToggleInkMode: () -> Unit = {},
     onSelectInkColor: (Long) -> Unit = {},
     onToggleInkWidth: () -> Unit = {},
     onToggleInkEraser: () -> Unit = {},
     onUndoInkStroke: () -> Unit = {},
     onRedoInkStroke: () -> Unit = {},
+    onClearPageInk: () -> Unit = {},
     onToggleTts: () -> Unit = {},
     onToggleTtsPlayPause: () -> Unit = {},
     onCycleTtsSpeed: () -> Unit = {},
@@ -104,6 +107,7 @@ fun PdfViewerOverlays(
     onOpenNoteDialog: () -> Unit = {}, onDismissNoteDialog: () -> Unit = {}, onSaveHighlightNote: (String) -> Unit = {},
     onDeleteHighlightItem: (PdfHighlight) -> Unit = {}, onClearSelection: () -> Unit,
     onJumpToBeginning: () -> Unit, onDismissResumePill: () -> Unit,
+    onJumpBackToPrevious: () -> Unit = {}, onDismissJumpBack: () -> Unit = {},
     onSliderValueChange: (Float) -> Unit, onSliderValueChangeFinished: () -> Unit,
     onOpenJumpDialog: () -> Unit, onDismissJumpDialog: () -> Unit, onConfirmJump: (Int) -> Unit
 ) {
@@ -180,6 +184,14 @@ fun PdfViewerOverlays(
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
         )
 
+        PdfJumpBackPill(
+            visible = previousJumpPage != null && !showResumePill && !hasSelection && !isInkModeActive && !ttsActive,
+            previousPage = previousJumpPage ?: 1,
+            onJumpBack = onJumpBackToPrevious,
+            onDismiss = onDismissJumpBack,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
+        )
+
         PdfInkToolbar(
             visible = isInkModeActive,
             activeColorArgb = inkColorArgb,
@@ -192,6 +204,7 @@ fun PdfViewerOverlays(
             onToggleEraser = onToggleInkEraser,
             onUndo = onUndoInkStroke,
             onRedo = onRedoInkStroke,
+            onClearPage = onClearPageInk,
             onDone = onToggleInkMode,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = floatingBottomPadding)
         )
@@ -280,6 +293,7 @@ fun PdfViewerOverlays(
                 onToggleHorizontalDirection = onToggleHorizontalDirection,
                 onToggleTwoPageSpread = onToggleTwoPageSpread,
                 onToggleCropMargins = onToggleCropMargins,
+                onRotateCurrentPage = onRotateCurrentPage,
                 onToggleSelectionMode = onToggleSelectionMode,
                 onToggleInkMode = onToggleInkMode,
                 onToggleTts = onToggleTts,

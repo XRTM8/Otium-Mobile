@@ -188,16 +188,21 @@ class UpdateManager(private val context: Context) {
         }.toSet()
     }
 
-    fun installApk(file: File) {
+    fun installApk(file: File): Boolean {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (!context.packageManager.canRequestPackageInstalls()) {
+                    android.widget.Toast.makeText(
+                        context,
+                        context.getString(R.string.update_unknown_sources_hint),
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
                     val settingsIntent = Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
                         data = android.net.Uri.parse("package:${context.packageName}")
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(settingsIntent)
-                    return
+                    return false
                 }
             }
 
@@ -212,8 +217,10 @@ class UpdateManager(private val context: Context) {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
+            return true
         } catch (_: Exception) {
             android.widget.Toast.makeText(context, context.getString(R.string.update_installer_error), android.widget.Toast.LENGTH_SHORT).show()
+            return true
         }
     }
 

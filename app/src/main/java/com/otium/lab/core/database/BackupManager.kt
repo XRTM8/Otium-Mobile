@@ -6,6 +6,11 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 
 object BackupManager {
 
@@ -35,10 +40,30 @@ object BackupManager {
     }
 
     fun inspectUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
-        val json = context.contentResolver.openInputStream(uri)?.use { input ->
-            input.bufferedReader(Charsets.UTF_8).readText()
-        } ?: error("Cannot read backup file")
-        inspectJson(json)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("Cannot read backup file")
+        val jsonStr = if (isZipBytes(bytes)) {
+            extractJsonFromZip(bytes) ?: error("No backup.json in archive")
+        } else {
+            String(bytes, Charsets.UTF_8)
+        }
+        inspectJson(jsonStr)
+    }
+
+    private fun isZipBytes(bytes: ByteArray): Boolean =
+        bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+
+    private fun extractJsonFromZip(bytes: ByteArray): String? {
+        ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zis ->
+            var entry = zis.nextEntry
+            while (entry != null) {
+                if (!entry.isDirectory && entry.name == "backup.json") {
+                    return zis.readBytes().toString(Charsets.UTF_8)
+                }
+                entry = zis.nextEntry
+            }
+        }
+        return null
     }
 
     fun exportToJson(dbHelper: OtiumDbHelper): String {
@@ -218,10 +243,100 @@ object BackupManager {
         true
     }.getOrDefault(false)
 
+    fun exportZipToUri(context: Context, uri: Uri): Boolean = runCatching {
+        val json = exportToJson(OtiumDbHelper.getInstance(context))
+        context.contentResolver.openOutputStream(uri)?.use { rawOut ->
+            ZipOutputStream(rawOut).use { zos ->
+                zos.putNextEntry(ZipEntry("backup.json"))
+                zos.write(json.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+
+                listOf("imported", "scans").forEach { dirName ->
+                    val dir = File(context.filesDir, dirName)
+                    if (dir.exists() && dir.isDirectory) {
+                        dir.listFiles()?.filter { it.isFile }?.forEach { file ->
+                            zos.putNextEntry(ZipEntry("$dirName/${file.name}"))
+                            file.inputStream().use { it.copyTo(zos) }
+                            zos.closeEntry()
+                        }
+                    }
+                }
+            }
+        } ?: return false
+        true
+    }.getOrDefault(false)
+
     fun importFromUri(context: Context, uri: Uri): Result<Int> = runCatching {
-        val json = context.contentResolver.openInputStream(uri)?.use { input ->
-            input.bufferedReader(Charsets.UTF_8).readText()
-        } ?: error("Cannot read backup file")
-        importFromJson(OtiumDbHelper.getInstance(context), json)
+        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            ?: error("Cannot read backup file")
+        if (isZipBytes(bytes)) {
+            var jsonStr: String? = null
+            ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zis ->
+                var entry = zis.nextEntry
+                while (entry != null) {
+                    val name = entry.name
+                    if (!entry.isDirectory) {
+                        if (name == "backup.json") {
+                            jsonStr = zis.readBytes().toString(Charsets.UTF_8)
+                        } else if (name.startsWith("imported/") || name.startsWith("scans/")) {
+                            val subDirName = name.substringBefore('/')
+                            val fileName = File(name).name
+                            if (fileName.isNotBlank()) {
+                                val outDir = File(context.filesDir, subDirName).apply { if (!exists()) mkdirs() }
+                                val outFile = File(outDir, fileName)
+                                outFile.outputStream().use { out -> zis.copyTo(out) }
+                            }
+                        }
+                    }
+                    entry = zis.nextEntry
+                }
+            }
+            val rawJson = jsonStr ?: error("No backup.json in archive")
+            val rewrittenJson = rewriteLocalFileUris(context, rawJson)
+            importFromJson(OtiumDbHelper.getInstance(context), rewrittenJson)
+        } else {
+            val json = String(bytes, Charsets.UTF_8)
+            importFromJson(OtiumDbHelper.getInstance(context), json)
+        }
+    }
+
+    private fun rewriteLocalFileUris(context: Context, jsonStr: String): String {
+        val root = JSONObject(jsonStr)
+        val uriMap = mutableMapOf<String, String>()
+        val docs = root.optJSONArray("documents") ?: JSONArray()
+        for (i in 0 until docs.length()) {
+            val obj = docs.optJSONObject(i) ?: continue
+            val oldUri = obj.optString(OtiumDbHelper.COL_DOC_URI)
+            if (oldUri.startsWith("file://")) {
+                val parsed = Uri.parse(oldUri)
+                val path = parsed.path ?: continue
+                val subDir = when {
+                    path.contains("/imported/") -> "imported"
+                    path.contains("/scans/") -> "scans"
+                    else -> null
+                }
+                if (subDir != null) {
+                    val localFile = File(File(context.filesDir, subDir), File(path).name)
+                    if (localFile.exists()) {
+                        val newUri = Uri.fromFile(localFile).toString()
+                        if (newUri != oldUri) {
+                            uriMap[oldUri] = newUri
+                            obj.put(OtiumDbHelper.COL_DOC_URI, newUri)
+                        }
+                    }
+                }
+            }
+        }
+        if (uriMap.isNotEmpty()) {
+            listOf("highlights", "bookmarks", "ink_strokes").forEach { key ->
+                val arr = root.optJSONArray(key) ?: return@forEach
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val oldU = obj.optString("uri_string")
+                    uriMap[oldU]?.let { obj.put("uri_string", it) }
+                }
+            }
+        }
+        return root.toString()
     }
 }

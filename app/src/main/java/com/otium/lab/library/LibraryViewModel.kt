@@ -32,6 +32,7 @@ enum class LibrarySortMode(val labelResId: Int) {
 data class LibraryUiState(
     val documents: List<StoredDocument> = emptyList(),
     val isInitialLoading: Boolean = true,
+    val isRefreshing: Boolean = false,
     val isImporting: Boolean = false,
     val searchQuery: String = "",
     val isSearchExpanded: Boolean = false,
@@ -102,6 +103,40 @@ class LibraryViewModel(
 
     fun clearFilters() = _uiState.update {
         it.copy(selectedFilterIndex = 0, selectedFolder = null, searchQuery = "")
+    }
+
+    fun refreshLibrary(context: Context) {
+        _uiState.update { it.copy(isRefreshing = true) }
+        viewModelScope.launch {
+            val docs = withContext(Dispatchers.IO) { documentStore.getDocuments() }
+            val broken = withContext(Dispatchers.IO) {
+                docs.filter { it.uri.scheme == "content" }.mapNotNull { doc ->
+                    val ok = runCatching {
+                        context.contentResolver.openAssetFileDescriptor(doc.uri, "r")?.use { true } ?: false
+                    }.getOrDefault(false)
+                    if (!ok) doc.uriString else null
+                }
+            }
+            inaccessibleUris.clear()
+            inaccessibleUris.addAll(broken)
+            _uiState.update { state ->
+                val activeFolder = state.selectedFolder?.takeIf { f -> docs.any { it.folder == f } }
+                state.copy(
+                    documents = docs,
+                    isRefreshing = false,
+                    isInitialLoading = false,
+                    selectedFolder = activeFolder,
+                    deadUriCount = inaccessibleUris.size,
+                    inaccessibleUris = inaccessibleUris.toSet()
+                )
+            }
+        }
+    }
+
+    fun renameFolder(oldFolder: String, newFolder: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            documentStore.renameFolder(oldFolder, newFolder)
+        }
     }
 
     fun toggleFavorite(doc: StoredDocument) {
@@ -234,14 +269,12 @@ class LibraryViewModel(
         }
     }
 
-    fun mergeSelected(context: Context, onResult: (Result<Unit>) -> Unit) {
-        val selected = _uiState.value.selectedUris
-        val targets = _uiState.value.documents.filter { it.uriString in selected }
-        if (targets.size < 2) return
+    fun mergeOrdered(context: Context, orderedDocs: List<StoredDocument>, customTitle: String?, onResult: (Result<Unit>) -> Unit) {
+        if (orderedDocs.size < 2) return
         _uiState.update { it.copy(isMerging = true) }
         viewModelScope.launch {
             val outcome = runCatching {
-                val merged = PdfMerger.mergePdfUris(context, targets.map { it.uri })
+                val merged = PdfMerger.mergePdfUris(context, orderedDocs.map { it.uri }, customTitle = customTitle)
                 val mergedUri = Uri.fromFile(merged)
                 withContext(Dispatchers.IO) {
                     documentStore.addOrUpdateDocument(mergedUri, merged.nameWithoutExtension, isScanned = true)

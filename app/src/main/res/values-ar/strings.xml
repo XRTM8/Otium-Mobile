@@ -369,4 +369,12 @@
     <string name="manage_folders">المجلدات</string>
     <string name="rename_folder_title">إعادة تسمية المجلد</string>
     <string name="delete_folder_action">إزالة وسم المجلد</string>
+    <string name="rotate_page_title">تدوير الصفحة الحالية 90°</string>
+    <string name="rotate_page_subtitle">تعديل الصفحات المائلة أو الممسوحة بالعرض</string>
+    <string name="remember_password_label">تذكر كلمة المرور على هذا الجهاز</string>
+    <string name="clear_page_ink">مسح الصفحة</string>
+    <string name="filter_all_colors">الكل</string>
+    <string name="backup_export_zip">نسخة كاملة ZIP (مع الملفات)</string>
+    <string name="backup_export_db">البيانات فقط (JSON)</string>
+    <string name="pull_to_refresh">تحديث المكتبة</string>
 </resources>

@@ -353,4 +353,12 @@
     <string name="manage_folders">Folders</string>
     <string name="rename_folder_title">Rename folder</string>
     <string name="delete_folder_action">Remove folder tag</string>
+    <string name="rotate_page_title">Rotate current page 90°</string>
+    <string name="rotate_page_subtitle">Fix sideways or scanned pages</string>
+    <string name="remember_password_label">Remember password on this device</string>
+    <string name="clear_page_ink">Clear page</string>
+    <string name="filter_all_colors">All</string>
+    <string name="backup_export_zip">Full ZIP (with PDFs)</string>
+    <string name="backup_export_db">Metadata only (JSON)</string>
+    <string name="pull_to_refresh">Refresh library</string>
 </resources>

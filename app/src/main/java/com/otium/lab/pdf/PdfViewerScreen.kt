@@ -94,8 +94,11 @@ fun PdfViewerScreen(
     }
     val isCurrentBookmarked by remember { derivedStateOf { state.allBookmarks.any { it.pageIndex == (currentPage - 1) } } }
 
-    fun scrollTo(idx: Int) {
+    fun scrollTo(idx: Int, recordJumpHistory: Boolean = false) {
         val target = idx.coerceIn(0, (state.renderer.pageCount - 1).coerceAtLeast(0))
+        if (recordJumpHistory && kotlin.math.abs((target + 1) - currentPage) >= 3) {
+            state.previousJumpPage = currentPage
+        }
         spreadFocusOffset = if (state.isTwoPageSpread) target % 2 else 0
         scope.launch {
             if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.animateScrollToItem(target)
@@ -227,6 +230,7 @@ fun PdfViewerScreen(
             isTwoPageSpread = state.isTwoPageSpread,
             cropMargins = state.cropMargins,
             contrastLevel = state.contrastLevel,
+            pageRotations = state.pageRotations,
             selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, selectedPage = state.selectedPage,
             onViewportSizeChanged = { state.viewportSize = it },
             onSelectSpans = { p, spans -> state.lastOverlayInteractionMs = System.currentTimeMillis(); state.selectedPage = p; state.selectedHighlight = null; state.selectedSpans = spans },
@@ -277,7 +281,12 @@ fun PdfViewerScreen(
                     state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f; Offset.Zero
                 }
             },
-            onSubmitPassword = { password -> state.pdfPassword = password },
+            onSubmitPassword = { password, remember ->
+                if (remember) {
+                    com.otium.lab.pdf.store.PdfPasswordStore(context).savePassword(state.activeUri, password)
+                }
+                state.pdfPassword = password
+            },
             onRelinkFile = { relinkLauncher.launch(arrayOf("application/pdf")) },
             onClose = onClose
         )
@@ -315,6 +324,7 @@ fun PdfViewerScreen(
                 }
             },
             selectedSpans = state.selectedSpans, selectedHighlight = state.selectedHighlight, showResumePill = state.showResumePill, resumedPage = state.savedPage,
+            previousJumpPage = state.previousJumpPage,
             sliderValue = state.sliderValue, isDraggingSlider = state.isDraggingSlider, showJumpDialog = state.showJumpDialog, showNoteDialog = state.showNoteDialog,
             showDisplaySheet = state.showDisplaySheet,
             showThumbnailsGrid = state.showThumbnailsGrid,
@@ -328,7 +338,7 @@ fun PdfViewerScreen(
             onOpenSearch = { state.showSearch = true }, onCloseSearch = { state.closeSearch() }, onQueryChange = { q -> state.updateSearchQuery(scope, q) { scrollTo(it) } },
             onNextSearchMatch = { if (state.searchMatches.isNotEmpty()) { state.currentMatchIndex = (state.currentMatchIndex + 1) % state.searchMatches.size; scrollTo(state.searchMatches[state.currentMatchIndex].pageIndex) } },
             onPrevSearchMatch = { if (state.searchMatches.isNotEmpty()) { state.currentMatchIndex = if (state.currentMatchIndex > 0) state.currentMatchIndex - 1 else state.searchMatches.size - 1; scrollTo(state.searchMatches[state.currentMatchIndex].pageIndex) } },
-            onOpenToc = { state.showTocDialog = true }, onDismissToc = { state.showTocDialog = false }, onSelectTocPage = { p -> scrollTo(p) },
+            onOpenToc = { state.showTocDialog = true }, onDismissToc = { state.showTocDialog = false }, onSelectTocPage = { p -> scrollTo(p, recordJumpHistory = true) },
             onOpenThumbnailsGrid = { state.showThumbnailsGrid = true }, onDismissThumbnailsGrid = { state.showThumbnailsGrid = false },
             onOpenReflowMode = { state.showReflowDialog = true }, onDismissReflowMode = { state.showReflowDialog = false },
             onOpenDisplayOptions = { state.showDisplaySheet = true }, onDismissDisplayOptions = { state.showDisplaySheet = false },
@@ -393,6 +403,7 @@ fun PdfViewerScreen(
                     }
                 }
             },
+            onRotateCurrentPage = { state.rotatePage90(currentPage - 1) },
             onToggleInkMode = {
                 state.isInkModeActive = !state.isInkModeActive
                 if (state.isInkModeActive) {
@@ -405,6 +416,7 @@ fun PdfViewerScreen(
             onToggleInkEraser = { state.isInkEraserActive = !state.isInkEraserActive },
             onUndoInkStroke = { state.undoLastInkStroke(scope, currentPage - 1) },
             onRedoInkStroke = { state.redoLastInkStroke(scope) },
+            onClearPageInk = { state.clearPageInk(scope, currentPage - 1) },
             onToggleTts = {
                 if (ttsController.isActive) {
                     ttsController.stop()
@@ -477,10 +489,16 @@ fun PdfViewerScreen(
             onDeleteHighlight = { state.deleteHighlight(scope, state.selectedHighlight) }, onDeleteHighlightItem = { state.deleteHighlight(scope, it) },
             onClearSelection = { state.clearSelection(); state.isSelectionModeActive = false },
             onJumpToBeginning = { scrollTo(0); state.showResumePill = false }, onDismissResumePill = { state.showResumePill = false },
+            onJumpBackToPrevious = {
+                val prev = state.previousJumpPage
+                state.previousJumpPage = null
+                if (prev != null) scrollTo(prev - 1)
+            },
+            onDismissJumpBack = { state.previousJumpPage = null },
             onSliderValueChange = { state.isDraggingSlider = true; state.sliderValue = it },
-            onSliderValueChangeFinished = { state.isDraggingSlider = false; scrollTo(state.sliderValue.toInt() - 1) },
+            onSliderValueChangeFinished = { state.isDraggingSlider = false; scrollTo(state.sliderValue.toInt() - 1, recordJumpHistory = true) },
             onOpenJumpDialog = { state.showJumpDialog = true }, onDismissJumpDialog = { state.showJumpDialog = false },
-            onConfirmJump = { target -> scrollTo(target - 1); state.showJumpDialog = false }
+            onConfirmJump = { target -> scrollTo(target - 1, recordJumpHistory = true); state.showJumpDialog = false }
         )
     }
 }

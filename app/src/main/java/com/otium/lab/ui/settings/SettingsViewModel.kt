@@ -100,6 +100,13 @@ class SettingsViewModel(
         }
     }
 
+    fun exportZipBackup(context: Context, uri: Uri, onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = withContext(Dispatchers.IO) { BackupManager.exportZipToUri(context, uri) }
+            onDone(ok)
+        }
+    }
+
     fun inspectBackup(context: Context, uri: Uri, onResult: (Result<BackupManager.BackupSummary>) -> Unit) {
         viewModelScope.launch {
             val res = withContext(Dispatchers.IO) { BackupManager.inspectUri(context, uri) }
@@ -149,8 +156,8 @@ class SettingsViewModel(
         _updateState.value = UpdateState.Idle
     }
 
-    fun installUpdate(file: java.io.File) {
-        updateManager.installApk(file)
+    fun installUpdate(file: java.io.File): Boolean {
+        return updateManager.installApk(file)
     }
 
     class Factory(

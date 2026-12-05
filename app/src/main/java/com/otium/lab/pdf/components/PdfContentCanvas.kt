@@ -57,6 +57,7 @@ fun PdfContentCanvas(
     isTwoPageSpread: Boolean = false,
     cropMargins: Boolean = false,
     contrastLevel: Float = 1.0f,
+    pageRotations: Map<Int, Int> = emptyMap(),
     selectedSpans: List<PdfTextSpan>, selectedHighlight: PdfHighlight?,
     selectedPage: Int, onViewportSizeChanged: (IntSize) -> Unit,
     onSelectSpans: (Int, List<PdfTextSpan>) -> Unit, onTapHighlight: (PdfHighlight) -> Unit,
@@ -67,7 +68,7 @@ fun PdfContentCanvas(
     onTapNextPage: () -> Unit = {}, onTapPrevPage: () -> Unit = {},
     onDoubleTap: (Offset) -> Unit,
     onTransform: (Float, Offset) -> Offset,
-    onSubmitPassword: (String) -> Unit = {},
+    onSubmitPassword: (String, Boolean) -> Unit = { _, _ -> },
     onRelinkFile: () -> Unit = {},
     onClose: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -126,6 +127,7 @@ fun PdfContentCanvas(
                 val isPasswordError = openError is PdfOpenException.PasswordProtected || openError is PdfOpenException.InvalidPassword
                 var passwordInput by remember(openError) { mutableStateOf("") }
                 var passwordVisible by remember { mutableStateOf(false) }
+                var rememberPassword by remember { mutableStateOf(true) }
 
                 Column(
                     modifier = Modifier.fillMaxSize().padding(28.dp),
@@ -163,7 +165,7 @@ fun PdfContentCanvas(
                             label = { Text(stringResource(R.string.password_dialog_hint)) },
                             visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
-                            keyboardActions = KeyboardActions(onDone = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput) }),
+                            keyboardActions = KeyboardActions(onDone = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput, rememberPassword) }),
                             trailingIcon = {
                                 IconButton(onClick = { passwordVisible = !passwordVisible }) {
                                     Icon(
@@ -175,12 +177,27 @@ fun PdfContentCanvas(
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth().widthIn(max = 320.dp)
                         )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.widthIn(max = 320.dp)
+                        ) {
+                            Checkbox(
+                                checked = rememberPassword,
+                                onCheckedChange = { rememberPassword = it }
+                            )
+                            Text(
+                                text = stringResource(R.string.remember_password_label),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(20.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (isPasswordError) {
                             Button(
-                                onClick = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput) },
+                                onClick = { if (passwordInput.isNotEmpty()) onSubmitPassword(passwordInput, rememberPassword) },
                                 enabled = passwordInput.isNotEmpty(),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -233,6 +250,7 @@ fun PdfContentCanvas(
                         isInkEraserActive = isInkEraserActive,
                         cropMargins = cropMargins,
                         contrastLevel = contrastLevel,
+                        rotationDegrees = pageRotations[pageIndex] ?: 0,
                         onSelectSpans = { spans -> onSelectSpans(pageIndex, spans) },
                         onTapHighlight = onTapHighlight, onClearSelection = onClearSelection,
                         onStrokeCompleted = onStrokeCompleted,
@@ -275,6 +293,10 @@ fun PdfContentCanvas(
                                     selectedPage = selectedPage,
                                     searchQuery = searchQuery,
                                     renderTargetWidth = renderTargetWidth,
+                                    zoomScale = scale,
+                                    zoomOffsetX = offsetX,
+                                    zoomOffsetY = offsetY,
+                                    viewportSize = viewportSizePx,
                                     isSelectionModeActive = isSelectionModeActive,
                                     isInkModeActive = isInkModeActive,
                                     inkColorArgb = inkColorArgb,
@@ -282,6 +304,7 @@ fun PdfContentCanvas(
                                     isInkEraserActive = isInkEraserActive,
                                     cropMargins = cropMargins,
                                     contrastLevel = contrastLevel,
+                                    pageRotations = pageRotations,
                                     onSelectSpans = onSelectSpans,
                                     onTapHighlight = onTapHighlight,
                                     onClearSelection = onClearSelection,

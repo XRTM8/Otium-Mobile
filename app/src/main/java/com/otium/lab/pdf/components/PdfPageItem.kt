@@ -16,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -74,6 +75,7 @@ fun PdfPageItem(
     isInkEraserActive: Boolean = false,
     cropMargins: Boolean = false,
     contrastLevel: Float = 1.0f,
+    rotationDegrees: Int = 0,
     onSelectSpans: (List<PdfTextSpan>) -> Unit = {},
     onTapHighlight: (PdfHighlight) -> Unit = {},
     onClearSelection: () -> Unit = {},
@@ -132,15 +134,15 @@ fun PdfPageItem(
         isLoading = false
     }
 
-    LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins, pageBoundsInRoot) {
-        if (cropMargins || zoomScale <= 1.6f) {
+    LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins, activeCropBounds, pageBoundsInRoot) {
+        if (zoomScale <= 1.6f) {
             zoomTileBitmap = null
             zoomTileRegion = null
             return@LaunchedEffect
         }
         delay(180)
         val bounds = pageBoundsInRoot
-        val region = if (bounds != null && bounds.width > 1f && bounds.height > 1f && viewportSize.width > 0 && viewportSize.height > 0) {
+        val displayRegion = if (bounds != null && bounds.width > 1f && bounds.height > 1f && viewportSize.width > 0 && viewportSize.height > 0) {
             val rawL = ((0f - bounds.left) / bounds.width).coerceIn(0f, 1f)
             val rawR = ((viewportSize.width.toFloat() - bounds.left) / bounds.width).coerceIn(0f, 1f)
             val rawT = ((0f - bounds.top) / bounds.height).coerceIn(0f, 1f)
@@ -157,18 +159,23 @@ fun PdfPageItem(
         } else {
             PdfViewportTileMath.computeVisiblePageRegion(zoomScale, zoomOffsetX, zoomOffsetY, viewportSize)
         }
-        if (region != null) {
+        if (displayRegion != null) {
+            val crop = activeCropBounds
+            val renderL = PdfCropCoordinateMapper.toFullX(displayRegion.left, crop)
+            val renderT = PdfCropCoordinateMapper.toFullY(displayRegion.top, crop)
+            val renderR = PdfCropCoordinateMapper.toFullX(displayRegion.right, crop)
+            val renderB = PdfCropCoordinateMapper.toFullY(displayRegion.bottom, crop)
             val tileW = viewportSize.width.coerceIn(1080, 1800)
             val tile = renderer.renderRegion(
                 pageIndex = pageIndex,
-                normLeft = region.left,
-                normTop = region.top,
-                normRight = region.right,
-                normBottom = region.bottom,
+                normLeft = renderL,
+                normTop = renderT,
+                normRight = renderR,
+                normBottom = renderB,
                 targetWidth = tileW
             )
             if (tile != null) {
-                zoomTileRegion = region
+                zoomTileRegion = displayRegion
                 zoomTileBitmap = tile
             }
         }
@@ -217,6 +224,7 @@ fun PdfPageItem(
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                 Box(
                     modifier = (if (isHorizontal) Modifier.fillMaxHeight().aspectRatio(aspect) else Modifier.fillMaxWidth().aspectRatio(aspect))
+                        .graphicsLayer { rotationZ = rotationDegrees.toFloat() }
                         .onGloballyPositioned { coords -> pageBoundsInRoot = coords.boundsInRoot() },
                     contentAlignment = Alignment.Center
                 ) {

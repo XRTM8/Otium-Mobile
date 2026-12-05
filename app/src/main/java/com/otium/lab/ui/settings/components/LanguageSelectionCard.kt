@@ -1,5 +1,8 @@
 package com.otium.lab.ui.settings.components
 
+import android.app.LocaleManager
+import android.os.Build
+import android.os.LocaleList
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -12,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -26,6 +30,7 @@ fun LanguageSelectionCard(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val currentLanguage = themePreferences.appLanguage.value
 
     Surface(
@@ -72,6 +77,14 @@ fun LanguageSelectionCard(
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 themePreferences.setAppLanguage(lang)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val lm = context.getSystemService(LocaleManager::class.java)
+                                    lm?.applicationLocales = if (lang.languageTag != null) {
+                                        LocaleList.forLanguageTags(lang.languageTag)
+                                    } else {
+                                        LocaleList.getEmptyLocaleList()
+                                    }
+                                }
                             }
                     ) {
                         Box(

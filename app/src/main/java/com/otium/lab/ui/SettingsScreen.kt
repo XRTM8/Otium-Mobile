@@ -1,6 +1,7 @@
 package com.otium.lab.ui
 
 import android.net.Uri
+import android.os.Build
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.otium.lab.R
 import com.otium.lab.core.database.BackupManager
 import com.otium.lab.library.util.StorageCleanupHelper
@@ -48,10 +52,39 @@ fun SettingsScreen(
 
     var pendingCleanupPreview by remember { mutableStateOf<StorageCleanupHelper.CleanupPreview?>(null) }
     var pendingRestorePair by remember { mutableStateOf<Pair<Uri, BackupManager.BackupSummary>?>(null) }
+    var pendingInstallFile by remember { mutableStateOf<java.io.File?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val file = pendingInstallFile
+                if (file != null && file.exists()) {
+                    val canInstall = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                        context.packageManager.canRequestPackageInstalls()
+                    if (canInstall) {
+                        pendingInstallFile = null
+                        viewModel.installUpdate(file)
+                    }
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) {
             viewModel.exportBackup(context, uri) { ok ->
+                scope.launch {
+                    snackbarHostState.showSnackbar(context.getString(if (ok) R.string.backup_export_success else R.string.backup_failed))
+                }
+            }
+        }
+    }
+    val exportZipBackupLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri != null) {
+            viewModel.exportZipBackup(context, uri) { ok ->
                 scope.launch {
                     snackbarHostState.showSnackbar(context.getString(if (ok) R.string.backup_export_success else R.string.backup_failed))
                 }
@@ -123,7 +156,10 @@ fun SettingsScreen(
             UpdateBanner(
                 updateState = updateState,
                 onDownload = viewModel::downloadUpdate,
-                onInstall = viewModel::installUpdate,
+                onInstall = { file ->
+                    val launched = viewModel.installUpdate(file)
+                    if (!launched) pendingInstallFile = file
+                },
                 onRetry = { viewModel.checkForUpdates(silentOnNetworkError = false) },
                 onDismiss = viewModel::cancelOrDismissUpdate
             )
@@ -156,11 +192,15 @@ fun SettingsScreen(
                 }
             )
             BackupRestoreCard(
-                onExportBackup = {
+                onExportJsonBackup = {
                     val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
                     exportBackupLauncher.launch("otium_backup_$dateStamp.json")
                 },
-                onImportBackup = { importBackupLauncher.launch(arrayOf("application/json", "*/*")) }
+                onExportZipBackup = {
+                    val dateStamp = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    exportZipBackupLauncher.launch("otium_full_backup_$dateStamp.zip")
+                },
+                onImportBackup = { importBackupLauncher.launch(arrayOf("application/zip", "application/json", "*/*")) }
             )
 
             SettingsSectionLabel(text = stringResource(R.string.section_about))

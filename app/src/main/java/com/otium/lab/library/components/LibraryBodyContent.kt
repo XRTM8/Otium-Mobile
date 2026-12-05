@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material3.*
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ import com.otium.lab.library.LibrarySortMode
 import com.otium.lab.library.LibraryUiState
 import com.otium.lab.library.StoredDocument
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryPortraitContent(
     uiState: LibraryUiState,
@@ -36,8 +38,10 @@ fun LibraryPortraitContent(
     onOpenSettings: () -> Unit,
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
+    onManageFolder: (String) -> Unit = {},
     onSelectSortMode: (LibrarySortMode) -> Unit,
     onClearFilters: () -> Unit = {},
+    onRefresh: () -> Unit = {},
     onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
@@ -54,14 +58,19 @@ fun LibraryPortraitContent(
                 HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
             }
         }
+        PullToRefreshBox(
+            isRefreshing = uiState.isRefreshing,
+            onRefresh = onRefresh,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        ) {
         LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
+            modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp),
             contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
         if (uiState.documents.isNotEmpty()) {
             item {
-                AnimatedVisibility(visible = uiState.isSearchExpanded) {
+                androidx.compose.animation.AnimatedVisibility(visible = uiState.isSearchExpanded) {
                     DocumentSearchBar(query = uiState.searchQuery, onQueryChange = onQueryChange)
                 }
             }
@@ -76,7 +85,7 @@ fun LibraryPortraitContent(
                     deadUriCount = uiState.deadUriCount,
                     folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
                     sortMode = uiState.sortMode, showSortChip = uiState.documents.size > 1,
-                    onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onSelectSortMode = onSelectSortMode
+                    onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onManageFolder = onManageFolder, onSelectSortMode = onSelectSortMode
                 )
             }
         }
@@ -120,6 +129,7 @@ fun LibraryPortraitContent(
                     contentType = { "doc_list_item" }
                 ) { doc -> renderCard(doc, Modifier.animateItem()) }
             }
+        }
         }
         }
     }
@@ -167,8 +177,10 @@ fun LibraryLandscapeContent(
     onOpenSettings: () -> Unit,
     onSelectFilter: (Int) -> Unit,
     onSelectFolder: (String?) -> Unit,
+    onManageFolder: (String) -> Unit = {},
     onSelectSortMode: (LibrarySortMode) -> Unit,
     onClearFilters: () -> Unit = {},
+    onRefresh: () -> Unit = {},
     onCleanupDeadLinks: () -> Unit = {},
     onOpenPdf: (StoredDocument) -> Unit,
     renderCard: @Composable (StoredDocument, Modifier) -> Unit
@@ -201,7 +213,7 @@ fun LibraryLandscapeContent(
                         deadUriCount = uiState.deadUriCount,
                         folders = uiState.existingFolders, selectedFolder = uiState.selectedFolder,
                         sortMode = uiState.sortMode, showSortChip = uiState.documents.size > 1,
-                        onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onSelectSortMode = onSelectSortMode
+                        onSelectFilter = onSelectFilter, onSelectFolder = onSelectFolder, onManageFolder = onManageFolder, onSelectSortMode = onSelectSortMode
                     )
                     if (uiState.deadUriCount > 0) {
                         DeadLinksBanner(count = uiState.deadUriCount, onCleanup = onCleanupDeadLinks)
