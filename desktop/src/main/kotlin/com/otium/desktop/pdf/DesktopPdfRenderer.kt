@@ -22,9 +22,23 @@ data class PdfTocItem(
 object DesktopPdfRenderer {
 
     private val renderMutex = Mutex()
-    private const val MAX_PAGE_CACHE_BYTES = 160L * 1024L * 1024L
+    private const val MAX_PAGE_CACHE_BYTES = 220L * 1024L * 1024L
+    private const val MAX_OPEN_DOCS = 3
     private var currentCacheBytes = 0L
-    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(32, 0.75f, true) {
+
+    private val docPool = object : LinkedHashMap<String, PDDocument>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PDDocument>?): Boolean {
+            if (size > MAX_OPEN_DOCS && eldest != null) {
+                runCatching { eldest.value.close() }
+                return true
+            }
+            return false
+        }
+    }
+
+    private val aspectRatioCache = HashMap<String, Float>()
+
+    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
             if (currentCacheBytes > MAX_PAGE_CACHE_BYTES && eldest != null) {
                 currentCacheBytes -= estimateBytes(eldest.value)
@@ -32,6 +46,10 @@ object DesktopPdfRenderer {
             }
             return false
         }
+    }
+
+    private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(120, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 120
     }
 
     private fun estimateBytes(bmp: ImageBitmap): Long = bmp.width.toLong() * bmp.height.toLong() * 4L
@@ -42,79 +60,100 @@ object DesktopPdfRenderer {
         currentCacheBytes += estimateBytes(bmp)
         pageCache[key] = bmp
     }
-    private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(80, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 80
+
+    private fun obtainDocument(filePath: String): PDDocument? {
+        docPool[filePath]?.let { return it }
+        val file = File(filePath)
+        if (!file.exists()) return null
+        return runCatching {
+            PDDocument.load(file).also { docPool[filePath] = it }
+        }.getOrNull()
+    }
+
+    suspend fun evictDocument(filePath: String) = withContext(Dispatchers.IO) {
+        renderMutex.withLock {
+            docPool.remove(filePath)?.let { runCatching { it.close() } }
+        }
     }
 
     suspend fun getPageCount(filePath: String): Int = withContext(Dispatchers.IO) {
-        val file = File(filePath)
-        if (!file.exists()) return@withContext 0
-        runCatching {
-            PDDocument.load(file).use { doc -> doc.numberOfPages }
-        }.getOrDefault(0)
+        renderMutex.withLock {
+            obtainDocument(filePath)?.numberOfPages ?: 0
+        }
     }
 
-    suspend fun renderThumbnail(filePath: String, dpi: Float = 42f): ImageBitmap? =
+    suspend fun getPageAspectRatio(filePath: String, pageIndexZeroBased: Int): Float = withContext(Dispatchers.IO) {
+        val key = "$filePath#$pageIndexZeroBased"
+        aspectRatioCache[key]?.let { return@withContext it }
+        renderMutex.withLock {
+            aspectRatioCache[key]?.let { return@withLock it }
+            val doc = obtainDocument(filePath) ?: return@withLock 1.414f
+            if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock 1.414f
+            val box = doc.getPage(pageIndexZeroBased).mediaBox
+            val rotation = doc.getPage(pageIndexZeroBased).rotation
+            val w = if (rotation == 90 || rotation == 270) box.height else box.width
+            val h = if (rotation == 90 || rotation == 270) box.width else box.height
+            val ratio = if (w > 0f) (h / w).coerceIn(0.4f, 3.0f) else 1.414f
+            aspectRatioCache[key] = ratio
+            ratio
+        }
+    }
+
+    suspend fun renderThumbnail(filePath: String, dpi: Float = 52f): ImageBitmap? =
         renderThumbnailForPage(filePath, 0, dpi)
 
     suspend fun renderThumbnailForPage(
         filePath: String,
         pageIndexZeroBased: Int,
-        dpi: Float = 36f
+        dpi: Float = 40f
     ): ImageBitmap? = withContext(Dispatchers.IO) {
-        val key = "$filePath#thumb#$pageIndexZeroBased"
+        val key = "$filePath#thumb#$pageIndexZeroBased@${dpi.toInt()}"
         thumbCache[key]?.let { return@withContext it }
-        val file = File(filePath)
-        if (!file.exists()) return@withContext null
 
         renderMutex.withLock {
             thumbCache[key]?.let { return@withLock it }
             runCatching {
-                PDDocument.load(file).use { doc ->
-                    if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@use null
-                    val renderer = PDFRenderer(doc)
-                    val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
-                    buffered.toComposeImageBitmap().also { thumbCache[key] = it }
-                }
+                val doc = obtainDocument(filePath) ?: return@withLock null
+                if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock null
+                val renderer = PDFRenderer(doc)
+                val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
+                buffered.toComposeImageBitmap().also { thumbCache[key] = it }
             }.getOrNull()
         }
     }
 
     suspend fun extractPageText(filePath: String, pageNumberOneBased: Int): String = withContext(Dispatchers.IO) {
-        val file = File(filePath)
-        if (!file.exists()) return@withContext ""
-        runCatching {
-            PDDocument.load(file).use { doc ->
-                if (pageNumberOneBased !in 1..doc.numberOfPages) return@use ""
+        renderMutex.withLock {
+            runCatching {
+                val doc = obtainDocument(filePath) ?: return@withLock ""
+                if (pageNumberOneBased !in 1..doc.numberOfPages) return@withLock ""
                 PDFTextStripper().apply {
                     startPage = pageNumberOneBased
                     endPage = pageNumberOneBased
                 }.getText(doc)?.trim().orEmpty()
-            }
-        }.getOrDefault("")
+            }.getOrDefault("")
+        }
     }
 
     suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {
-        val file = File(filePath)
-        if (!file.exists()) return@withContext emptyList()
-        runCatching {
-            PDDocument.load(file).use { doc ->
+        renderMutex.withLock {
+            runCatching {
+                val doc = obtainDocument(filePath) ?: return@withLock emptyList()
                 val stripper = PDFTextStripper()
                 (1..doc.numberOfPages).map { pageNum ->
                     stripper.startPage = pageNum
                     stripper.endPage = pageNum
                     stripper.getText(doc) ?: ""
                 }
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+        }
     }
 
     suspend fun extractOutline(filePath: String): List<PdfTocItem> = withContext(Dispatchers.IO) {
-        val file = File(filePath)
-        if (!file.exists()) return@withContext emptyList()
-        runCatching {
-            PDDocument.load(file).use { doc ->
-                val outline = doc.documentCatalog?.documentOutline ?: return@use emptyList()
+        renderMutex.withLock {
+            runCatching {
+                val doc = obtainDocument(filePath) ?: return@withLock emptyList()
+                val outline = doc.documentCatalog?.documentOutline ?: return@withLock emptyList()
                 val items = mutableListOf<PdfTocItem>()
                 fun walk(node: PDOutlineItem?, level: Int) {
                     var current = node
@@ -133,26 +172,23 @@ object DesktopPdfRenderer {
                 }
                 walk(outline.firstChild, 0)
                 items
-            }
-        }.getOrDefault(emptyList())
+            }.getOrDefault(emptyList())
+        }
     }
 
     suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float = 150f): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val key = "$filePath#$pageIndexZeroBased@${dpi.toInt()}"
             pageCache[key]?.let { return@withContext it }
-            val file = File(filePath)
-            if (!file.exists()) return@withContext null
 
             renderMutex.withLock {
                 pageCache[key]?.let { return@withLock it }
                 runCatching {
-                    PDDocument.load(file).use { doc ->
-                        if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@use null
-                        val renderer = PDFRenderer(doc)
-                        val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
-                        buffered.toComposeImageBitmap().also { putPageCache(key, it) }
-                    }
+                    val doc = obtainDocument(filePath) ?: return@withLock null
+                    if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock null
+                    val renderer = PDFRenderer(doc)
+                    val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
+                    buffered.toComposeImageBitmap().also { putPageCache(key, it) }
                 }.getOrNull()
             }
         }

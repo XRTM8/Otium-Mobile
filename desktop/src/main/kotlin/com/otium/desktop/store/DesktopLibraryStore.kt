@@ -5,7 +5,10 @@ import com.google.gson.reflect.TypeToken
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopPreferences
 import com.otium.desktop.model.DesktopViewLayout
+import com.otium.desktop.model.LibrarySortMode
+import com.otium.desktop.model.LibraryViewMode
 import com.otium.desktop.model.PageColorMode
+import com.otium.desktop.model.ZoomFitMode
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumThemeMode
@@ -56,7 +59,15 @@ class DesktopLibraryStore {
                 themeMode = raw.themeMode ?: OtiumThemeMode.AMOLED,
                 languageMode = raw.languageMode ?: OtiumLanguageMode.ARABIC,
                 pageColorMode = raw.pageColorMode ?: PageColorMode.NORMAL,
-                viewLayout = raw.viewLayout ?: DesktopViewLayout.CONTINUOUS
+                zoomScale = if (raw.zoomScale in 0.4f..3.0f) raw.zoomScale else 1.0f,
+                zoomFitMode = raw.zoomFitMode ?: ZoomFitMode.FIT_WIDTH,
+                viewLayout = raw.viewLayout ?: DesktopViewLayout.CONTINUOUS,
+                libraryViewMode = raw.libraryViewMode ?: LibraryViewMode.GRID,
+                librarySortMode = raw.librarySortMode ?: LibrarySortMode.RECENT,
+                inspectorWidthDp = raw.inspectorWidthDp.coerceIn(200f, 440f).takeIf { it > 0f } ?: 276f,
+                windowWidthDp = raw.windowWidthDp.coerceIn(900f, 3840f).takeIf { it > 0f } ?: 1360f,
+                windowHeightDp = raw.windowHeightDp.coerceIn(600f, 2160f).takeIf { it > 0f } ?: 860f,
+                openDocIds = raw.openDocIds ?: emptyList()
             )
         }.getOrDefault(DesktopPreferences())
     }

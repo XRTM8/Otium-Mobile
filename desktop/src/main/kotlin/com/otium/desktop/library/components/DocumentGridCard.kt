@@ -1,24 +1,23 @@
 package com.otium.desktop.library.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FolderOpen
-import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerButton
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +27,7 @@ import com.otium.desktop.pdf.DesktopPdfRenderer
 import java.awt.Desktop
 import java.io.File
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DocumentGridCard(
     document: DesktopDocument,
@@ -39,6 +39,11 @@ fun DocumentGridCard(
 ) {
     var thumbnail by remember(document.filePath) { mutableStateOf<ImageBitmap?>(null) }
     var menuExpanded by remember { mutableStateOf(false) }
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+
+    val borderColor by animateColorAsState(if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outlineVariant)
+    val bgColor by animateColorAsState(if (hovered) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)
 
     LaunchedEffect(document.filePath) {
         thumbnail = DesktopPdfRenderer.renderThumbnail(document.filePath)
@@ -46,21 +51,22 @@ fun DocumentGridCard(
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
+            .hoverable(hoverSource)
+            .onPointerEvent(PointerEventType.Press) { event ->
+                if (event.button == PointerButton.Secondary) menuExpanded = true
+            }
             .clickable { onOpen(document) }
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .width(46.dp)
-                    .height(66.dp)
+                    .width(52.dp)
+                    .height(74.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                     .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(8.dp)),
@@ -68,38 +74,18 @@ fun DocumentGridCard(
             ) {
                 val img = thumbnail
                 if (img != null) {
-                    Image(
-                        bitmap = img,
-                        contentDescription = document.title,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
+                    Image(bitmap = img, contentDescription = document.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 } else {
-                    Icon(
-                        Icons.Rounded.PictureAsPdf,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(22.dp)
-                    )
+                    Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
                 }
             }
 
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = document.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(document.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = strings.pageOf(document.lastPage, document.totalPages),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text("${strings.pageOf(document.lastPage, document.totalPages)} • ${(document.progressFraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { document.progressFraction },
@@ -111,46 +97,33 @@ fun DocumentGridCard(
 
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        Icons.Rounded.MoreVert,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(strings.openInExplorer) },
-                        leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            runCatching {
-                                File(document.filePath).parentFile?.let { dir ->
-                                    if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(dir)
-                                }
-                            }
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.rename) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onRename(document)
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(strings.delete) },
-                        leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete(document)
-                        }
-                    )
-                }
+                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete)
             }
         }
+    }
+}
+
+@Composable
+fun DocumentActionMenu(
+    expanded: Boolean,
+    document: DesktopDocument,
+    strings: DesktopStrings,
+    onDismiss: () -> Unit,
+    onRename: (DesktopDocument) -> Unit,
+    onDelete: (DesktopDocument) -> Unit
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(strings.openInExplorer) },
+            leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                runCatching { File(document.filePath).parentFile?.let { dir -> if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(dir) } }
+            }
+        )
+        DropdownMenuItem(text = { Text(strings.rename) }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }, onClick = { onDismiss(); onRename(document) })
+        DropdownMenuItem(text = { Text(strings.delete) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) }, onClick = { onDismiss(); onDelete(document) })
     }
 }

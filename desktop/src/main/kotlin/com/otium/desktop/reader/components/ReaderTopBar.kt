@@ -5,13 +5,14 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -28,11 +29,12 @@ fun ReaderTopBar(
     document: DesktopDocument,
     currentPage: Int,
     pageColorMode: PageColorMode,
-    zoomScale: Float,
     showInspector: Boolean,
     showSearchBar: Boolean,
     isBookmarked: Boolean,
     viewLayout: DesktopViewLayout,
+    isSplitView: Boolean,
+    canSplitView: Boolean,
     beamRunning: Boolean,
     strings: DesktopStrings,
     onBack: () -> Unit,
@@ -41,65 +43,45 @@ fun ReaderTopBar(
     onToggleInspector: () -> Unit,
     onToggleSearch: () -> Unit,
     onToggleBookmark: () -> Unit,
-    onCycleViewLayout: () -> Unit,
+    onSelectViewLayout: (DesktopViewLayout) -> Unit,
+    onSelectPageColor: (PageColorMode) -> Unit,
+    onToggleSplitView: () -> Unit,
     onOpenBeamDialog: () -> Unit,
     onOpenJumpDialog: () -> Unit,
     onOpenPageText: () -> Unit,
     onOpenNoteDialog: () -> Unit,
-    onCyclePageColor: () -> Unit,
-    onZoomIn: () -> Unit,
-    onZoomOut: () -> Unit,
-    onResetZoom: () -> Unit,
     onEnterFocusMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        modifier = modifier.fillMaxWidth()
-    ) {
+    var layoutMenuOpen by remember { mutableStateOf(false) }
+    var colorMenuOpen by remember { mutableStateOf(false) }
+
+    Surface(color = MaterialTheme.colorScheme.surfaceContainerLowest, modifier = modifier.fillMaxWidth()) {
         Column {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .padding(horizontal = 14.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Group 1: Back, Inspector, Title & Page Navigation
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    ToolbarTipButton(
-                        icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                        tooltip = strings.navLibrary,
-                        onClick = onBack
-                    )
-                    ToolbarTipButton(
-                        icon = Icons.AutoMirrored.Rounded.ViewSidebar,
-                        tooltip = strings.toggleThumbnails,
-                        active = showInspector,
-                        onClick = onToggleInspector
-                    )
+                    ToolbarTipButton(Icons.AutoMirrored.Rounded.ArrowBack, strings.navLibrary, onClick = onBack)
+                    ToolbarTipButton(Icons.AutoMirrored.Rounded.ViewSidebar, strings.toggleThumbnails, active = showInspector, onClick = onToggleInspector)
 
                     Text(
                         text = document.title,
                         style = MaterialTheme.typography.titleSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 4.dp)
+                        modifier = Modifier.widthIn(max = 260.dp).padding(horizontal = 6.dp)
                     )
 
-                    VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 4.dp))
+                    VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
 
-                    ToolbarTipButton(
-                        icon = Icons.AutoMirrored.Rounded.NavigateBefore,
-                        tooltip = strings.prevPage,
-                        enabled = currentPage > 1,
-                        onClick = onPrevPage
-                    )
+                    ToolbarTipButton(Icons.AutoMirrored.Rounded.NavigateBefore, strings.prevPage, enabled = currentPage > 1, onClick = onPrevPage)
                     Surface(
                         shape = RoundedCornerShape(8.dp),
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -107,118 +89,77 @@ fun ReaderTopBar(
                     ) {
                         Text(
                             text = "$currentPage / ${document.totalPages}",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                         )
                     }
-                    ToolbarTipButton(
-                        icon = Icons.AutoMirrored.Rounded.NavigateNext,
-                        tooltip = strings.nextPage,
-                        enabled = currentPage < document.totalPages,
-                        onClick = onNextPage
-                    )
+                    ToolbarTipButton(Icons.AutoMirrored.Rounded.NavigateNext, strings.nextPage, enabled = currentPage < document.totalPages, onClick = onNextPage)
                 }
 
-                // Group 2: Zoom, Layout & Paper Tone
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.ZoomOut,
-                        tooltip = strings.zoomOut,
-                        onClick = onZoomOut
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onResetZoom)
-                    ) {
-                        Text(
-                            text = "${(zoomScale * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box {
+                        ToolbarTipButton(
+                            icon = when (viewLayout) {
+                                DesktopViewLayout.CONTINUOUS -> Icons.Rounded.ViewStream
+                                DesktopViewLayout.SINGLE -> Icons.Rounded.CropPortrait
+                                DesktopViewLayout.SPREAD -> Icons.AutoMirrored.Rounded.MenuBook
+                            },
+                            tooltip = when (viewLayout) {
+                                DesktopViewLayout.CONTINUOUS -> strings.viewContinuous
+                                DesktopViewLayout.SINGLE -> strings.viewSinglePage
+                                DesktopViewLayout.SPREAD -> strings.viewSpread
+                            },
+                            active = viewLayout != DesktopViewLayout.SINGLE,
+                            onClick = { layoutMenuOpen = true }
+                        )
+                        DropdownMenu(expanded = layoutMenuOpen, onDismissRequest = { layoutMenuOpen = false }) {
+                            DropdownMenuItem(text = { Text(strings.viewContinuous) }, leadingIcon = { Icon(Icons.Rounded.ViewStream, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.CONTINUOUS) })
+                            DropdownMenuItem(text = { Text(strings.viewSinglePage) }, leadingIcon = { Icon(Icons.Rounded.CropPortrait, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SINGLE) })
+                            DropdownMenuItem(text = { Text(strings.viewSpread) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SPREAD) })
+                        }
+                    }
+
+                    Box {
+                        ToolbarTipButton(
+                            icon = Icons.Rounded.Contrast,
+                            tooltip = when (pageColorMode) {
+                                PageColorMode.NORMAL -> strings.pageColorNormal
+                                PageColorMode.CREAM -> strings.pageColorCream
+                                PageColorMode.DARK -> strings.pageColorDark
+                            },
+                            active = pageColorMode != PageColorMode.NORMAL,
+                            onClick = { colorMenuOpen = true }
+                        )
+                        DropdownMenu(expanded = colorMenuOpen, onDismissRequest = { colorMenuOpen = false }) {
+                            DropdownMenuItem(text = { Text(strings.pageColorNormal) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.NORMAL) })
+                            DropdownMenuItem(text = { Text(strings.pageColorCream) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.CREAM) })
+                            DropdownMenuItem(text = { Text(strings.pageColorDark) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.DARK) })
+                        }
+                    }
+
+                    if (canSplitView) {
+                        ToolbarTipButton(
+                            icon = Icons.Rounded.VerticalSplit,
+                            tooltip = if (isSplitView) strings.splitViewClose else strings.splitViewToggle,
+                            active = isSplitView,
+                            onClick = onToggleSplitView
                         )
                     }
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.ZoomIn,
-                        tooltip = strings.zoomIn,
-                        onClick = onZoomIn
-                    )
 
-                    VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 4.dp))
+                    VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
 
-                    FilterChip(
-                        selected = viewLayout != DesktopViewLayout.SINGLE,
-                        onClick = onCycleViewLayout,
-                        leadingIcon = { Icon(Icons.Rounded.ViewStream, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = {
-                            Text(
-                                when (viewLayout) {
-                                    DesktopViewLayout.CONTINUOUS -> strings.viewContinuous
-                                    DesktopViewLayout.SINGLE -> strings.viewSinglePage
-                                    DesktopViewLayout.SPREAD -> strings.viewSpread
-                                },
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        modifier = Modifier.height(34.dp)
-                    )
-
-                    FilterChip(
-                        selected = pageColorMode != PageColorMode.NORMAL,
-                        onClick = onCyclePageColor,
-                        leadingIcon = { Icon(Icons.Rounded.Contrast, contentDescription = null, modifier = Modifier.size(16.dp)) },
-                        label = {
-                            Text(
-                                when (pageColorMode) {
-                                    PageColorMode.NORMAL -> strings.pageColorNormal
-                                    PageColorMode.CREAM -> strings.pageColorCream
-                                    PageColorMode.DARK -> strings.pageColorDark
-                                },
-                                style = MaterialTheme.typography.labelMedium
-                            )
-                        },
-                        modifier = Modifier.height(34.dp)
-                    )
-
-                    VerticalDivider(modifier = Modifier.height(22.dp).padding(horizontal = 4.dp))
-
-                    // Group 3: Search, Copy, Bookmark, Note, Beam & Focus Mode
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.Search,
-                        tooltip = strings.searchAction,
-                        active = showSearchBar,
-                        onClick = onToggleSearch
-                    )
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.ContentCopy,
-                        tooltip = strings.copyPageText,
-                        onClick = onOpenPageText
-                    )
+                    ToolbarTipButton(Icons.Rounded.Search, strings.searchAction, active = showSearchBar, onClick = onToggleSearch)
+                    ToolbarTipButton(Icons.Rounded.ContentCopy, strings.copyPageText, onClick = onOpenPageText)
                     ToolbarTipButton(
                         icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         tooltip = if (isBookmarked) strings.removeBookmark else strings.addBookmark,
                         active = isBookmarked,
                         onClick = onToggleBookmark
                     )
-                    ToolbarTipButton(
-                        icon = Icons.AutoMirrored.Rounded.NoteAdd,
-                        tooltip = strings.addNote,
-                        onClick = onOpenNoteDialog
-                    )
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.Cast,
-                        tooltip = strings.beamAction,
-                        active = beamRunning,
-                        onClick = onOpenBeamDialog
-                    )
-                    ToolbarTipButton(
-                        icon = Icons.Rounded.CenterFocusStrong,
-                        tooltip = strings.focusMode,
-                        onClick = onEnterFocusMode
-                    )
+                    ToolbarTipButton(Icons.AutoMirrored.Rounded.NoteAdd, strings.addNote, onClick = onOpenNoteDialog)
+                    ToolbarTipButton(Icons.Rounded.Cast, strings.beamAction, active = beamRunning, onClick = onOpenBeamDialog)
+                    ToolbarTipButton(Icons.Rounded.CenterFocusStrong, strings.focusMode, onClick = onEnterFocusMode)
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -237,11 +178,7 @@ private fun ToolbarTipButton(
 ) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = {
-            PlainTooltip {
-                Text(tooltip, style = MaterialTheme.typography.labelSmall)
-            }
-        },
+        tooltip = { PlainTooltip { Text(tooltip, style = MaterialTheme.typography.labelSmall) } },
         state = rememberTooltipState()
     ) {
         FilledTonalIconButton(
@@ -249,11 +186,11 @@ private fun ToolbarTipButton(
             enabled = enabled,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
                 containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
             ),
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(34.dp)
         ) {
-            Icon(icon, contentDescription = tooltip, modifier = Modifier.size(19.dp))
+            Icon(icon, contentDescription = tooltip, modifier = Modifier.size(17.dp))
         }
     }
 }

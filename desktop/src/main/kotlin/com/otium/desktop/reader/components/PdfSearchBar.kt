@@ -4,9 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
+import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
@@ -33,49 +35,61 @@ fun PdfSearchBar(
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
     var hits by remember(filePath) { mutableStateOf<List<PdfSearchHit>>(emptyList()) }
+    var selectedHitIdx by remember(filePath) { mutableStateOf(0) }
+
+    fun runSearch() {
+        if (query.isBlank() || searching) return
+        scope.launch {
+            searching = true
+            hits = OtiumNativeSearch.searchDocument(filePath, query)
+            searching = false
+            selectedHitIdx = 0
+            hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
+        }
+    }
+
+    fun stepHit(delta: Int) {
+        if (hits.isEmpty()) return
+        val next = (selectedHitIdx + delta + hits.size) % hits.size
+        selectedHitIdx = next
+        onJumpToPage(hits[next].pageNumber)
+    }
 
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp)
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = { Text(strings.searchInDocPlaceholder) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f).onKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter) && query.isNotBlank() && !searching) {
-                            scope.launch {
-                                searching = true
-                                hits = OtiumNativeSearch.searchDocument(filePath, query)
-                                searching = false
-                                hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
-                            }
+                        if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
+                            if (hits.isNotEmpty() && !searching) stepHit(if (event.isShiftPressed) -1 else 1) else runSearch()
                             true
+                        } else if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                            onClose(); true
                         } else false
                     }
                 )
-                Button(
-                    onClick = {
-                        scope.launch {
-                            searching = true
-                            hits = OtiumNativeSearch.searchDocument(filePath, query)
-                            searching = false
-                            hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
-                        }
-                    },
-                    enabled = query.isNotBlank() && !searching
-                ) {
+                Button(onClick = ::runSearch, enabled = query.isNotBlank() && !searching) {
                     Text(if (searching) strings.searchingLabel else strings.searchAction)
+                }
+                if (hits.isNotEmpty()) {
+                    Text("${selectedHitIdx + 1}/${hits.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    IconButton(onClick = { stepHit(-1) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = strings.prevMatch)
+                    }
+                    IconButton(onClick = { stepHit(1) }, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = strings.nextMatch)
+                    }
                 }
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = strings.cancel)
@@ -84,19 +98,21 @@ fun PdfSearchBar(
 
             if (hits.isNotEmpty()) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(hits, key = { it.pageNumber }) { hit ->
+                    itemsIndexed(hits, key = { _, h -> h.pageNumber }) { idx, hit ->
+                        val active = idx == selectedHitIdx
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { onJumpToPage(hit.pageNumber) }
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable {
+                                selectedHitIdx = idx
+                                onJumpToPage(hit.pageNumber)
+                            }
                         ) {
                             Text(
                                 text = "${strings.pageShort(hit.pageNumber)} (${hit.matchCount})",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                     }

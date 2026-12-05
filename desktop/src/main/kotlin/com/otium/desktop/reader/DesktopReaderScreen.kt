@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -15,21 +17,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
-import com.otium.desktop.reader.components.PdfInspectorSidebar
-import com.otium.desktop.reader.components.PdfJumpDialog
-import com.otium.desktop.reader.components.PdfNoteDialog
-import com.otium.desktop.reader.components.PdfPageCanvas
-import com.otium.desktop.reader.components.PdfPageTextDialog
-import com.otium.desktop.reader.components.PdfSearchBar
-import com.otium.desktop.reader.components.ReaderTabsBar
-import com.otium.desktop.reader.components.ReaderTopBar
+import com.otium.desktop.model.ZoomFitMode
+import com.otium.desktop.reader.components.*
 import com.otium.shared.protocol.BeamPoint
+import java.awt.Cursor
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -38,6 +39,8 @@ fun DesktopReaderScreen(
     openDocuments: List<DesktopDocument>,
     pageColorMode: PageColorMode,
     zoomScale: Float,
+    zoomFitMode: ZoomFitMode,
+    inspectorWidthDp: Float,
     isFocusMode: Boolean,
     viewLayout: DesktopViewLayout,
     beamRunning: Boolean,
@@ -46,17 +49,17 @@ fun DesktopReaderScreen(
     showSearchBar: Boolean,
     strings: DesktopStrings,
     onBackToLibrary: () -> Unit,
-    onSelectTab: (DesktopDocument) -> Unit,
-    onCloseTab: (DesktopDocument) -> Unit,
     onOpenNewPdf: () -> Unit,
     onPageChange: (Int) -> Unit,
     onToggleBookmark: (Int) -> Unit,
     onAddNote: (Int, String) -> Unit,
     onDeleteNote: (String) -> Unit,
-    onCycleViewLayout: () -> Unit,
+    onSelectViewLayout: (DesktopViewLayout) -> Unit,
+    onSelectPageColor: (PageColorMode) -> Unit,
     onOpenBeamDialog: () -> Unit,
-    onCyclePageColor: () -> Unit,
     onZoomChange: (Float) -> Unit,
+    onFitModeChange: (ZoomFitMode) -> Unit,
+    onInspectorWidthChange: (Float) -> Unit,
     onToggleFocusMode: () -> Unit,
     onShowJumpDialog: (Boolean) -> Unit,
     onShowSearchBar: (Boolean) -> Unit,
@@ -64,29 +67,13 @@ fun DesktopReaderScreen(
 ) {
     if (document == null) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Icon(
-                    Icons.Rounded.AutoStories,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(56.dp)
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Rounded.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
                 Text(strings.noDocOpen, style = MaterialTheme.typography.titleLarge)
-                Text(
-                    strings.selectDocFromLibrary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(strings.selectDocFromLibrary, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = onOpenNewPdf) {
-                        Text(strings.openPdf)
-                    }
-                    OutlinedButton(onClick = onBackToLibrary) {
-                        Text(strings.navLibrary)
-                    }
+                    Button(onClick = onOpenNewPdf) { Text(strings.openPdf) }
+                    OutlinedButton(onClick = onBackToLibrary) { Text(strings.navLibrary) }
                 }
             }
         }
@@ -97,29 +84,25 @@ fun DesktopReaderScreen(
     var showPageTextDialog by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
     var hoverTopEdge by remember { mutableStateOf(false) }
+    var isSplitView by remember { mutableStateOf(false) }
+    var splitPage by remember(document.id) { mutableStateOf(1) }
+    val secondaryDoc = remember(openDocuments, document.id) { openDocuments.firstOrNull { it.id != document.id } }
+    if (secondaryDoc == null && isSplitView) isSplitView = false
+
+    val density = LocalDensity.current
 
     Column(modifier = modifier.fillMaxSize()) {
         if (!isFocusMode) {
-            if (openDocuments.size > 1) {
-                ReaderTabsBar(
-                    openDocuments = openDocuments,
-                    activeDocId = document.id,
-                    strings = strings,
-                    onSelectDoc = onSelectTab,
-                    onCloseDoc = onCloseTab,
-                    onOpenNewPdf = onOpenNewPdf
-                )
-            }
-
             ReaderTopBar(
                 document = document,
                 currentPage = document.lastPage,
                 pageColorMode = pageColorMode,
-                zoomScale = zoomScale,
                 showInspector = showInspector,
                 showSearchBar = showSearchBar,
                 isBookmarked = document.lastPage in document.bookmarks,
                 viewLayout = viewLayout,
+                isSplitView = isSplitView,
+                canSplitView = secondaryDoc != null,
                 beamRunning = beamRunning,
                 strings = strings,
                 onBack = onBackToLibrary,
@@ -128,26 +111,19 @@ fun DesktopReaderScreen(
                 onToggleInspector = { showInspector = !showInspector },
                 onToggleSearch = { onShowSearchBar(!showSearchBar) },
                 onToggleBookmark = { onToggleBookmark(document.lastPage) },
-                onCycleViewLayout = onCycleViewLayout,
+                onSelectViewLayout = onSelectViewLayout,
+                onSelectPageColor = onSelectPageColor,
+                onToggleSplitView = { isSplitView = !isSplitView },
                 onOpenBeamDialog = onOpenBeamDialog,
                 onOpenJumpDialog = { onShowJumpDialog(true) },
                 onOpenPageText = { showPageTextDialog = true },
                 onOpenNoteDialog = { showNoteDialog = true },
-                onCyclePageColor = onCyclePageColor,
-                onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
-                onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.6f)) },
-                onResetZoom = { onZoomChange(1.0f) },
                 onEnterFocusMode = onToggleFocusMode
             )
         }
 
         AnimatedVisibility(visible = showSearchBar && !isFocusMode) {
-            PdfSearchBar(
-                filePath = document.filePath,
-                strings = strings,
-                onJumpToPage = onPageChange,
-                onClose = { onShowSearchBar(false) }
-            )
+            PdfSearchBar(filePath = document.filePath, strings = strings, onJumpToPage = onPageChange, onClose = { onShowSearchBar(false) })
         }
 
         Box(
@@ -163,16 +139,33 @@ fun DesktopReaderScreen(
         ) {
             Row(modifier = Modifier.fillMaxSize()) {
                 AnimatedVisibility(visible = showInspector && !isFocusMode) {
-                    PdfInspectorSidebar(
-                        filePath = document.filePath,
-                        totalPages = document.totalPages,
-                        currentPage = document.lastPage,
-                        bookmarks = document.bookmarks,
-                        notes = document.notes,
-                        strings = strings,
-                        onSelectPage = onPageChange,
-                        onDeleteNote = onDeleteNote
-                    )
+                    Row(modifier = Modifier.fillMaxHeight()) {
+                        PdfInspectorSidebar(
+                            filePath = document.filePath,
+                            totalPages = document.totalPages,
+                            currentPage = document.lastPage,
+                            bookmarks = document.bookmarks,
+                            notes = document.notes,
+                            sidebarWidth = inspectorWidthDp.dp,
+                            strings = strings,
+                            onSelectPage = onPageChange,
+                            onDeleteNote = onDeleteNote
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(5.dp)
+                                .fillMaxHeight()
+                                .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                                .pointerHoverIcon(PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR)))
+                                .pointerInput(Unit) {
+                                    detectHorizontalDragGestures { change, dragAmount ->
+                                        change.consume()
+                                        val deltaDp = with(density) { dragAmount.toDp().value }
+                                        onInspectorWidthChange((inspectorWidthDp + deltaDp).coerceIn(200f, 440f))
+                                    }
+                                }
+                        )
+                    }
                 }
 
                 PdfPageCanvas(
@@ -180,17 +173,47 @@ fun DesktopReaderScreen(
                     totalPages = document.totalPages,
                     currentPage = document.lastPage,
                     zoomScale = zoomScale,
+                    zoomFitMode = zoomFitMode,
                     pageColorMode = pageColorMode,
                     viewLayout = viewLayout,
                     highlights = document.highlights,
                     laserPoint = laserPoint,
+                    strings = strings,
                     onVisiblePageChange = onPageChange,
                     onZoomChange = onZoomChange,
+                    onFitModeChange = onFitModeChange,
+                    onOpenPageText = { showPageTextDialog = true },
+                    onToggleBookmark = { onToggleBookmark(document.lastPage) },
+                    onOpenNoteDialog = { showNoteDialog = true },
+                    onToggleFocusMode = onToggleFocusMode,
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
+
+                if (isSplitView && secondaryDoc != null) {
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PdfPageCanvas(
+                        filePath = secondaryDoc.filePath,
+                        totalPages = secondaryDoc.totalPages,
+                        currentPage = splitPage,
+                        zoomScale = zoomScale,
+                        zoomFitMode = ZoomFitMode.FIT_WIDTH,
+                        pageColorMode = pageColorMode,
+                        viewLayout = DesktopViewLayout.CONTINUOUS,
+                        highlights = secondaryDoc.highlights,
+                        laserPoint = null,
+                        strings = strings,
+                        onVisiblePageChange = { splitPage = it },
+                        onZoomChange = onZoomChange,
+                        onFitModeChange = onFitModeChange,
+                        onOpenPageText = {},
+                        onToggleBookmark = {},
+                        onOpenNoteDialog = {},
+                        onToggleFocusMode = onToggleFocusMode,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
             }
 
-            // Subtle auto-hiding exit pill in Focus/Zen Mode
             androidx.compose.animation.AnimatedVisibility(
                 visible = isFocusMode && hoverTopEdge,
                 enter = fadeIn(),
@@ -203,10 +226,7 @@ fun DesktopReaderScreen(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     shadowElevation = 6.dp
                 ) {
-                    TextButton(
-                        onClick = onToggleFocusMode,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)
-                    ) {
+                    TextButton(onClick = onToggleFocusMode, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
                         Icon(Icons.Rounded.FullscreenExit, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(strings.exitFocusMode, style = MaterialTheme.typography.labelLarge)
@@ -214,39 +234,29 @@ fun DesktopReaderScreen(
                 }
             }
         }
+
+        if (!isFocusMode) {
+            ReaderStatusBar(
+                document = document,
+                zoomScale = zoomScale,
+                zoomFitMode = zoomFitMode,
+                strings = strings,
+                onJumpDialog = { onShowJumpDialog(true) },
+                onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
+                onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.5f)) },
+                onResetZoom = { onFitModeChange(ZoomFitMode.FIT_WIDTH) },
+                onSelectFitMode = onFitModeChange
+            )
+        }
     }
 
     if (showJumpDialog) {
-        PdfJumpDialog(
-            currentPage = document.lastPage,
-            totalPages = document.totalPages,
-            strings = strings,
-            onDismiss = { onShowJumpDialog(false) },
-            onJump = { page ->
-                onPageChange(page)
-                onShowJumpDialog(false)
-            }
-        )
+        PdfJumpDialog(currentPage = document.lastPage, totalPages = document.totalPages, strings = strings, onDismiss = { onShowJumpDialog(false) }, onJump = { page -> onPageChange(page); onShowJumpDialog(false) })
     }
-
     if (showPageTextDialog) {
-        PdfPageTextDialog(
-            filePath = document.filePath,
-            pageNumber = document.lastPage,
-            strings = strings,
-            onDismiss = { showPageTextDialog = false }
-        )
+        PdfPageTextDialog(filePath = document.filePath, pageNumber = document.lastPage, strings = strings, onDismiss = { showPageTextDialog = false })
     }
-
     if (showNoteDialog) {
-        PdfNoteDialog(
-            pageNumber = document.lastPage,
-            strings = strings,
-            onDismiss = { showNoteDialog = false },
-            onSave = { noteText ->
-                onAddNote(document.lastPage, noteText)
-                showNoteDialog = false
-            }
-        )
+        PdfNoteDialog(pageNumber = document.lastPage, strings = strings, onDismiss = { showNoteDialog = false }, onSave = { noteText -> onAddNote(document.lastPage, noteText); showNoteDialog = false })
     }
 }

@@ -98,7 +98,29 @@ data class DesktopStrings(
     val beamConnectedLabel: (Int) -> String,
     val beamStop: String,
     val focusMode: String,
-    val exitFocusMode: String
+    val exitFocusMode: String,
+    val fitPage: String,
+    val sortProgress: String,
+    val viewGrid: String,
+    val viewList: String,
+    val commandPaletteTitle: String,
+    val commandPalettePlaceholder: String,
+    val noCommandsFound: String,
+    val dropOverlayTitle: String,
+    val dropOverlaySubtitle: String,
+    val closeTab: String,
+    val closeOtherTabs: String,
+    val closeAllTabs: String,
+    val splitViewToggle: String,
+    val splitViewClose: String,
+    val tabNotes: String,
+    val noNotesYet: String,
+    val searchTocPlaceholder: String,
+    val nextMatch: String,
+    val prevMatch: String,
+    val collapseSidebar: String,
+    val expandSidebar: String,
+    val pagesCountLabel: (Int) -> String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -197,7 +219,29 @@ val ArabicStrings = DesktopStrings(
     beamConnectedLabel = { n -> "الأجهزة المتصلة: $n" },
     beamStop = "إيقاف البث",
     focusMode = "وضع التركيز (F11)",
-    exitFocusMode = "الخروج من وضع التركيز (Esc)"
+    exitFocusMode = "الخروج من وضع التركيز (Esc)",
+    fitPage = "ملاءمة الصفحة",
+    sortProgress = "التقدم",
+    viewGrid = "عرض شبكة",
+    viewList = "عرض قائمة",
+    commandPaletteTitle = "لوحة الأوامر السريعة",
+    commandPalettePlaceholder = "ابحث عن كتاب أو أمر (Ctrl+K)...",
+    noCommandsFound = "لا توجد أوامر أو كتب مطابقة",
+    dropOverlayTitle = "أفلت ملف PDF هنا",
+    dropOverlaySubtitle = "سيتم فتح المستند وإضافته إلى مكتبتك فوراً",
+    closeTab = "إغلاق التبويب",
+    closeOtherTabs = "إغلاق التبويبات الأخرى",
+    closeAllTabs = "إغلاق جميع التبويبات",
+    splitViewToggle = "عرض مزدوج (ملفان)",
+    splitViewClose = "إغلاق العرض المزدوج",
+    tabNotes = "الملاحظات",
+    noNotesYet = "لا توجد ملاحظات بعد",
+    searchTocPlaceholder = "تصفية الفهرس...",
+    nextMatch = "النتيجة التالية",
+    prevMatch = "النتيجة السابقة",
+    collapseSidebar = "طي القائمة",
+    expandSidebar = "توسيع القائمة",
+    pagesCountLabel = { n -> "$n صفحة" }
 )
 
 val EnglishStrings = DesktopStrings(
@@ -296,7 +340,29 @@ val EnglishStrings = DesktopStrings(
     beamConnectedLabel = { n -> "Connected devices: $n" },
     beamStop = "Stop Beam",
     focusMode = "Focus Mode (F11)",
-    exitFocusMode = "Exit Focus Mode (Esc)"
+    exitFocusMode = "Exit Focus Mode (Esc)",
+    fitPage = "Fit Page",
+    sortProgress = "Progress",
+    viewGrid = "Grid View",
+    viewList = "List View",
+    commandPaletteTitle = "Command Palette",
+    commandPalettePlaceholder = "Search books or commands (Ctrl+K)...",
+    noCommandsFound = "No matching books or commands",
+    dropOverlayTitle = "Drop PDF File Here",
+    dropOverlaySubtitle = "The document will be opened and added to your library",
+    closeTab = "Close Tab",
+    closeOtherTabs = "Close Other Tabs",
+    closeAllTabs = "Close All Tabs",
+    splitViewToggle = "Split View",
+    splitViewClose = "Close Split View",
+    tabNotes = "Notes",
+    noNotesYet = "No notes yet",
+    searchTocPlaceholder = "Filter contents...",
+    nextMatch = "Next Match",
+    prevMatch = "Previous Match",
+    collapseSidebar = "Collapse Sidebar",
+    expandSidebar = "Expand Sidebar",
+    pagesCountLabel = { n -> "$n pages" }
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

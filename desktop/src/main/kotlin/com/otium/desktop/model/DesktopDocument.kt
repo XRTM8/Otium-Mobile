@@ -15,6 +15,17 @@ enum class LibraryFilter {
     COMPLETED
 }
 
+enum class LibrarySortMode {
+    RECENT,
+    TITLE,
+    PROGRESS
+}
+
+enum class LibraryViewMode {
+    GRID,
+    LIST
+}
+
 enum class PageColorMode {
     NORMAL,
     CREAM,
@@ -25,6 +36,12 @@ enum class DesktopViewLayout {
     CONTINUOUS,
     SINGLE,
     SPREAD
+}
+
+enum class ZoomFitMode {
+    FIT_WIDTH,
+    FIT_PAGE,
+    CUSTOM
 }
 
 data class DesktopPageNote(
@@ -66,5 +83,15 @@ data class DesktopPreferences(
     val languageMode: OtiumLanguageMode = OtiumLanguageMode.ARABIC,
     val pageColorMode: PageColorMode = PageColorMode.NORMAL,
     val zoomScale: Float = 1.0f,
-    val viewLayout: DesktopViewLayout = DesktopViewLayout.CONTINUOUS
+    val zoomFitMode: ZoomFitMode = ZoomFitMode.FIT_WIDTH,
+    val viewLayout: DesktopViewLayout = DesktopViewLayout.CONTINUOUS,
+    val libraryViewMode: LibraryViewMode = LibraryViewMode.GRID,
+    val librarySortMode: LibrarySortMode = LibrarySortMode.RECENT,
+    val inspectorWidthDp: Float = 276f,
+    val windowWidthDp: Float = 1360f,
+    val windowHeightDp: Float = 860f,
+    val windowMaximized: Boolean = false,
+    val railCollapsed: Boolean = false,
+    val openDocIds: List<String> = emptyList(),
+    val activeDocId: String? = null
 )
