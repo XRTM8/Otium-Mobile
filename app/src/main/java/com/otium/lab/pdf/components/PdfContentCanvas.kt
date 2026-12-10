@@ -77,15 +77,16 @@ fun PdfContentCanvas(
     val pagerDirection = if (isHorizontalRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     var viewportSizePx by remember { mutableStateOf(IntSize.Zero) }
     val viewportWidthPx = viewportSizePx.width
-    var renderTargetWidth by remember { mutableIntStateOf(1080) }
-    LaunchedEffect(scale) {
+    var renderTargetWidth by remember { mutableIntStateOf(1440) }
+    LaunchedEffect(scale, viewportWidthPx) {
+        val base = if (viewportWidthPx > 0) (viewportWidthPx * 1.25f).toInt().coerceIn(1200, 2400) else 1440
         val desired = when {
-            scale >= 2.2f -> 2200
-            scale >= 1.4f -> 1600
-            else -> 1080
+            scale >= 2.2f -> maxOf(base, 2800)
+            scale >= 1.4f -> maxOf(base, 2200)
+            else -> base
         }
         if (desired != renderTargetWidth) {
-            kotlinx.coroutines.delay(220)
+            kotlinx.coroutines.delay(140)
             renderTargetWidth = desired
         }
     }
@@ -261,6 +262,7 @@ fun PdfContentCanvas(
                 if (readingLayout == ReadingLayout.VERTICAL) {
                     LazyColumn(
                         state = listState,
+                        userScrollEnabled = !isSelectionModeActive && !isInkModeActive,
                         modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -272,6 +274,7 @@ fun PdfContentCanvas(
                     CompositionLocalProvider(LocalLayoutDirection provides pagerDirection) {
                         HorizontalPager(
                             state = pagerState,
+                            userScrollEnabled = !isSelectionModeActive && !isInkModeActive,
                             key = { "${uri}_$it" },
                             modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                             pageSpacing = 0.dp

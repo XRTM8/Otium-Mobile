@@ -80,6 +80,7 @@ class PdfViewerState(
     var showJumpDialog by mutableStateOf(false)
     var showNoteDialog by mutableStateOf(false)
     var isSelectionModeActive by mutableStateOf(false)
+    var activeHighlightStyle by mutableStateOf(HighlightStyle.HIGHLIGHT)
     var isInkModeActive by mutableStateOf(false)
     var inkColorArgb by mutableLongStateOf(0xFFEF4444L)
     var inkWidthNorm by mutableFloatStateOf(0.003f)
@@ -93,7 +94,7 @@ class PdfViewerState(
     var contrastLevel by mutableFloatStateOf(1.0f)
     var brightnessOverride by mutableStateOf<Float?>(null)
     var keepScreenOnOverride by mutableStateOf<Boolean?>(null)
-    var isOrientationLocked by mutableStateOf(false)
+    var isManualLandscape by mutableStateOf(false)
     var lockHorizontalPan by mutableStateOf(false)
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
@@ -206,10 +207,31 @@ class PdfViewerState(
         }
     }
 
+    fun cycleHighlightStyle(scope: CoroutineScope) {
+        val next = when (activeHighlightStyle) {
+            HighlightStyle.HIGHLIGHT -> HighlightStyle.UNDERLINE
+            HighlightStyle.UNDERLINE -> HighlightStyle.STRIKETHROUGH
+            HighlightStyle.STRIKETHROUGH -> HighlightStyle.HIGHLIGHT
+        }
+        activeHighlightStyle = next
+        val existing = selectedHighlight
+        if (existing != null) {
+            val updated = existing.copy(style = next)
+            selectedHighlight = updated
+            scope.launch {
+                allHighlights = withContext(Dispatchers.IO) {
+                    annotationStore.saveHighlight(activeUri, updated)
+                    annotationStore.getAllHighlights(activeUri)
+                }
+            }
+        }
+    }
+
     fun applyHighlight(scope: CoroutineScope, colorArgb: Long, noteOverride: String? = null) {
         val existing = selectedHighlight
         val spans = selectedSpans
         val targetPage = selectedPage
+        val chosenStyle = activeHighlightStyle
         clearSelection()
         isSelectionModeActive = false
         scope.launch {
@@ -222,7 +244,8 @@ class PdfViewerState(
                     text = spans.joinToString(" ") { it.text },
                     colorArgb = colorArgb,
                     bounds = spans.map { NormalizedRect(it.normLeft, it.normTop, it.normRight, it.normBottom) },
-                    note = noteOverride ?: ""
+                    note = noteOverride ?: "",
+                    style = chosenStyle
                 )
             } else null
             if (toSave != null) {
@@ -480,22 +503,17 @@ fun rememberPdfViewerState(
             }
         }
     }
-    DisposableEffect(state.isOrientationLocked) {
+    DisposableEffect(state.isManualLandscape) {
         val activity = context.findActivity()
         if (activity != null) {
-            activity.requestedOrientation = if (state.isOrientationLocked) {
-                val currentOrient = activity.resources.configuration.orientation
-                if (currentOrient == Configuration.ORIENTATION_LANDSCAPE) {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                } else {
-                    ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                }
+            activity.requestedOrientation = if (state.isManualLandscape) {
+                ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
             } else {
-                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
         }
         onDispose {
-            context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            context.findActivity()?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
     }
     DisposableEffect(state.showControls) {
@@ -541,10 +559,14 @@ fun rememberPdfViewerState(
                         state.readingLayout = it
                     }
                 }
-                storedDoc.colorMode.takeIf { it.isNotBlank() }?.let { savedMode ->
-                    runCatching { PageColorMode.valueOf(savedMode) }.getOrNull()?.let {
-                        state.pageColorMode = it
+                if (themePreferences.currentTheme.value != AppThemeMode.LIGHT) {
+                    storedDoc.colorMode.takeIf { it.isNotBlank() }?.let { savedMode ->
+                        runCatching { PageColorMode.valueOf(savedMode) }.getOrNull()?.let {
+                            state.pageColorMode = it
+                        }
                     }
+                } else {
+                    state.pageColorMode = PageColorMode.ORIGINAL
                 }
                 state.cropMargins = storedDoc.cropMargins
                 state.contrastLevel = storedDoc.contrastLevel

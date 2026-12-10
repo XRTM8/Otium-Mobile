@@ -26,6 +26,12 @@ data class NormalizedRect(
     }
 }
 
+enum class HighlightStyle {
+    HIGHLIGHT,
+    UNDERLINE,
+    STRIKETHROUGH
+}
+
 data class PdfHighlight(
     val id: String = UUID.randomUUID().toString(),
     val pageIndex: Int,
@@ -33,7 +39,8 @@ data class PdfHighlight(
     val colorArgb: Long,
     val bounds: List<NormalizedRect>,
     val timestamp: Long = System.currentTimeMillis(),
-    val note: String = ""
+    val note: String = "",
+    val style: HighlightStyle = HighlightStyle.HIGHLIGHT
 )
 
 data class PdfBookmark(

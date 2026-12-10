@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.otium.lab.core.database.OtiumDbHelper
+import com.otium.lab.pdf.model.HighlightStyle
 import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.model.PdfBookmark
 import com.otium.lab.pdf.model.PdfHighlight
@@ -23,6 +24,7 @@ class AnnotationStore(context: Context) {
         val boundsIdx = getColumnIndexOrThrow(OtiumDbHelper.COL_HL_BOUNDS)
         val timeIdx = getColumnIndexOrThrow(OtiumDbHelper.COL_HL_TIMESTAMP)
         val noteIdx = getColumnIndex(OtiumDbHelper.COL_HL_NOTE)
+        val styleIdx = getColumnIndex(OtiumDbHelper.COL_HL_STYLE)
 
         while (moveToNext()) {
             val bounds = mutableListOf<NormalizedRect>()
@@ -32,6 +34,10 @@ class AnnotationStore(context: Context) {
                     bounds.add(NormalizedRect.fromJson(arr.getJSONObject(i)))
                 }
             } catch (_: Exception) {}
+            val styleName = if (styleIdx >= 0) getString(styleIdx) else null
+            val parsedStyle = runCatching {
+                if (!styleName.isNullOrBlank()) HighlightStyle.valueOf(styleName) else HighlightStyle.HIGHLIGHT
+            }.getOrDefault(HighlightStyle.HIGHLIGHT)
 
             list.add(
                 PdfHighlight(
@@ -41,7 +47,8 @@ class AnnotationStore(context: Context) {
                     colorArgb = getLong(colorIdx),
                     bounds = bounds,
                     timestamp = getLong(timeIdx),
-                    note = if (noteIdx >= 0) getString(noteIdx) ?: "" else ""
+                    note = if (noteIdx >= 0) getString(noteIdx) ?: "" else "",
+                    style = parsedStyle
                 )
             )
         }
@@ -91,6 +98,7 @@ class AnnotationStore(context: Context) {
             put(OtiumDbHelper.COL_HL_BOUNDS, boundsArr.toString())
             put(OtiumDbHelper.COL_HL_TIMESTAMP, highlight.timestamp)
             put(OtiumDbHelper.COL_HL_NOTE, highlight.note.trim())
+            put(OtiumDbHelper.COL_HL_STYLE, highlight.style.name)
         }
         db.insertWithOnConflict(
             OtiumDbHelper.TABLE_HIGHLIGHTS,

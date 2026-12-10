@@ -207,6 +207,7 @@ object BackupManager {
                     put(OtiumDbHelper.COL_HL_BOUNDS, obj.optString(OtiumDbHelper.COL_HL_BOUNDS, "[]"))
                     put(OtiumDbHelper.COL_HL_TIMESTAMP, obj.optLong(OtiumDbHelper.COL_HL_TIMESTAMP, System.currentTimeMillis()))
                     put(OtiumDbHelper.COL_HL_NOTE, obj.optString(OtiumDbHelper.COL_HL_NOTE, ""))
+                    put(OtiumDbHelper.COL_HL_STYLE, obj.optString(OtiumDbHelper.COL_HL_STYLE, "HIGHLIGHT").ifBlank { "HIGHLIGHT" })
                 }
                 db.insertWithOnConflict(OtiumDbHelper.TABLE_HIGHLIGHTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
             }

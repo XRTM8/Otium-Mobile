@@ -36,6 +36,8 @@ import com.otium.shared.protocol.BeamMessage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -52,11 +54,41 @@ fun PdfViewerScreen(
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
+    var lastOrientation by remember { mutableIntStateOf(configuration.orientation) }
+    var lastScrollAnchor by remember { mutableStateOf<Pair<Int, Float>?>(null) }
+
+    LaunchedEffect(state.listState) {
+        snapshotFlow {
+            val idx = state.listState.firstVisibleItemIndex
+            val offset = state.listState.firstVisibleItemScrollOffset
+            val itemHeight = state.listState.layoutInfo.visibleItemsInfo
+                .firstOrNull { it.index == idx }?.size ?: 0
+            Triple(idx, offset, itemHeight)
+        }.collect { (idx, offset, itemHeight) ->
+            if (configuration.orientation == lastOrientation && itemHeight > 0) {
+                val frac = (offset.toFloat() / itemHeight.toFloat()).coerceIn(0f, 0.99f)
+                lastScrollAnchor = idx to frac
+            }
+        }
+    }
+
     LaunchedEffect(configuration.orientation) {
         if (state.targetScale > 1.05f) {
             state.targetScale = 1f
             state.offsetX = 0f
             state.offsetY = 0f
+        }
+        if (configuration.orientation != lastOrientation) {
+            val anchor = lastScrollAnchor
+            lastOrientation = configuration.orientation
+            if (anchor != null && state.readingLayout == ReadingLayout.VERTICAL) {
+                state.listState.scrollToItem(anchor.first, 0)
+                val newHeight = snapshotFlow {
+                    state.listState.layoutInfo.visibleItemsInfo
+                        .firstOrNull { it.index == anchor.first }?.size?.takeIf { it > 0 }
+                }.filterNotNull().first()
+                state.listState.scrollToItem(anchor.first, (anchor.second * newHeight).toInt())
+            }
         }
     }
 
@@ -323,6 +355,7 @@ fun PdfViewerScreen(
             showControls = state.showControls, title = title, currentPage = currentPage, pageCount = state.renderer.pageCount,
             barBg = mode.barBg, textColor = mode.textColor, readingLayout = state.readingLayout, isHorizontalRtl = state.isHorizontalRtl, pageColorMode = state.pageColorMode,
             isSelectionModeActive = state.isSelectionModeActive,
+            activeHighlightStyle = state.activeHighlightStyle,
             isInkModeActive = state.isInkModeActive,
             inkColorArgb = state.inkColorArgb,
             inkWidthNorm = state.inkWidthNorm,
@@ -334,7 +367,7 @@ fun PdfViewerScreen(
             contrastLevel = state.contrastLevel,
             brightnessOverride = state.brightnessOverride,
             keepScreenOn = effectiveKeepScreenOn,
-            isOrientationLocked = state.isOrientationLocked,
+            isOrientationLocked = state.isManualLandscape,
             ttsActive = ttsController.isActive,
             isTtsSpeaking = ttsController.isSpeaking,
             ttsSpeechRate = ttsController.speechRate,
@@ -402,7 +435,7 @@ fun PdfViewerScreen(
             },
             onBrightnessChange = { state.brightnessOverride = it },
             onToggleKeepScreenOn = { state.keepScreenOnOverride = !effectiveKeepScreenOn },
-            onToggleOrientationLock = { state.isOrientationLocked = !state.isOrientationLocked },
+            onToggleOrientationLock = { state.isManualLandscape = !state.isManualLandscape },
             onToggleHorizontalDirection = {
                 val nextRtl = !state.isHorizontalRtl
                 state.isHorizontalRtl = nextRtl
@@ -505,6 +538,7 @@ fun PdfViewerScreen(
                 else Toast.makeText(context, context.getString(R.string.highlight_mode_enabled_toast), Toast.LENGTH_SHORT).show()
             },
             onClose = onClose,
+            onCycleHighlightStyle = { state.cycleHighlightStyle(scope) },
             onCopyText = {
                 val text = state.selectedHighlight?.text ?: state.selectedSpans.joinToString(" ") { it.text }
                 (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Otium PDF", text))

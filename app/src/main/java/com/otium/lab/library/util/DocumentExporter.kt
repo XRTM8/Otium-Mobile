@@ -9,6 +9,7 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import com.otium.lab.R
+import com.otium.lab.pdf.model.HighlightStyle
 import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
@@ -119,10 +120,27 @@ object DocumentExporter {
                                     val g = ((argb shr 8) and 0xFF) / 255f
                                     val b = (argb and 0xFF) / 255f
                                     cs.setNonStrokingColor(r, g, b)
+                                    cs.setStrokingColor(r, g, b)
+                                    cs.setLineWidth(1.8f)
                                     for (rect in hl.bounds) {
                                         val coords = mapDisplayRectToPdfCoords(rect, box, rotation)
-                                        cs.addRect(coords[0], coords[1], coords[2], coords[3])
-                                        cs.fill()
+                                        when (hl.style) {
+                                            HighlightStyle.HIGHLIGHT -> {
+                                                cs.addRect(coords[0], coords[1], coords[2], coords[3])
+                                                cs.fill()
+                                            }
+                                            HighlightStyle.UNDERLINE -> {
+                                                cs.moveTo(coords[0], coords[1])
+                                                cs.lineTo(coords[0] + coords[2], coords[1])
+                                                cs.stroke()
+                                            }
+                                            HighlightStyle.STRIKETHROUGH -> {
+                                                val midY = coords[1] + coords[3] * 0.5f
+                                                cs.moveTo(coords[0], midY)
+                                                cs.lineTo(coords[0] + coords[2], midY)
+                                                cs.stroke()
+                                            }
+                                        }
                                     }
                                 }
                             }

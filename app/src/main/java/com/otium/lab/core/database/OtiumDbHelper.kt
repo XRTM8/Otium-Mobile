@@ -10,7 +10,7 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 9
+        const val DATABASE_VERSION = 10
         private const val PREF_MIGRATION_STATE = "otium_db_migration"
         private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
@@ -56,6 +56,7 @@ class OtiumDbHelper(private val context: Context) :
         const val COL_HL_BOUNDS = "bounds_json"
         const val COL_HL_TIMESTAMP = "timestamp"
         const val COL_HL_NOTE = "note"
+        const val COL_HL_STYLE = "highlight_style"
 
         const val TABLE_BOOKMARKS = "bookmarks"
         const val COL_BM_ID = "id"
@@ -122,7 +123,8 @@ class OtiumDbHelper(private val context: Context) :
                 $COL_HL_COLOR INTEGER NOT NULL,
                 $COL_HL_BOUNDS TEXT NOT NULL,
                 $COL_HL_TIMESTAMP INTEGER NOT NULL,
-                $COL_HL_NOTE TEXT NOT NULL DEFAULT ''
+                $COL_HL_NOTE TEXT NOT NULL DEFAULT '',
+                $COL_HL_STYLE TEXT NOT NULL DEFAULT 'HIGHLIGHT'
             );
             """.trimIndent()
         )
@@ -193,6 +195,11 @@ class OtiumDbHelper(private val context: Context) :
             } catch (_: Exception) {}
             try {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_TWO_PAGE_SPREAD INTEGER NOT NULL DEFAULT 0")
+            } catch (_: Exception) {}
+        }
+        if (oldVersion < 10) {
+            try {
+                db.execSQL("ALTER TABLE $TABLE_HIGHLIGHTS ADD COLUMN $COL_HL_STYLE TEXT NOT NULL DEFAULT 'HIGHLIGHT'")
             } catch (_: Exception) {}
         }
     }

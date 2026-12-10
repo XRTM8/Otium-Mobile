@@ -57,7 +57,7 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
 
     private var decryptedTempFile: File? = null
     private val thumbCache = LruCache<Int, Bitmap>(48)
-    private val tileCache = object : LruCache<String, Bitmap>(16 * 1024) {
+    private val tileCache = object : LruCache<String, Bitmap>(32 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
@@ -230,7 +230,7 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
         val t = normTop.coerceIn(0f, 0.95f)
         val ri = normRight.coerceIn(l + 0.05f, 1f)
         val b = normBottom.coerceIn(t + 0.05f, 1f)
-        val outW = targetWidth.coerceIn(300, 2400)
+        val outW = targetWidth.coerceIn(300, 2800)
         val cacheKey = "${pageIndex}_${(l * 1000).toInt()}_${(t * 1000).toInt()}_${(ri * 1000).toInt()}_${(b * 1000).toInt()}_$outW"
         val cachedTile = tileCache.get(cacheKey)
         if (cachedTile != null && !cachedTile.isRecycled) return cachedTile

@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.lab.pdf.model.HighlightStyle
 import com.otium.lab.pdf.model.PdfHighlight
 
 val HighlightPalette = listOf(
@@ -33,6 +34,7 @@ val HighlightPalette = listOf(
     0xFF22C55EL, // Emerald Green
     0xFF38BDF8L, // Sky Blue
     0xFFF43F5EL, // Coral Rose
+    0xFFA855F7L, // Royal Violet
     0xFF881337L  // Regal Burgundy
 )
 
@@ -41,6 +43,8 @@ fun PdfSelectionActionBar(
     visible: Boolean,
     selectedText: String,
     selectedHighlight: PdfHighlight?,
+    activeStyle: HighlightStyle = HighlightStyle.HIGHLIGHT,
+    onCycleStyle: () -> Unit = {},
     onCopy: () -> Unit,
     onShareText: () -> Unit,
     onHighlight: (Long) -> Unit,
@@ -71,6 +75,15 @@ fun PdfSelectionActionBar(
                 val activeColor = selectedHighlight?.colorArgb ?: HighlightPalette.first()
                 IconButton(onClick = { onHighlight(activeColor) }, modifier = Modifier.size(40.dp)) {
                     Icon(Icons.Rounded.Highlight, contentDescription = stringResource(R.string.highlight_action), tint = Color(activeColor), modifier = Modifier.size(19.dp))
+                }
+                val shownStyle = selectedHighlight?.style ?: activeStyle
+                val styleIcon = when (shownStyle) {
+                    HighlightStyle.HIGHLIGHT -> Icons.Rounded.FormatColorFill
+                    HighlightStyle.UNDERLINE -> Icons.Rounded.FormatUnderlined
+                    HighlightStyle.STRIKETHROUGH -> Icons.Rounded.FormatStrikethrough
+                }
+                IconButton(onClick = onCycleStyle, modifier = Modifier.size(38.dp)) {
+                    Icon(styleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(18.dp))
                 }
 
                 HighlightPalette.forEach { colorArgb ->

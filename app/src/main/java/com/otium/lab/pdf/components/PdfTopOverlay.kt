@@ -12,6 +12,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
@@ -40,6 +41,7 @@ fun PdfTopOverlay(
     onToggleBookmark: () -> Unit = {},
     onOpenToc: () -> Unit = {},
     onOpenDisplayOptions: () -> Unit = {},
+    onToggleScreenOrientation: () -> Unit = {},
     onInteraction: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -116,6 +118,13 @@ fun PdfTopOverlay(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                             contentDescription = stringResource(R.string.toc_and_annotations),
+                            tint = textColor
+                        )
+                    }
+                    IconButton(onClick = { onInteraction(); onToggleScreenOrientation() }, modifier = Modifier.size(44.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.ScreenRotation,
+                            contentDescription = stringResource(R.string.orientation_lock_title),
                             tint = textColor
                         )
                     }

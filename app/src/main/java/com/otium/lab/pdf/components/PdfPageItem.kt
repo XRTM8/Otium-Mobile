@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -135,12 +136,12 @@ fun PdfPageItem(
     }
 
     LaunchedEffect(uri, pageIndex, zoomScale, zoomOffsetX, zoomOffsetY, viewportSize, cropMargins, activeCropBounds, pageBoundsInRoot) {
-        if (zoomScale <= 1.6f) {
+        if (zoomScale <= 1.25f) {
             zoomTileBitmap = null
             zoomTileRegion = null
             return@LaunchedEffect
         }
-        delay(180)
+        delay(100)
         val bounds = pageBoundsInRoot
         val displayRegion = if (bounds != null && bounds.width > 1f && bounds.height > 1f && viewportSize.width > 0 && viewportSize.height > 0) {
             val rawL = ((0f - bounds.left) / bounds.width).coerceIn(0f, 1f)
@@ -244,11 +245,12 @@ fun PdfPageItem(
                     contentDescription = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_label, pageIndex + 1),
                     colorFilter = colorFilter,
                     contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.High,
                     modifier = Modifier.fillMaxSize()
                 )
                 val tileBmp = zoomTileBitmap
                 val tileReg = zoomTileRegion
-                if (tileBmp != null && !tileBmp.isRecycled && tileReg != null && zoomScale > 1.6f) {
+                if (tileBmp != null && !tileBmp.isRecycled && tileReg != null && zoomScale > 1.25f) {
                     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                         val xOff = maxWidth * tileReg.left
                         val yOff = maxHeight * tileReg.top
