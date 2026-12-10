@@ -109,8 +109,13 @@ val OtiumAmoledPalette = darkColorScheme(
     surfaceContainerHighest = Color(0xFF2B2F3E),
     outline = Color(0x2EFFFFFF),
     outlineVariant = Color(0x18FFFFFF),
-    inverseSurface = Color(0xFF171922),
-    inverseOnSurface = Color(0xFFF3F4F6)
+    inverseSurface = Color(0xFFE5E7EB),
+    inverseOnSurface = Color(0xFF11131A),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    errorContainer = Color(0xFF7F1D1D),
+    onErrorContainer = Color(0xFFFEE2E2),
+    scrim = Color(0xCC000000)
 )
 
 val OtiumShapes = Shapes(
@@ -147,6 +152,9 @@ fun ColorScheme.animated(): ColorScheme {
     val pC by animateColorAsState(primaryContainer, spec, label = "primaryContainer")
     val onPC by animateColorAsState(onPrimaryContainer, spec, label = "onPrimaryContainer")
     val s by animateColorAsState(secondary, spec, label = "secondary")
+    val onS by animateColorAsState(onSecondary, spec, label = "onSecondary")
+    val sC by animateColorAsState(secondaryContainer, spec, label = "secondaryContainer")
+    val onSC by animateColorAsState(onSecondaryContainer, spec, label = "onSecondaryContainer")
     val bg by animateColorAsState(background, spec, label = "background")
     val onBg by animateColorAsState(onBackground, spec, label = "onBackground")
     val surf by animateColorAsState(surface, spec, label = "surface")
@@ -157,7 +165,11 @@ fun ColorScheme.animated(): ColorScheme {
     val surfLowest by animateColorAsState(surfaceContainerLowest, spec, label = "surfaceContainerLowest")
     val surfCont by animateColorAsState(surfaceContainer, spec, label = "surfaceContainer")
     val surfHigh by animateColorAsState(surfaceContainerHigh, spec, label = "surfaceContainerHigh")
+    val surfHighest by animateColorAsState(surfaceContainerHighest, spec, label = "surfaceContainerHighest")
+    val out by animateColorAsState(outline, spec, label = "outline")
     val outVar by animateColorAsState(outlineVariant, spec, label = "outlineVariant")
+    val invSurf by animateColorAsState(inverseSurface, spec, label = "inverseSurface")
+    val invOnSurf by animateColorAsState(inverseOnSurface, spec, label = "inverseOnSurface")
 
     return copy(
         primary = p,
@@ -165,6 +177,9 @@ fun ColorScheme.animated(): ColorScheme {
         primaryContainer = pC,
         onPrimaryContainer = onPC,
         secondary = s,
+        onSecondary = onS,
+        secondaryContainer = sC,
+        onSecondaryContainer = onSC,
         background = bg,
         onBackground = onBg,
         surface = surf,
@@ -175,7 +190,11 @@ fun ColorScheme.animated(): ColorScheme {
         surfaceContainerLowest = surfLowest,
         surfaceContainer = surfCont,
         surfaceContainerHigh = surfHigh,
-        outlineVariant = outVar
+        surfaceContainerHighest = surfHighest,
+        outline = out,
+        outlineVariant = outVar,
+        inverseSurface = invSurf,
+        inverseOnSurface = invOnSurf
     )
 }
 

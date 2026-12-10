@@ -220,14 +220,24 @@ fun PdfPageItem(
     ) {
         val bmp = pageBitmap
         if (bmp != null && !bmp.isRecycled) {
-            val aspect = (bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)).coerceIn(0.2f, 5f)
+            val normRot = ((rotationDegrees % 360) + 360) % 360
+            val isQuarterTurn = normRot == 90 || normRot == 270
+            val rawAspect = (bmp.width.toFloat() / bmp.height.toFloat().coerceAtLeast(1f)).coerceIn(0.2f, 5f)
+            val layoutAspect = if (isQuarterTurn) (1f / rawAspect).coerceIn(0.2f, 5f) else rawAspect
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Box(
-                    modifier = (if (isHorizontal) Modifier.fillMaxHeight().aspectRatio(aspect) else Modifier.fillMaxWidth().aspectRatio(aspect))
-                        .graphicsLayer { rotationZ = rotationDegrees.toFloat() }
-                        .onGloballyPositioned { coords -> pageBoundsInRoot = coords.boundsInRoot() },
+                BoxWithConstraints(
+                    modifier = if (isHorizontal) Modifier.fillMaxHeight().aspectRatio(layoutAspect) else Modifier.fillMaxWidth().aspectRatio(layoutAspect),
                     contentAlignment = Alignment.Center
                 ) {
+                    val innerW = if (isQuarterTurn) maxHeight else maxWidth
+                    val innerH = if (isQuarterTurn) maxWidth else maxHeight
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(innerW, innerH)
+                            .graphicsLayer { rotationZ = rotationDegrees.toFloat() }
+                            .onGloballyPositioned { coords -> pageBoundsInRoot = coords.boundsInRoot() },
+                        contentAlignment = Alignment.Center
+                    ) {
                 val imageBitmap = remember(bmp) { bmp.asImageBitmap() }
                 Image(
                     bitmap = imageBitmap,
@@ -352,7 +362,8 @@ fun PdfPageItem(
                     },
                     modifier = Modifier.fillMaxSize()
                 )
-            }
+                    }
+                }
             }
         } else {
             val fallbackAspect = renderer.getAspectRatio(pageIndex)

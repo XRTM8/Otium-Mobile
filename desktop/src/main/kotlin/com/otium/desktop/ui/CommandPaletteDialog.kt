@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -130,7 +131,13 @@ fun CommandPaletteDialog(
                         Text(strings.noCommandsFound, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(selectedIdx, filtered.size) {
+                        if (selectedIdx in filtered.indices) {
+                            listState.animateScrollToItem(selectedIdx)
+                        }
+                    }
+                    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(filtered, key = { _, item -> item.id }) { idx, action ->
                             val selected = idx == selectedIdx
                             Surface(

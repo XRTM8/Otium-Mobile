@@ -165,12 +165,13 @@ class LibraryViewModel(
 
     fun cleanupDeadLinks(context: Context, onDone: (Int) -> Unit) {
         viewModelScope.launch {
-            val res = withContext(Dispatchers.IO) {
-                StorageCleanupHelper.cleanupUnannotatedImportedAndDeadUris(context, documentStore)
+            val snapshot = inaccessibleUris.toSet()
+            val pruned = withContext(Dispatchers.IO) {
+                StorageCleanupHelper.pruneDeadContentUris(context, documentStore, snapshot)
             }
             inaccessibleUris.clear()
             _uiState.update { it.copy(deadUriCount = 0, inaccessibleUris = emptySet()) }
-            onDone(res.removedFiles + res.prunedDeadUris)
+            onDone(pruned)
         }
     }
 

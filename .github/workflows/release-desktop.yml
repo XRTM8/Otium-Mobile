@@ -33,6 +33,14 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      - name: Setup Rust Toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build Native otium_bridge.dll
+        run: |
+          cargo build --release -p otium-bridge
+          Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\native\win32-x86-64\otium_bridge.dll -Force
+
       - name: Run Desktop Unit Tests
         run: .\gradlew.bat :desktop:test --no-daemon --stacktrace
 

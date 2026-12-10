@@ -63,12 +63,16 @@ use std::os::raw::c_char;
 
 #[no_mangle]
 pub extern "C" fn otium_count_arabic_matches(text_ptr: *const c_char, query_ptr: *const c_char) -> i32 {
-    if text_ptr.is_null() || query_ptr.is_null() {
-        return 0;
-    }
-    let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned();
-    let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy().into_owned();
-    bridge_find_arabic_matches(text, query).len() as i32
+    std::panic::catch_unwind(|| {
+        if text_ptr.is_null() || query_ptr.is_null() {
+            return 0;
+        }
+        let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned();
+        let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy().into_owned();
+        let count = bridge_find_arabic_matches(text, query).len();
+        count.min(i32::MAX as usize) as i32
+    })
+    .unwrap_or(0)
 }
 
 #[cfg(test)]

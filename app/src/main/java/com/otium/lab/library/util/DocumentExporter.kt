@@ -23,6 +23,25 @@ object DocumentExporter {
 
     private const val SHARED_EXPORTS_DIR = "shared_exports"
 
+    private fun mapDisplayPointToPdfCoords(
+        nx: Float,
+        ny: Float,
+        box: PDRectangle,
+        rotation: Int
+    ): Pair<Float, Float> {
+        val pw = box.width
+        val ph = box.height
+        val x = nx.coerceIn(0f, 1f)
+        val y = ny.coerceIn(0f, 1f)
+        val normRotation = ((rotation % 360) + 360) % 360
+        return when (normRotation) {
+            90 -> (box.lowerLeftX + y * pw) to (box.lowerLeftY + x * ph)
+            180 -> (box.lowerLeftX + (1f - x) * pw) to (box.lowerLeftY + y * ph)
+            270 -> (box.lowerLeftX + (1f - y) * pw) to (box.lowerLeftY + (1f - x) * ph)
+            else -> (box.lowerLeftX + x * pw) to (box.lowerLeftY + (1f - y) * ph)
+        }
+    }
+
     internal fun mapDisplayRectToPdfCoords(
         rect: NormalizedRect,
         box: PDRectangle,
@@ -121,10 +140,12 @@ object DocumentExporter {
                                     cs.setStrokingColor(r, g, b)
                                     cs.setLineWidth((stroke.strokeWidthNorm * box.width).coerceAtLeast(1.2f))
                                     val p0 = stroke.points[0]
-                                    cs.moveTo(box.lowerLeftX + p0.x * box.width, box.lowerLeftY + (1f - p0.y) * box.height)
+                                    val (x0, y0) = mapDisplayPointToPdfCoords(p0.x, p0.y, box, rotation)
+                                    cs.moveTo(x0, y0)
                                     for (i in 1 until stroke.points.size) {
                                         val pt = stroke.points[i]
-                                        cs.lineTo(box.lowerLeftX + pt.x * box.width, box.lowerLeftY + (1f - pt.y) * box.height)
+                                        val (xi, yi) = mapDisplayPointToPdfCoords(pt.x, pt.y, box, rotation)
+                                        cs.lineTo(xi, yi)
                                     }
                                     cs.stroke()
                                 }
@@ -208,26 +229,25 @@ object DocumentExporter {
 
             val filename = "${title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }}.pdf"
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
-                    put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+            inputStream.use { src ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                        put(MediaStore.MediaColumns.MIME_TYPE, "application/pdf")
+                        put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    }
+                    val destUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
+                    val out = resolver.openOutputStream(destUri) ?: return false
+                    out.use { dst -> src.copyTo(dst) }
+                    true
+                } else {
+                    // Pre-Android 10 fallback into app-specific external Downloads without requiring WRITE_EXTERNAL_STORAGE
+                    val appDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
+                    if (!appDownloads.exists()) appDownloads.mkdirs()
+                    val destFile = File(appDownloads, filename)
+                    destFile.outputStream().use { dst -> src.copyTo(dst) }
+                    true
                 }
-                val destUri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return false
-                resolver.openOutputStream(destUri)?.use { out ->
-                    inputStream.use { it.copyTo(out) }
-                }
-                true
-            } else {
-                // Pre-Android 10 fallback into app-specific external Downloads without requiring WRITE_EXTERNAL_STORAGE
-                val appDownloads = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: return false
-                if (!appDownloads.exists()) appDownloads.mkdirs()
-                val destFile = File(appDownloads, filename)
-                destFile.outputStream().use { out ->
-                    inputStream.use { it.copyTo(out) }
-                }
-                true
             }
         } catch (_: Exception) {
             false

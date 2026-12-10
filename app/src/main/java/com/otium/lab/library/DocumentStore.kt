@@ -167,7 +167,10 @@ class DocumentStore(private val context: Context) {
                         cropMargins = saved?.cropMargins == true,
                         fileHash = saved?.fileHash ?: "",
                         contrastLevel = saved?.contrastLevel ?: 1.0f,
-                        lockHorizontalPan = saved?.lockHorizontalPan == true
+                        lockHorizontalPan = saved?.lockHorizontalPan == true,
+                        isFavorite = saved?.isFavorite == true,
+                        horizontalRtl = saved?.horizontalRtl,
+                        twoPageSpread = saved?.twoPageSpread == true
                     )
                 )
             }
@@ -179,14 +182,10 @@ class DocumentStore(private val context: Context) {
                 list.add(doc)
             }
         }
-        // Deduplicate documents with identical normalized title & page count (preferring managed local files, then most recent)
+        // Deduplicate true identical copies by SHA-256 hash (preferring managed local files, then most recent)
         val deduped = linkedMapOf<String, StoredDocument>()
         for (doc in list.sortedByDescending { it.timestamp }) {
-            val key = if (doc.totalPages > 0) {
-                "${doc.title.trim().lowercase()}#${doc.totalPages}"
-            } else {
-                doc.uriString
-            }
+            val key = doc.fileHash.takeIf { it.isNotBlank() }?.let { "hash:$it" } ?: doc.uriString
             val existing = deduped[key]
             if (existing == null) {
                 deduped[key] = doc
@@ -241,6 +240,15 @@ class DocumentStore(private val context: Context) {
             put(OtiumDbHelper.COL_DOC_COLOR_MODE, existing?.colorMode ?: "")
             put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (existing?.cropMargins == true) 1 else 0)
             put(OtiumDbHelper.COL_DOC_HASH, resolvedHash)
+            put(OtiumDbHelper.COL_DOC_CONTRAST, existing?.contrastLevel ?: 1.0f)
+            put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (existing?.lockHorizontalPan == true) 1 else 0)
+            put(OtiumDbHelper.COL_DOC_FAVORITE, if (existing?.isFavorite == true) 1 else 0)
+            if (existing?.horizontalRtl != null) {
+                put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (existing.horizontalRtl) 1 else 0)
+            } else {
+                putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+            }
+            put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (existing?.twoPageSpread == true) 1 else 0)
         }
         db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
         notifyChanged()
@@ -390,8 +398,16 @@ class DocumentStore(private val context: Context) {
                 put(OtiumDbHelper.COL_DOC_LAYOUT, oldDoc?.readingLayout ?: "")
                 put(OtiumDbHelper.COL_DOC_COLOR_MODE, oldDoc?.colorMode ?: "")
                 put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (oldDoc?.cropMargins == true) 1 else 0)
+                put(OtiumDbHelper.COL_DOC_HASH, oldDoc?.fileHash ?: "")
                 put(OtiumDbHelper.COL_DOC_CONTRAST, oldDoc?.contrastLevel ?: 1.0f)
                 put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (oldDoc?.lockHorizontalPan == true) 1 else 0)
+                put(OtiumDbHelper.COL_DOC_FAVORITE, if (oldDoc?.isFavorite == true) 1 else 0)
+                if (oldDoc?.horizontalRtl != null) {
+                    put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (oldDoc.horizontalRtl) 1 else 0)
+                } else {
+                    putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+                }
+                put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (oldDoc?.twoPageSpread == true) 1 else 0)
             }
             db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, values, SQLiteDatabase.CONFLICT_REPLACE)
 
@@ -493,6 +509,19 @@ class DocumentStore(private val context: Context) {
                     put(OtiumDbHelper.COL_DOC_TOTAL_PAGES, doc.totalPages)
                     put(OtiumDbHelper.COL_DOC_SCROLL_OFFSET, doc.scrollOffset)
                     put(OtiumDbHelper.COL_DOC_FOLDER, doc.folder)
+                    put(OtiumDbHelper.COL_DOC_LAYOUT, doc.readingLayout)
+                    put(OtiumDbHelper.COL_DOC_COLOR_MODE, doc.colorMode)
+                    put(OtiumDbHelper.COL_DOC_CROP_MARGINS, if (doc.cropMargins) 1 else 0)
+                    put(OtiumDbHelper.COL_DOC_HASH, doc.fileHash)
+                    put(OtiumDbHelper.COL_DOC_CONTRAST, doc.contrastLevel)
+                    put(OtiumDbHelper.COL_DOC_LOCK_PAN, if (doc.lockHorizontalPan) 1 else 0)
+                    put(OtiumDbHelper.COL_DOC_FAVORITE, if (doc.isFavorite) 1 else 0)
+                    if (doc.horizontalRtl != null) {
+                        put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (doc.horizontalRtl) 1 else 0)
+                    } else {
+                        putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+                    }
+                    put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (doc.twoPageSpread) 1 else 0)
                 }
                 if (db.insertWithOnConflict(OtiumDbHelper.TABLE_DOCUMENTS, null, insertValues, SQLiteDatabase.CONFLICT_REPLACE) != -1L) {
                     updatedRows = 1

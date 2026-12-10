@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.otium.lab.R
+import com.otium.lab.core.extensions.appContainer
 import com.otium.lab.core.extensions.findActivity
 import com.otium.lab.library.util.DocumentExporter
 import com.otium.lab.pdf.components.HighlightPalette
@@ -31,6 +32,7 @@ import com.otium.lab.pdf.util.BindReaderVolumeKeys
 import com.otium.lab.pdf.util.DocumentPrintHelper
 import com.otium.lab.pdf.util.PdfTtsController
 import com.otium.lab.ui.theme.ThemePreferences
+import com.otium.shared.protocol.BeamMessage
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -46,7 +48,7 @@ fun PdfViewerScreen(
     onClose: () -> Unit,
     onOpenInLibrary: (() -> Unit)? = null
 ) {
-    val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary)
+    val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary, onMarkSavedToLibrary)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val configuration = androidx.compose.ui.platform.LocalConfiguration.current
@@ -158,7 +160,9 @@ fun PdfViewerScreen(
             val idx = (state.savedPage - 1).coerceAtLeast(0)
             if (state.savedPage in 2..state.renderer.pageCount) {
                 state.listState.scrollToItem(idx, state.savedOffset)
-                state.pagerState.scrollToPage(idx)
+                spreadFocusOffset = if (state.isTwoPageSpread) idx % 2 else 0
+                val pagerTarget = if (state.isTwoPageSpread) idx / 2 else idx
+                state.pagerState.scrollToPage(pagerTarget)
             }
             state.hasRestoredPosition = true
         }
@@ -179,6 +183,30 @@ fun PdfViewerScreen(
         }.distinctUntilChanged().debounce(350).collect { (page, offset) ->
             val total = state.renderer.pageCount
             withContext(Dispatchers.IO) { state.documentStore.updateProgress(state.activeUri, page, total, offset) }
+        }
+    }
+
+    val beamClient = remember(context) { context.appContainer().beamClient }
+    val beamConnected by beamClient.connected.collectAsState()
+    LaunchedEffect(beamConnected, currentPage, state.isLoaded) {
+        if (beamConnected && state.isLoaded && state.renderer.pageCount > 0) {
+            beamClient.send(BeamMessage.PageSync(currentPage))
+            beamClient.send(
+                BeamMessage.DocumentProgressSync(
+                    title = state.title,
+                    lastPage = currentPage,
+                    bookmarks = state.allBookmarks.map { it.pageIndex + 1 },
+                    updatedAtEpochMs = System.currentTimeMillis()
+                )
+            )
+        }
+    }
+    LaunchedEffect(beamClient, state.isLoaded) {
+        if (!state.isLoaded) return@LaunchedEffect
+        beamClient.incoming.collect { msg ->
+            if (msg is BeamMessage.PageSync && msg.page != currentPage) {
+                scrollTo(msg.page - 1)
+            }
         }
     }
 

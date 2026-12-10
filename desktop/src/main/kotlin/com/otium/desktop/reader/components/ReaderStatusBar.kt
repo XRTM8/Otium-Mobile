@@ -87,7 +87,11 @@ fun ReaderStatusBar(
                         Icon(Icons.Rounded.ZoomOut, contentDescription = strings.zoomOut, modifier = Modifier.size(15.dp))
                     }
                     Text(
-                        text = if (zoomFitMode == ZoomFitMode.CUSTOM) "${(zoomScale * 100).toInt()}%" else "100%",
+                        text = when (zoomFitMode) {
+                            ZoomFitMode.CUSTOM -> "${(zoomScale * 100).toInt()}%"
+                            ZoomFitMode.FIT_WIDTH -> strings.fitWidth
+                            ZoomFitMode.FIT_PAGE -> strings.fitPage
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier

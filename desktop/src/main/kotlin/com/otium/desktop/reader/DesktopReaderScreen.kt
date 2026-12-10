@@ -22,6 +22,8 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
@@ -67,6 +69,7 @@ fun DesktopReaderScreen(
     onToggleFocusMode: () -> Unit,
     onShowJumpDialog: (Boolean) -> Unit,
     onShowSearchBar: (Boolean) -> Unit,
+    onSecondaryPageChange: (String, Int) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     if (document == null) {
@@ -89,11 +92,15 @@ fun DesktopReaderScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var hoverTopEdge by remember { mutableStateOf(false) }
     var isSplitView by remember { mutableStateOf(false) }
-    var splitPage by remember(document.id) { mutableStateOf(1) }
     val secondaryDoc = remember(openDocuments, document.id) { openDocuments.firstOrNull { it.id != document.id } }
-    if (secondaryDoc == null && isSplitView) isSplitView = false
+    var splitPage by remember(secondaryDoc?.id) { mutableStateOf(secondaryDoc?.lastPage ?: 1) }
+    LaunchedEffect(secondaryDoc) {
+        if (secondaryDoc == null && isSplitView) isSplitView = false
+    }
 
     val density = LocalDensity.current
+    val layoutDir = LocalLayoutDirection.current
+    val currentInspectorWidth by rememberUpdatedState(inspectorWidthDp)
 
     Column(modifier = modifier.fillMaxSize()) {
         if (!isFocusMode) {
@@ -164,11 +171,12 @@ fun DesktopReaderScreen(
                                 .fillMaxHeight()
                                 .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                                 .pointerHoverIcon(PointerIcon(Cursor(Cursor.E_RESIZE_CURSOR)))
-                                .pointerInput(Unit) {
+                                .pointerInput(layoutDir) {
+                                    val sign = if (layoutDir == LayoutDirection.Rtl) -1f else 1f
                                     detectHorizontalDragGestures { change, dragAmount ->
                                         change.consume()
                                         val deltaDp = with(density) { dragAmount.toDp().value }
-                                        onInspectorWidthChange((inspectorWidthDp + deltaDp).coerceIn(200f, 440f))
+                                        onInspectorWidthChange((currentInspectorWidth + deltaDp * sign).coerceIn(200f, 440f))
                                     }
                                 }
                         )
@@ -212,7 +220,10 @@ fun DesktopReaderScreen(
                         highlights = secondaryDoc.highlights,
                         laserPoint = null,
                         strings = strings,
-                        onVisiblePageChange = { splitPage = it },
+                        onVisiblePageChange = { page ->
+                            splitPage = page
+                            onSecondaryPageChange(secondaryDoc.id, page)
+                        },
                         onZoomChange = onZoomChange,
                         onFitModeChange = onFitModeChange,
                         onOpenPageText = {},

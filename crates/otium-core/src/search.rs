@@ -216,7 +216,7 @@ pub fn find_arabic_stemmed_matches(haystack: &str, query: &str) -> Vec<SearchMat
     let mut word_start = None;
 
     for (byte_idx, ch) in haystack.char_indices() {
-        if ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-:\"'“”‘’/\\،؛؟﴿﴾".contains(ch) {
+        if ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-:\"'“”‘’/\\،؛؟﴿﴾…•".contains(ch) {
             if let Some(start) = word_start {
                 let word = &haystack[start..byte_idx];
                 if arabic_light_stem(word) == query_stem {

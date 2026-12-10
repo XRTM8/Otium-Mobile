@@ -61,6 +61,26 @@ object StorageCleanupHelper {
         return CleanupPreview(unannotatedCount, unannotatedBytes, deadUriCount)
     }
 
+    fun pruneDeadContentUris(
+        context: Context,
+        documentStore: DocumentStore,
+        knownDeadUris: Set<String> = emptySet()
+    ): Int {
+        var pruned = 0
+        val docs = documentStore.getDocuments()
+        for (doc in docs) {
+            if (doc.uri.scheme == "content") {
+                val isDead = doc.uriString in knownDeadUris || !runCatching {
+                    context.contentResolver.openAssetFileDescriptor(doc.uri, "r")?.use { true } ?: false
+                }.getOrDefault(false)
+                if (isDead && documentStore.deleteDocument(doc)) {
+                    pruned++
+                }
+            }
+        }
+        return pruned
+    }
+
     fun cleanupUnannotatedImportedAndDeadUris(
         context: Context,
         documentStore: DocumentStore

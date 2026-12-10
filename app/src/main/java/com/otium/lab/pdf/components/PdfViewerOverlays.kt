@@ -282,7 +282,7 @@ fun PdfViewerOverlays(
                 brightnessOverride = brightnessOverride,
                 keepScreenOn = keepScreenOn,
                 isOrientationLocked = isOrientationLocked,
-                isTtsSpeaking = isTtsSpeaking,
+                isTtsSpeaking = ttsActive,
                 lockHorizontalPan = lockHorizontalPan,
                 onSelectColorMode = onSelectColorMode,
                 onContrastChange = onContrastChange,

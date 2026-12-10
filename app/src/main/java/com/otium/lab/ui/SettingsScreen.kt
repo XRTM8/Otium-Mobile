@@ -170,6 +170,7 @@ fun SettingsScreen(
 
             SettingsSectionLabel(text = stringResource(R.string.section_reading))
             ReadingPreferencesCard(themePreferences = themePreferences)
+            BeamSyncCard()
 
             SettingsSectionLabel(text = stringResource(R.string.section_storage))
             StorageCacheCard(

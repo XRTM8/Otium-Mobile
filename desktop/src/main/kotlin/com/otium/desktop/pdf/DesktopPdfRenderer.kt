@@ -71,7 +71,7 @@ object DesktopPdfRenderer {
 
     internal fun getPassword(filePath: String): String? = passwordCache[filePath]
 
-    internal fun obtainDocument(filePath: String): PDDocument? {
+    private fun obtainDocument(filePath: String): PDDocument? {
         docPool[filePath]?.let { return it }
         val file = File(filePath)
         if (!file.exists()) return null
@@ -79,6 +79,13 @@ object DesktopPdfRenderer {
         return runCatching {
             (if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)).also { docPool[filePath] = it }
         }.getOrNull()
+    }
+
+    internal suspend fun <T> withDocument(filePath: String, block: (PDDocument) -> T): T? = withContext(Dispatchers.IO) {
+        renderMutex.withLock {
+            val doc = obtainDocument(filePath) ?: return@withLock null
+            block(doc)
+        }
     }
 
     suspend fun probeDocument(filePath: String, password: String? = null): PdfOpenStatus = withContext(Dispatchers.IO) {
@@ -114,7 +121,6 @@ object DesktopPdfRenderer {
 
     suspend fun getPageAspectRatio(filePath: String, pageIndexZeroBased: Int): Float = withContext(Dispatchers.IO) {
         val key = "$filePath#$pageIndexZeroBased"
-        aspectRatioCache[key]?.let { return@withContext it }
         renderMutex.withLock {
             aspectRatioCache[key]?.let { return@withLock it }
             val doc = obtainDocument(filePath) ?: return@withLock 1.414f
@@ -138,8 +144,6 @@ object DesktopPdfRenderer {
         dpi: Float = 40f
     ): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "$filePath#thumb#$pageIndexZeroBased@${dpi.toInt()}"
-        thumbCache[key]?.let { return@withContext it }
-
         renderMutex.withLock {
             thumbCache[key]?.let { return@withLock it }
             runCatching {
@@ -209,8 +213,6 @@ object DesktopPdfRenderer {
     suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float = 150f): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val key = "$filePath#$pageIndexZeroBased@${dpi.toInt()}"
-            pageCache[key]?.let { return@withContext it }
-
             renderMutex.withLock {
                 pageCache[key]?.let { return@withLock it }
                 runCatching {

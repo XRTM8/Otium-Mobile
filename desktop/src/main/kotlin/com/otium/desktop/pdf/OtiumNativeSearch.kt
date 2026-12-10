@@ -44,10 +44,18 @@ object OtiumNativeSearch {
         pages.mapIndexedNotNull { index, pageText ->
             val count = countMatches(pageText, trimmed)
             if (count > 0) {
-                val cleanSnippet = pageText
-                    .replace(Regex("\\s+"), " ")
-                    .trim()
-                    .take(110)
+                val normalized = pageText.replace(Regex("\\s+"), " ").trim()
+                val firstTerm = trimmed.split(Regex("\\s+")).firstOrNull().orEmpty()
+                val matchIdx = if (firstTerm.isNotEmpty()) normalized.indexOf(firstTerm, ignoreCase = true) else -1
+                val cleanSnippet = if (matchIdx >= 0 && normalized.length > 110) {
+                    val start = (matchIdx - 40).coerceAtLeast(0)
+                    val end = (start + 110).coerceAtMost(normalized.length)
+                    val prefix = if (start > 0) "…" else ""
+                    val suffix = if (end < normalized.length) "…" else ""
+                    prefix + normalized.substring(start, end) + suffix
+                } else {
+                    normalized.take(110)
+                }
                 PdfSearchHit(
                     pageNumber = index + 1,
                     matchCount = count,

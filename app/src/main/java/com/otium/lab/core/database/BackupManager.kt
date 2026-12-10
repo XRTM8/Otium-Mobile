@@ -40,21 +40,32 @@ object BackupManager {
     }
 
     fun inspectUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("Cannot read backup file")
-        val jsonStr = if (isZipBytes(bytes)) {
-            extractJsonFromZip(bytes) ?: error("No backup.json in archive")
-        } else {
-            String(bytes, Charsets.UTF_8)
-        }
+        val jsonStr = context.contentResolver.openInputStream(uri)?.use { raw ->
+            val bis = BufferedInputStream(raw)
+            if (isZipStream(bis)) {
+                extractJsonFromZipStream(bis) ?: error("No backup.json in archive")
+            } else {
+                bis.readBytes().toString(Charsets.UTF_8)
+            }
+        } ?: error("Cannot read backup file")
         inspectJson(jsonStr)
     }
 
-    private fun isZipBytes(bytes: ByteArray): Boolean =
-        bytes.size >= 4 && bytes[0] == 0x50.toByte() && bytes[1] == 0x4B.toByte()
+    private fun isZipStream(bis: BufferedInputStream): Boolean {
+        bis.mark(4)
+        val header = ByteArray(4)
+        var total = 0
+        while (total < 4) {
+            val read = bis.read(header, total, 4 - total)
+            if (read <= 0) break
+            total += read
+        }
+        bis.reset()
+        return total >= 4 && header[0] == 0x50.toByte() && header[1] == 0x4B.toByte()
+    }
 
-    private fun extractJsonFromZip(bytes: ByteArray): String? {
-        ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zis ->
+    private fun extractJsonFromZipStream(bis: BufferedInputStream): String? {
+        ZipInputStream(bis).use { zis ->
             var entry = zis.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory && entry.name == "backup.json") {
@@ -145,6 +156,8 @@ object BackupManager {
 
     fun importFromJson(dbHelper: OtiumDbHelper, jsonStr: String): Int {
         val root = JSONObject(jsonStr)
+        val version = root.optInt("version", 0)
+        require(version >= 1) { "Unsupported backup format" }
         val docs = root.optJSONArray("documents") ?: JSONArray()
         val highlights = root.optJSONArray("highlights") ?: JSONArray()
         val bookmarks = root.optJSONArray("bookmarks") ?: JSONArray()
@@ -267,37 +280,38 @@ object BackupManager {
     }.getOrDefault(false)
 
     fun importFromUri(context: Context, uri: Uri): Result<Int> = runCatching {
-        val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            ?: error("Cannot read backup file")
-        if (isZipBytes(bytes)) {
-            var jsonStr: String? = null
-            ZipInputStream(BufferedInputStream(bytes.inputStream())).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    val name = entry.name
-                    if (!entry.isDirectory) {
-                        if (name == "backup.json") {
-                            jsonStr = zis.readBytes().toString(Charsets.UTF_8)
-                        } else if (name.startsWith("imported/") || name.startsWith("scans/")) {
-                            val subDirName = name.substringBefore('/')
-                            val fileName = File(name).name
-                            if (fileName.isNotBlank()) {
-                                val outDir = File(context.filesDir, subDirName).apply { if (!exists()) mkdirs() }
-                                val outFile = File(outDir, fileName)
-                                outFile.outputStream().use { out -> zis.copyTo(out) }
+        context.contentResolver.openInputStream(uri)?.use { raw ->
+            val bis = BufferedInputStream(raw)
+            if (isZipStream(bis)) {
+                var jsonStr: String? = null
+                ZipInputStream(bis).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        val name = entry.name
+                        if (!entry.isDirectory) {
+                            if (name == "backup.json") {
+                                jsonStr = zis.readBytes().toString(Charsets.UTF_8)
+                            } else if (name.startsWith("imported/") || name.startsWith("scans/")) {
+                                val subDirName = name.substringBefore('/')
+                                val fileName = File(name).name
+                                if (fileName.isNotBlank()) {
+                                    val outDir = File(context.filesDir, subDirName).apply { if (!exists()) mkdirs() }
+                                    val outFile = File(outDir, fileName)
+                                    outFile.outputStream().use { out -> zis.copyTo(out) }
+                                }
                             }
                         }
+                        entry = zis.nextEntry
                     }
-                    entry = zis.nextEntry
                 }
+                val rawJson = jsonStr ?: error("No backup.json in archive")
+                val rewrittenJson = rewriteLocalFileUris(context, rawJson)
+                importFromJson(OtiumDbHelper.getInstance(context), rewrittenJson)
+            } else {
+                val json = bis.readBytes().toString(Charsets.UTF_8)
+                importFromJson(OtiumDbHelper.getInstance(context), json)
             }
-            val rawJson = jsonStr ?: error("No backup.json in archive")
-            val rewrittenJson = rewriteLocalFileUris(context, rawJson)
-            importFromJson(OtiumDbHelper.getInstance(context), rewrittenJson)
-        } else {
-            val json = String(bytes, Charsets.UTF_8)
-            importFromJson(OtiumDbHelper.getInstance(context), json)
-        }
+        } ?: error("Cannot read backup file")
     }
 
     private fun rewriteLocalFileUris(context: Context, jsonStr: String): String {

@@ -43,7 +43,8 @@ sealed interface BeamMessage {
     data class DocumentProgressSync(
         val title: String,
         val lastPage: Int,
-        val bookmarks: List<Int>
+        val bookmarks: List<Int>,
+        val updatedAtEpochMs: Long = 0L
     ) : BeamMessage {
         override val type: String = "doc_sync"
     }
@@ -67,7 +68,7 @@ object BeamCodec {
             """{"type":"stroke_clear"}"""
         is BeamMessage.DocumentProgressSync -> {
             val bms = msg.bookmarks.joinToString(",")
-            """{"type":"doc_sync","title":"${escape(msg.title)}","lastPage":${msg.lastPage},"bookmarks":[$bms]}"""
+            """{"type":"doc_sync","title":"${escape(msg.title)}","lastPage":${msg.lastPage},"bookmarks":[$bms],"updatedAtEpochMs":${msg.updatedAtEpochMs}}"""
         }
     }
 
@@ -95,7 +96,8 @@ object BeamCodec {
                 val lastPage = extractInt(raw, "lastPage") ?: 1
                 val arrMatch = Regex(""""bookmarks"\s*:\s*\[(.*?)]""").find(raw)?.groupValues?.getOrNull(1).orEmpty()
                 val bms = arrMatch.split(",").mapNotNull { it.trim().toIntOrNull() }
-                BeamMessage.DocumentProgressSync(title, lastPage, bms)
+                val updatedAt = extractLong(raw, "updatedAtEpochMs") ?: 0L
+                BeamMessage.DocumentProgressSync(title, lastPage, bms, updatedAt)
             }
             "stroke_add" -> {
                 val id = extractString(raw, "id") ?: return null
@@ -109,16 +111,52 @@ object BeamCodec {
         }
     }
 
-    private fun escape(s: String): String = s.replace("\\", "\\\\").replace("\"", "\\\"")
+    private fun escape(s: String): String = buildString(s.length) {
+        for (ch in s) {
+            when (ch) {
+                '\\' -> append("\\\\")
+                '"' -> append("\\\"")
+                '\n' -> append("\\n")
+                '\r' -> append("\\r")
+                '\t' -> append("\\t")
+                else -> if (ch.code >= 0x20) append(ch)
+            }
+        }
+    }
+
+    private fun unescape(s: String): String = buildString(s.length) {
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (ch == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    '\\' -> { append('\\'); i += 2 }
+                    '"' -> { append('"'); i += 2 }
+                    'n' -> { append('\n'); i += 2 }
+                    'r' -> { append('\r'); i += 2 }
+                    't' -> { append('\t'); i += 2 }
+                    else -> { append(ch); i++ }
+                }
+            } else {
+                append(ch)
+                i++
+            }
+        }
+    }
 
     private fun extractString(json: String, key: String): String? {
         val regex = Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""")
-        return regex.find(json)?.groupValues?.getOrNull(1)
+        return regex.find(json)?.groupValues?.getOrNull(1)?.let(::unescape)
     }
 
     private fun extractInt(json: String, key: String): Int? {
         val regex = Regex(""""$key"\s*:\s*(-?\d+)""")
         return regex.find(json)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    }
+
+    private fun extractLong(json: String, key: String): Long? {
+        val regex = Regex(""""$key"\s*:\s*(-?\d+)""")
+        return regex.find(json)?.groupValues?.getOrNull(1)?.toLongOrNull()
     }
 
     private fun extractFloat(json: String, key: String): Float? {
@@ -132,7 +170,8 @@ object BeamCodec {
     }
 
     private fun extractPoints(json: String): List<BeamPoint> {
-        val arrMatch = Regex(""""points"\s*:\s*\[(.*)]""").find(json)?.groupValues?.getOrNull(1) ?: return emptyList()
+        val arrMatch = Regex(""""points"\s*:\s*\[((?:\s*\[\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*]\s*,?)*)]""")
+            .find(json)?.groupValues?.getOrNull(1) ?: return emptyList()
         val pairRegex = Regex("""\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*]""")
         return pairRegex.findAll(arrMatch).mapNotNull { m ->
             val x = m.groupValues[1].toFloatOrNull()

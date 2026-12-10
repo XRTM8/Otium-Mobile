@@ -262,8 +262,9 @@ class OtiumDbHelper(private val context: Context) :
             if (!jsonStr.isNullOrBlank()) {
                 val arr = JSONArray(jsonStr)
                 db.beginTransaction()
+                var stmt: android.database.sqlite.SQLiteStatement? = null
                 try {
-                    val stmt = db.compileStatement(
+                    stmt = db.compileStatement(
                         """
                         INSERT OR REPLACE INTO $TABLE_DOCUMENTS 
                         ($COL_DOC_URI, $COL_DOC_TITLE, $COL_DOC_IS_SCANNED, $COL_DOC_TIMESTAMP, $COL_DOC_LAST_PAGE, $COL_DOC_TOTAL_PAGES, $COL_DOC_SCROLL_OFFSET)
@@ -284,6 +285,7 @@ class OtiumDbHelper(private val context: Context) :
                     db.setTransactionSuccessful()
                     docPrefs.edit().remove("recent_docs").apply()
                 } finally {
+                    try { stmt?.close() } catch (_: Exception) {}
                     db.endTransaction()
                 }
             }
@@ -294,8 +296,9 @@ class OtiumDbHelper(private val context: Context) :
             val allEntries = annoPrefs.all
             if (allEntries.isNotEmpty()) {
                 db.beginTransaction()
+                var stmt: android.database.sqlite.SQLiteStatement? = null
                 try {
-                    val stmt = db.compileStatement(
+                    stmt = db.compileStatement(
                         """
                         INSERT OR REPLACE INTO $TABLE_HIGHLIGHTS
                         ($COL_HL_ID, $COL_HL_URI, $COL_HL_PAGE, $COL_HL_TEXT, $COL_HL_COLOR, $COL_HL_BOUNDS, $COL_HL_TIMESTAMP, $COL_HL_NOTE)
@@ -321,6 +324,7 @@ class OtiumDbHelper(private val context: Context) :
                     db.setTransactionSuccessful()
                     annoPrefs.edit().clear().apply()
                 } finally {
+                    try { stmt?.close() } catch (_: Exception) {}
                     db.endTransaction()
                 }
             }

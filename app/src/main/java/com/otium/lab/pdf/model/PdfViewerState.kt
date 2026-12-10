@@ -64,7 +64,8 @@ class PdfViewerState(
     val inkAnnotationStore: InkAnnotationStore,
     val textExtractor: PdfTextExtractor,
     val listState: LazyListState,
-    val pagerState: PagerState
+    val pagerState: PagerState,
+    val onMarkSavedToLibrary: (Uri, String) -> Unit = { _, _ -> }
 ) {
     var activeUri by mutableStateOf(uri)
     var effectiveUri by mutableStateOf(uri)
@@ -226,11 +227,12 @@ class PdfViewerState(
             } else null
             if (toSave != null) {
                 val targetUri = if (!isSavedToLibrary) {
-                    val (importedUri, _) = withContext(Dispatchers.IO) {
+                    val (importedUri, importedTitle) = withContext(Dispatchers.IO) {
                         documentStore.importExternalAndSave(activeUri, title)
                     }
                     activeUri = importedUri
                     isSavedToLibrary = true
+                    onMarkSavedToLibrary(importedUri, importedTitle)
                     importedUri
                 } else {
                     activeUri
@@ -266,11 +268,12 @@ class PdfViewerState(
         val chapterLabel = outline.lastOrNull { it.pageIndex <= pageIndex }?.title ?: ""
         scope.launch {
             val targetUri = if (!isSavedToLibrary) {
-                val (importedUri, _) = withContext(Dispatchers.IO) {
+                val (importedUri, importedTitle) = withContext(Dispatchers.IO) {
                     documentStore.importExternalAndSave(activeUri, title)
                 }
                 activeUri = importedUri
                 isSavedToLibrary = true
+                onMarkSavedToLibrary(importedUri, importedTitle)
                 importedUri
             } else {
                 activeUri
@@ -314,11 +317,12 @@ class PdfViewerState(
         scope.launch {
             val isNewSave = !isSavedToLibrary
             val targetUri = if (isNewSave) {
-                val (importedUri, _) = withContext(Dispatchers.IO) {
+                val (importedUri, importedTitle) = withContext(Dispatchers.IO) {
                     documentStore.importExternalAndSave(activeUri, title)
                 }
                 activeUri = importedUri
                 isSavedToLibrary = true
+                onMarkSavedToLibrary(importedUri, importedTitle)
                 Toast.makeText(context, context.getString(R.string.saved_to_library_toast), Toast.LENGTH_SHORT).show()
                 importedUri
             } else {
@@ -402,7 +406,8 @@ fun rememberPdfViewerState(
     uri: Uri,
     title: String,
     themePreferences: ThemePreferences,
-    initialSavedToLibrary: Boolean = true
+    initialSavedToLibrary: Boolean = true,
+    onMarkSavedToLibrary: (Uri, String) -> Unit = { _, _ -> }
 ): PdfViewerState {
     val context = LocalContext.current
     val layoutDir = LocalLayoutDirection.current
@@ -432,7 +437,8 @@ fun rememberPdfViewerState(
             inkAnnotationStore = container.inkAnnotationStore,
             textExtractor = textExtractor,
             listState = listState,
-            pagerState = pagerState
+            pagerState = pagerState,
+            onMarkSavedToLibrary = onMarkSavedToLibrary
         ).apply {
             pdfPassword = passwordStore.getPassword(uri)
             readingLayout = if (themePreferences.defaultHorizontalLayout.value) ReadingLayout.HORIZONTAL else ReadingLayout.VERTICAL

@@ -8,6 +8,8 @@ import com.otium.desktop.pdf.PdfOpenStatus
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumThemeMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
@@ -25,14 +27,21 @@ class DesktopLibraryStore {
     private val baseDir = File(System.getProperty("user.home"), ".otium-desktop").apply { mkdirs() }
     private val libraryFile = File(baseDir, "library.json")
     private val prefsFile = File(baseDir, "preferences.json")
+    private val writeMutex = Mutex()
 
     private fun writeAtomic(target: File, content: String) {
-        val tmp = File(target.parentFile, "${target.name}.tmp")
-        tmp.writeText(content, Charsets.UTF_8)
-        runCatching {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        }.onFailure {
-            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val tmpPath = Files.createTempFile(target.parentFile.toPath(), "${target.name}.", ".tmp")
+        val tmp = tmpPath.toFile()
+        try {
+            tmp.writeText(content, Charsets.UTF_8)
+            runCatching {
+                Files.move(tmpPath, target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+            }.onFailure {
+                Files.move(tmpPath, target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (t: Throwable) {
+            runCatching { Files.deleteIfExists(tmpPath) }
+            throw t
         }
     }
 
@@ -62,8 +71,10 @@ class DesktopLibraryStore {
     )
 
     suspend fun saveDocuments(documents: List<DesktopDocument>) = withContext(Dispatchers.IO) {
-        runCatching {
-            writeAtomic(libraryFile, gson.toJson(documents))
+        writeMutex.withLock {
+            runCatching {
+                writeAtomic(libraryFile, gson.toJson(documents))
+            }
         }
     }
 
@@ -91,8 +102,10 @@ class DesktopLibraryStore {
     }
 
     suspend fun savePreferences(prefs: DesktopPreferences) = withContext(Dispatchers.IO) {
-        runCatching {
-            writeAtomic(prefsFile, gson.toJson(prefs))
+        writeMutex.withLock {
+            runCatching {
+                writeAtomic(prefsFile, gson.toJson(prefs))
+            }
         }
     }
 

@@ -199,8 +199,12 @@ private fun ContinuousPdfList(
     onAddNoteWithText: (Int, String) -> Unit,
     onVisiblePageChange: (Int) -> Unit
 ) {
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0)))
+    val listState = key(filePath) {
+        rememberLazyListState(initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0)))
+    }
     var lastReported by remember(filePath) { mutableStateOf(currentPage) }
+    val currentTotalPages by rememberUpdatedState(totalPages)
+    val currentOnVisiblePageChange by rememberUpdatedState(onVisiblePageChange)
 
     LaunchedEffect(currentPage, filePath) {
         val targetIdx = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0))
@@ -210,13 +214,13 @@ private fun ContinuousPdfList(
         }
     }
 
-    LaunchedEffect(listState) {
+    LaunchedEffect(listState, filePath) {
         snapshotFlow { listState.firstVisibleItemIndex + 1 }
             .collect { visiblePage ->
-                val clamped = visiblePage.coerceIn(1, totalPages)
+                val clamped = visiblePage.coerceIn(1, currentTotalPages.coerceAtLeast(1))
                 if (clamped != lastReported) {
                     lastReported = clamped
-                    onVisiblePageChange(clamped)
+                    currentOnVisiblePageChange(clamped)
                 }
             }
     }

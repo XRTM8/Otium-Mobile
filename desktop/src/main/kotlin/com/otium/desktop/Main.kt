@@ -26,6 +26,7 @@ import com.otium.desktop.library.DesktopLibraryScreen
 import com.otium.desktop.model.*
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.DesktopPrintHelper
+import com.otium.desktop.pdf.PdfOpenStatus
 import com.otium.desktop.reader.DesktopReaderScreen
 import com.otium.desktop.reader.components.PdfPasswordDialog
 import com.otium.desktop.settings.DesktopSettingsScreen
@@ -39,6 +40,8 @@ import com.otium.desktop.ui.DropTargetOverlay
 import com.otium.desktop.update.DesktopUpdateBanner
 import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.desktop.update.DesktopUpdateState
+import com.otium.shared.core.SharedDocumentProgress
+import com.otium.shared.core.SharedLibrarySyncEngine
 import com.otium.shared.protocol.BeamMessage
 import com.otium.shared.protocol.BeamPoint
 import com.otium.shared.theme.OtiumLanguageMode
@@ -112,7 +115,13 @@ fun main(args: Array<String>) = application {
             val restoredOpen = loadedPrefs.openDocIds.filter { it in validIds }
             if (restoredOpen.isNotEmpty()) {
                 openDocIds = restoredOpen
-                activeDocId = loadedPrefs.activeDocId?.takeIf { it in restoredOpen } ?: restoredOpen.last()
+                val restoredActiveId = loadedPrefs.activeDocId?.takeIf { it in restoredOpen } ?: restoredOpen.last()
+                activeDocId = restoredActiveId
+                loadedDocs.find { it.id == restoredActiveId }?.let { active ->
+                    if (DesktopPdfRenderer.probeDocument(active.filePath) == PdfOpenStatus.PasswordRequired) {
+                        passwordPromptFile = File(active.filePath)
+                    }
+                }
             }
         }
         documents = loadedDocs
@@ -153,11 +162,17 @@ fun main(args: Array<String>) = application {
     }
 
     fun openDocumentInTab(doc: DesktopDocument) {
-        val nextIds = if (doc.id !in openDocIds) openDocIds + doc.id else openDocIds
-        openDocIds = nextIds
-        activeDocId = doc.id
-        activeTab = DesktopNavTab.READER
-        persistTabs(nextIds, doc.id)
+        scope.launch {
+            if (DesktopPdfRenderer.probeDocument(doc.filePath) == PdfOpenStatus.PasswordRequired) {
+                passwordPromptFile = File(doc.filePath)
+                return@launch
+            }
+            val nextIds = if (doc.id !in openDocIds) openDocIds + doc.id else openDocIds
+            openDocIds = nextIds
+            activeDocId = doc.id
+            activeTab = DesktopNavTab.READER
+            persistTabs(nextIds, doc.id)
+        }
     }
 
     fun closeDocumentTab(doc: DesktopDocument) {
@@ -219,6 +234,15 @@ fun main(args: Array<String>) = application {
         if (dir != null && file != null) importFile(File(dir, file))
     }
 
+    fun updateDocumentPage(docId: String, newPage: Int) {
+        val doc = documents.find { it.id == docId } ?: return
+        val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
+        if (clamped == doc.lastPage) return
+        val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
+        documents = documents.map { if (it.id == docId) updated else it }
+        scope.launch { store.saveDocuments(documents) }
+    }
+
     fun updatePage(newPage: Int) {
         val doc = activeDoc ?: return
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
@@ -226,7 +250,7 @@ fun main(args: Array<String>) = application {
         documents = listOf(updated) + documents.filterNot { it.id == doc.id }
         if (beamStatus.running) {
             beamHost.broadcast(BeamMessage.PageSync(clamped))
-            beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks))
+            beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks, updated.lastOpenedEpochMs))
         }
         scope.launch { store.saveDocuments(documents) }
     }
@@ -239,13 +263,33 @@ fun main(args: Array<String>) = application {
                 is BeamMessage.DocumentProgressSync -> {
                     val target = documents.find { it.title.equals(msg.title, ignoreCase = true) }
                     if (target != null) {
-                        val mergedMarks = (target.bookmarks + msg.bookmarks).distinct().sorted()
-                        val updated = target.copy(lastPage = msg.lastPage.coerceIn(1, target.totalPages.coerceAtLeast(1)), bookmarks = mergedMarks)
+                        val merged = SharedLibrarySyncEngine.mergeProgress(
+                            local = SharedDocumentProgress(
+                                title = target.title,
+                                lastPage = target.lastPage,
+                                totalPages = target.totalPages,
+                                bookmarks = target.bookmarks,
+                                updatedAtEpochMs = target.lastOpenedEpochMs
+                            ),
+                            remote = SharedDocumentProgress(
+                                title = msg.title,
+                                lastPage = msg.lastPage,
+                                totalPages = target.totalPages,
+                                bookmarks = msg.bookmarks,
+                                updatedAtEpochMs = msg.updatedAtEpochMs
+                            )
+                        )
+                        val updated = target.copy(
+                            lastPage = merged.lastPage,
+                            bookmarks = merged.bookmarks,
+                            lastOpenedEpochMs = merged.updatedAtEpochMs
+                        )
                         documents = documents.map { if (it.id == target.id) updated else it }
                         scope.launch { store.saveDocuments(documents) }
                     }
                 }
-                else -> {}
+                is BeamMessage.SessionHello -> {}
+                is BeamMessage.StrokeAdd, is BeamMessage.StrokeUndo, BeamMessage.ClearStrokes -> {}
             }
         }
     }
@@ -360,16 +404,30 @@ fun main(args: Array<String>) = application {
     ) {
         DisposableEffect(window) {
             val dropTarget = object : DropTarget() {
-                override fun dragEnter(dtde: DropTargetDragEvent) { isDraggingFile = true }
+                override fun dragEnter(dtde: DropTargetDragEvent) {
+                    if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                        dtde.acceptDrag(DnDConstants.ACTION_COPY)
+                        isDraggingFile = true
+                    } else {
+                        dtde.rejectDrag()
+                    }
+                }
                 override fun dragExit(dte: DropTargetEvent) { isDraggingFile = false }
                 @Synchronized
                 override fun drop(evt: DropTargetDropEvent) {
                     isDraggingFile = false
-                    runCatching {
+                    var success = false
+                    try {
                         evt.acceptDrop(DnDConstants.ACTION_COPY)
                         @Suppress("UNCHECKED_CAST")
                         val dropped = evt.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
-                        dropped?.firstOrNull { it.name.endsWith(".pdf", ignoreCase = true) }?.let { importFile(it) }
+                        val pdfs = dropped?.filter { it.name.endsWith(".pdf", ignoreCase = true) }.orEmpty()
+                        pdfs.forEach { importFile(it) }
+                        success = pdfs.isNotEmpty()
+                    } catch (_: Exception) {
+                        success = false
+                    } finally {
+                        runCatching { evt.dropComplete(success) }
                     }
                 }
             }
@@ -471,11 +529,12 @@ fun main(args: Array<String>) = application {
                                         onSelectPageColor = { savePrefs(prefs.copy(pageColorMode = it)) },
                                         onOpenBeamDialog = { if (!beamStatus.running) beamHost.start(); showBeamDialog = true },
                                         onZoomChange = { savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = it)) },
-                                        onFitModeChange = { savePrefs(prefs.copy(zoomFitMode = it, zoomScale = 1.0f)) },
+                                        onFitModeChange = { savePrefs(prefs.copy(zoomFitMode = it)) },
                                         onInspectorWidthChange = { savePrefs(prefs.copy(inspectorWidthDp = it)) },
                                         onToggleFocusMode = { isFullscreen = !isFullscreen },
                                         onShowJumpDialog = { showJumpDialog = it },
                                         onShowSearchBar = { showSearchBar = it },
+                                        onSecondaryPageChange = ::updateDocumentPage,
                                         modifier = Modifier.weight(1f)
                                     )
 

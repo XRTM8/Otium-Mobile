@@ -1,6 +1,7 @@
 package com.otium.lab.core.di
 
 import android.content.Context
+import com.otium.lab.beam.BeamClient
 import com.otium.lab.library.DocumentStore
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
@@ -22,4 +23,5 @@ class AppContainer(context: Context) {
     val textCacheStore: PdfTextCacheStore by lazy { PdfTextCacheStore(appContext) }
     val themePreferences: ThemePreferences by lazy { ThemePreferences(appContext) }
     val updateManager: UpdateManager by lazy { UpdateManager(appContext) }
+    val beamClient: BeamClient by lazy { BeamClient() }
 }

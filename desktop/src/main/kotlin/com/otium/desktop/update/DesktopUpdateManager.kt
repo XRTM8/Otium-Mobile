@@ -133,15 +133,17 @@ class DesktopUpdateManager {
         val exePath = ProcessHandle.current().info().command().orElse("")
         val isExe = installerFile.name.endsWith(".exe", ignoreCase = true)
 
+        val safeInstallerPath = installerFile.absolutePath.replace("'", "''")
+        val safeExePath = exePath.replace("'", "''")
         val scriptFile = File(updatesDir, "apply-update.ps1")
         val installCommand = if (isExe) {
-            "Start-Process -FilePath '${installerFile.absolutePath}' -ArgumentList '/passive','/norestart' -Wait"
+            "Start-Process -FilePath '$safeInstallerPath' -ArgumentList '/passive','/norestart' -Wait"
         } else {
-            "Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i','\"${installerFile.absolutePath}\"','/passive','/norestart' -Wait"
+            "Start-Process -FilePath 'msiexec.exe' -ArgumentList '/i','\"$safeInstallerPath\"','/passive','/norestart' -Wait"
         }
 
         val relaunchBlock = if (exePath.endsWith("Otium Desktop.exe", ignoreCase = true) && File(exePath).exists()) {
-            "Start-Process -FilePath '$exePath'"
+            "Start-Process -FilePath '$safeExePath'"
         } else {
             ""
         }

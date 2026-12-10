@@ -220,7 +220,7 @@ class UpdateManager(private val context: Context) {
             return true
         } catch (_: Exception) {
             android.widget.Toast.makeText(context, context.getString(R.string.update_installer_error), android.widget.Toast.LENGTH_SHORT).show()
-            return true
+            return false
         }
     }
 
