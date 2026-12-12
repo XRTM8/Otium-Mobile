@@ -49,6 +49,7 @@ fun DocumentCard(
     onFolder: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onSendToPc: () -> Unit = {},
     onRelink: () -> Unit = {},
     onDelete: () -> Unit,
     onToggleFavorite: () -> Unit = {},
@@ -156,7 +157,7 @@ fun DocumentCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                Box { DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onRelink = if (thumbLoadFailed) onRelink else null, onDelete = onDelete) }
+                Box { DocumentCardMenu(onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport, onSendToPc = onSendToPc, onRelink = if (thumbLoadFailed) onRelink else null, onDelete = onDelete) }
             }
             if (doc.totalPages > 0 && doc.lastPage > 1) {
                 Spacer(modifier = Modifier.height(10.dp))
@@ -188,6 +189,7 @@ fun DocumentGridCard(
     onFolder: () -> Unit,
     onRename: () -> Unit,
     onExport: () -> Unit,
+    onSendToPc: () -> Unit = {},
     onRelink: () -> Unit = {},
     onDelete: () -> Unit,
     onToggleFavorite: () -> Unit = {},
@@ -239,6 +241,7 @@ fun DocumentGridCard(
                 ) {
                     DocumentCardMenu(
                         onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,
+                        onSendToPc = onSendToPc,
                         onRelink = if (thumbLoadFailed) onRelink else null,
                         onDelete = onDelete,
                         iconTint = MaterialTheme.colorScheme.onSurface

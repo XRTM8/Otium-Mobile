@@ -18,6 +18,9 @@ import com.otium.desktop.update.DesktopUpdateManager
 import com.otium.shared.core.OtiumHighlightColor
 import com.otium.shared.core.SharedDocumentProgress
 import com.otium.shared.core.SharedLibrarySyncEngine
+import kotlinx.coroutines.launch
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.junit.Assert.assertNotNull
 import com.otium.shared.protocol.BeamCodec
 import com.otium.shared.protocol.BeamMessage
 import com.otium.shared.protocol.BeamPoint
@@ -197,5 +200,68 @@ class DesktopCoreTests {
         assertEquals(25, merged.lastPage)
         assertEquals(listOf(2, 10, 25), merged.bookmarks)
         assertEquals(2000L, merged.updatedAtEpochMs)
+    }
+
+    @Test
+    fun beamHostHttpUploadValidatesPinAndStreamsFile() = runBlocking<Unit> {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        val host = com.otium.desktop.beam.DesktopBeamHost(scope)
+        var receivedFile: com.otium.desktop.beam.BeamReceivedFile? = null
+        val collectJob = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            host.incomingFiles.collect { receivedFile = it }
+        }
+        try {
+            host.start(preferredPort = 0)
+            var waitMs = 0
+            while (!host.status.value.running && waitMs < 3000) {
+                kotlinx.coroutines.delay(50)
+                waitMs += 50
+            }
+            val st = host.status.value
+            assertTrue(st.running)
+            assertTrue(st.pin.length == 6)
+
+            val payload = "%PDF-1.4\n%test-beam-upload\n".toByteArray(Charsets.UTF_8)
+            val sha = java.security.MessageDigest.getInstance("SHA-256")
+                .digest(payload).joinToString("") { "%02x".format(it) }
+            val client = okhttp3.OkHttpClient()
+
+            val badReq = okhttp3.Request.Builder()
+                .url("http://127.0.0.1:${st.port}/beam/upload")
+                .header("X-Beam-Pin", "000000")
+                .header("X-File-Name", "test.pdf")
+                .post(payload.toRequestBody(null))
+                .build()
+            client.newCall(badReq).execute().use { resp ->
+                assertEquals(401, resp.code)
+            }
+
+            val goodReq = okhttp3.Request.Builder()
+                .url("http://127.0.0.1:${st.port}/beam/upload")
+                .header("X-Beam-Pin", st.pin)
+                .header("X-File-Name", "../evil/test_beam.pdf")
+                .header("X-File-Sha256", sha)
+                .header("X-Last-Page", "7")
+                .post(payload.toRequestBody(null))
+                .build()
+            client.newCall(goodReq).execute().use { resp ->
+                assertEquals(200, resp.code)
+            }
+
+            var rxWait = 0
+            while (receivedFile == null && rxWait < 2000) {
+                kotlinx.coroutines.delay(50)
+                rxWait += 50
+            }
+            val rx = receivedFile
+            assertNotNull(rx)
+            assertEquals(7, rx!!.lastPage)
+            assertTrue(rx.file.exists())
+            assertTrue(rx.file.name.startsWith("test_beam"))
+            rx.file.delete()
+        } finally {
+            collectJob.cancel()
+            host.stop()
+        }
     }
 }

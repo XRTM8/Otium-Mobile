@@ -32,10 +32,12 @@ fun LibraryScreen(
 
     var documentToRename by remember { mutableStateOf<StoredDocument?>(null) }
     var documentToDelete by remember { mutableStateOf<StoredDocument?>(null) }
+    var documentToBeam by remember { mutableStateOf<StoredDocument?>(null) }
     var documentToFolder by remember { mutableStateOf<StoredDocument?>(null) }
     var documentToRelink by remember { mutableStateOf<StoredDocument?>(null) }
     var showBatchFolderDialog by remember { mutableStateOf(false) }
     var showBatchDeleteConfirm by remember { mutableStateOf(false) }
+    var showBatchBeamDialog by remember { mutableStateOf(false) }
     var showMergeOrderDialog by remember { mutableStateOf(false) }
     var folderToManage by remember { mutableStateOf<String?>(null) }
 
@@ -135,6 +137,7 @@ fun LibraryScreen(
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
                 onExport = onDocExport,
+                onSendToPc = { documentToBeam = doc },
                 onRelink = { documentToRelink = doc; relinkPdfLauncher.launch(arrayOf("application/pdf")) },
                 onDelete = { documentToDelete = doc },
                 onToggleFavorite = { viewModel.toggleFavorite(doc) },
@@ -146,6 +149,7 @@ fun LibraryScreen(
                 onClick = onDocClick, onLongClick = onDocLongClick, onShare = onDocShare,
                 onFolder = { documentToFolder = doc }, onRename = { documentToRename = doc },
                 onExport = onDocExport,
+                onSendToPc = { documentToBeam = doc },
                 onRelink = { documentToRelink = doc; relinkPdfLauncher.launch(arrayOf("application/pdf")) },
                 onDelete = { documentToDelete = doc },
                 onToggleFavorite = { viewModel.toggleFavorite(doc) },
@@ -166,6 +170,7 @@ fun LibraryScreen(
                     onClearSelection = viewModel::clearSelection,
                     onSelectAll = { viewModel.selectAll(filtered.map { it.uriString }) },
                     onBatchFolder = { showBatchFolderDialog = true },
+                    onBatchSendToPc = { showBatchBeamDialog = true },
                     onMergeSelected = { showMergeOrderDialog = true },
                     onDeleteSelected = { showBatchDeleteConfirm = true }
                 )
@@ -226,6 +231,29 @@ fun LibraryScreen(
                 },
                 onDismiss = { documentToDelete = null }
             )
+        }
+        documentToBeam?.let { doc ->
+            com.otium.lab.beam.BeamSendDialog(
+                uri = doc.uri,
+                title = doc.title,
+                lastPage = doc.lastPage,
+                onDismiss = { documentToBeam = null }
+            )
+        }
+        if (showBatchBeamDialog) {
+            val selectedDocs = filtered.filter { it.uriString in uiState.selectedUris }
+            val first = selectedDocs.firstOrNull()
+            if (first != null) {
+                com.otium.lab.beam.BeamSendDialog(
+                    uri = first.uri,
+                    title = first.title,
+                    lastPage = first.lastPage,
+                    extraDocs = selectedDocs.map { Triple(it.uri, it.title, it.lastPage) },
+                    onDismiss = { showBatchBeamDialog = false; viewModel.clearSelection() }
+                )
+            } else {
+                showBatchBeamDialog = false
+            }
         }
         documentToFolder?.let { doc ->
             DocumentFolderDialog(

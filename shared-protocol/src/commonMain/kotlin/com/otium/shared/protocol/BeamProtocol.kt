@@ -48,6 +48,25 @@ sealed interface BeamMessage {
     ) : BeamMessage {
         override val type: String = "doc_sync"
     }
+
+    data class FileOffer(
+        val docId: String,
+        val title: String,
+        val fileSize: Long,
+        val lastPage: Int = 1
+    ) : BeamMessage {
+        override val type: String = "file_offer"
+    }
+
+    data class HighlightSync(
+        val title: String,
+        val page: Int,
+        val text: String,
+        val colorHex: String,
+        val note: String = ""
+    ) : BeamMessage {
+        override val type: String = "hl_sync"
+    }
 }
 
 object BeamCodec {
@@ -70,6 +89,10 @@ object BeamCodec {
             val bms = msg.bookmarks.joinToString(",")
             """{"type":"doc_sync","title":"${escape(msg.title)}","lastPage":${msg.lastPage},"bookmarks":[$bms],"updatedAtEpochMs":${msg.updatedAtEpochMs}}"""
         }
+        is BeamMessage.FileOffer ->
+            """{"type":"file_offer","docId":"${escape(msg.docId)}","title":"${escape(msg.title)}","fileSize":${msg.fileSize},"lastPage":${msg.lastPage}}"""
+        is BeamMessage.HighlightSync ->
+            """{"type":"hl_sync","title":"${escape(msg.title)}","page":${msg.page},"text":"${escape(msg.text)}","colorHex":"${escape(msg.colorHex)}","note":"${escape(msg.note)}"}"""
     }
 
     fun decode(raw: String): BeamMessage? {
@@ -106,6 +129,21 @@ object BeamCodec {
                 val width = extractFloat(raw, "width") ?: 3f
                 val pts = extractPoints(raw)
                 BeamMessage.StrokeAdd(id, page, color, width, pts)
+            }
+            "file_offer" -> {
+                val docId = extractString(raw, "docId") ?: return null
+                val title = extractString(raw, "title") ?: "document"
+                val size = extractLong(raw, "fileSize") ?: 0L
+                val lastPage = extractInt(raw, "lastPage") ?: 1
+                BeamMessage.FileOffer(docId, title, size, lastPage)
+            }
+            "hl_sync" -> {
+                val title = extractString(raw, "title") ?: return null
+                val page = extractInt(raw, "page") ?: 1
+                val text = extractString(raw, "text") ?: ""
+                val colorHex = extractString(raw, "colorHex") ?: "#FFD54F"
+                val note = extractString(raw, "note") ?: ""
+                BeamMessage.HighlightSync(title, page, text, colorHex, note)
             }
             else -> null
         }

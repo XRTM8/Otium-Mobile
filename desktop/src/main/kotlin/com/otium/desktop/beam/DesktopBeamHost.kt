@@ -13,15 +13,29 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedInputStream
+import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.Inet4Address
+import java.net.InetAddress
 import java.net.NetworkInterface
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLDecoder
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+
+data class BeamReceivedFile(
+    val file: File,
+    val title: String,
+    val lastPage: Int = 1
+)
 
 data class BeamHostStatus(
     val running: Boolean = false,
@@ -40,10 +54,23 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     private val _incoming = MutableSharedFlow<BeamMessage>(extraBufferCapacity = 64)
     val incoming: SharedFlow<BeamMessage> = _incoming
 
+    private val _incomingFiles = MutableSharedFlow<BeamReceivedFile>(extraBufferCapacity = 16)
+    val incomingFiles: SharedFlow<BeamReceivedFile> = _incomingFiles
+
     private var serverSocket: ServerSocket? = null
+    private var udpSocket: DatagramSocket? = null
     private var acceptJob: Job? = null
+    private var discoveryJob: Job? = null
     private val clients = CopyOnWriteArrayList<OutputStream>()
     private val clientSockets = CopyOnWriteArrayList<Socket>()
+    private val offeredFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
+    private val inboxDir = File(System.getProperty("user.home"), ".otium-desktop/beam-inbox").apply { mkdirs() }
+
+    fun offerFile(docId: String, file: File, title: String, lastPage: Int) {
+        if (!file.exists()) return
+        offeredFiles[docId] = file
+        broadcast(BeamMessage.FileOffer(docId = docId, title = title, fileSize = file.length(), lastPage = lastPage))
+    }
 
     fun start(preferredPort: Int = 8765) {
         if (_status.value.running) return
@@ -59,11 +86,38 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                 launch { handleClient(socket, sessionPin) }
             }
         }
+        startUdpDiscovery(preferredPortSupplier = { serverSocket?.localPort ?: preferredPort })
+    }
+
+    private fun startUdpDiscovery(preferredPortSupplier: () -> Int) {
+        discoveryJob = scope.launch(Dispatchers.IO) {
+            val ds = runCatching { DatagramSocket(8766) }.getOrNull() ?: return@launch
+            udpSocket = ds
+            val buf = ByteArray(512)
+            while (isActive && !ds.isClosed) {
+                val packet = DatagramPacket(buf, buf.size)
+                runCatching { ds.receive(packet) }.getOrNull() ?: break
+                val msg = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
+                if (msg == "OTIUM_BEAM_DISCOVER") {
+                    val hostName = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("Otium Desktop")
+                    val ip = resolveLanIp()
+                    val port = preferredPortSupplier()
+                    val reply = """{"deviceName":"${hostName.replace("\"", "")}","ip":"$ip","port":$port}"""
+                    val replyBytes = reply.toByteArray(Charsets.UTF_8)
+                    val respPacket = DatagramPacket(replyBytes, replyBytes.size, packet.address, packet.port)
+                    runCatching { ds.send(respPacket) }
+                }
+            }
+        }
     }
 
     fun stop() {
         acceptJob?.cancel()
         acceptJob = null
+        discoveryJob?.cancel()
+        discoveryJob = null
+        runCatching { udpSocket?.close() }
+        udpSocket = null
         runCatching { serverSocket?.close() }
         serverSocket = null
         clientSockets.forEach { runCatching { it.close() } }
@@ -93,9 +147,22 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         try {
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
-            val handshake = readHandshake(input) ?: return
+            val headerRaw = readHttpHeader(input) ?: return
+            val requestLine = headerRaw.lineSequence().firstOrNull().orEmpty()
+
+            if (requestLine.startsWith("POST /beam/upload", ignoreCase = true)) {
+                handleHttpUpload(requestLine, headerRaw, input, output, expectedPin)
+                return
+            }
+            if (requestLine.startsWith("GET /beam/download", ignoreCase = true)) {
+                handleHttpDownload(requestLine, headerRaw, output, expectedPin)
+                return
+            }
+
+            val key = Regex("""Sec-WebSocket-Key:\s*(.+)\r?\n""", RegexOption.IGNORE_CASE)
+                .find(headerRaw)?.groupValues?.getOrNull(1)?.trim() ?: return
             if (expectedPin.isNotBlank()) {
-                val pinMatch = Regex("""[?&]pin=(\d+)""").find(handshake.requestLine)?.groupValues?.getOrNull(1)
+                val pinMatch = Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
                 if (pinMatch != expectedPin) {
                     output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
                     output.flush()
@@ -104,7 +171,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             }
             val accept = Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-1")
-                    .digest((handshake.wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray())
+                    .digest((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray())
             )
             val response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n"
             output.write(response.toByteArray(Charsets.US_ASCII))
@@ -133,9 +200,128 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         }
     }
 
-    private data class HandshakeData(val requestLine: String, val wsKey: String)
+    private fun handleHttpDownload(
+        requestLine: String,
+        headerRaw: String,
+        output: OutputStream,
+        expectedPin: String
+    ) {
+        val reqPin = Regex("""^X-Beam-Pin:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+            .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
+            ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
+        if (expectedPin.isNotBlank() && reqPin != expectedPin) {
+            output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return
+        }
+        val docId = Regex("""[?&]docId=([^&\s]+)""").find(requestLine)?.groupValues?.getOrNull(1)
+            ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
+        val file = docId?.let { offeredFiles[it] }?.takeIf { it.exists() }
+        if (file == null) {
+            output.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return
+        }
+        val hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: ${file.length()}\r\nConnection: close\r\n\r\n"
+        output.write(hdr.toByteArray(Charsets.US_ASCII))
+        file.inputStream().use { src ->
+            val buf = ByteArray(65536)
+            while (true) {
+                val r = src.read(buf)
+                if (r <= 0) break
+                output.write(buf, 0, r)
+            }
+        }
+        output.flush()
+    }
 
-    private fun readHandshake(input: InputStream): HandshakeData? {
+    private suspend fun handleHttpUpload(
+        requestLine: String,
+        headerRaw: String,
+        input: InputStream,
+        output: OutputStream,
+        expectedPin: String
+    ) {
+        fun sendJson(statusLine: String, body: String) {
+            val bytes = body.toByteArray(Charsets.UTF_8)
+            val resp = "HTTP/1.1 $statusLine\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            output.write(resp.toByteArray(Charsets.US_ASCII))
+            output.write(bytes)
+            output.flush()
+        }
+
+        fun headerVal(name: String): String? =
+            Regex("""^$name:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
+
+        val reqPin = headerVal("X-Beam-Pin")
+            ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
+        if (expectedPin.isNotBlank() && reqPin != expectedPin) {
+            sendJson("401 Unauthorized", """{"ok":false,"error":"invalid_pin"}""")
+            return
+        }
+
+        val contentLength = headerVal("Content-Length")?.toLongOrNull() ?: -1L
+        if (contentLength <= 0L || contentLength > 512L * 1024L * 1024L) {
+            sendJson("400 Bad Request", """{"ok":false,"error":"invalid_content_length"}""")
+            return
+        }
+
+        val rawName = headerVal("X-File-Name")?.let {
+            runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it)
+        }.orEmpty()
+        val safeLeaf = File(rawName.ifBlank { "document.pdf" }).name
+            .replace(Regex("""[\\/:*?"<>|]"""), "_")
+            .ifBlank { "document.pdf" }
+        val baseTitle = safeLeaf.removeSuffix(".pdf").removeSuffix(".PDF").ifBlank { "document" }
+        val expectedSha = headerVal("X-File-Sha256")?.lowercase()?.trim().orEmpty()
+        val lastPage = headerVal("X-Last-Page")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+
+        inboxDir.mkdirs()
+        val partFile = File(inboxDir, "${UUID.randomUUID()}.part")
+        val md = MessageDigest.getInstance("SHA-256")
+        var remaining = contentLength
+        val buf = ByteArray(65536)
+
+        try {
+            partFile.outputStream().use { out ->
+                while (remaining > 0L) {
+                    val toRead = minOf(buf.size.toLong(), remaining).toInt()
+                    val r = input.read(buf, 0, toRead)
+                    if (r == -1) {
+                        runCatching { partFile.delete() }
+                        sendJson("400 Bad Request", """{"ok":false,"error":"truncated_stream"}""")
+                        return
+                    }
+                    md.update(buf, 0, r)
+                    out.write(buf, 0, r)
+                    remaining -= r
+                }
+            }
+
+            val actualSha = md.digest().joinToString("") { "%02x".format(it) }
+            if (expectedSha.isNotBlank() && expectedSha != actualSha) {
+                runCatching { partFile.delete() }
+                sendJson("422 Unprocessable Entity", """{"ok":false,"error":"sha256_mismatch"}""")
+                return
+            }
+
+            var target = File(inboxDir, "$baseTitle.pdf")
+            var suffix = 1
+            while (target.exists()) {
+                target = File(inboxDir, "${baseTitle}_$suffix.pdf")
+                suffix++
+            }
+            Files.move(partFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            _incomingFiles.emit(BeamReceivedFile(file = target, title = baseTitle, lastPage = lastPage))
+            sendJson("200 OK", """{"ok":true,"fileName":"${target.name.replace("\"", "")}"}""")
+        } catch (t: Throwable) {
+            runCatching { partFile.delete() }
+            sendJson("500 Internal Server Error", """{"ok":false,"error":"write_failed"}""")
+        }
+    }
+
+    private fun readHttpHeader(input: InputStream): String? {
         val sb = StringBuilder()
         var curr: Int
         while (input.read().also { curr = it } != -1) {
@@ -143,11 +329,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             if (sb.length > 16384) return null
             if (sb.endsWith("\r\n\r\n")) break
         }
-        val raw = sb.toString()
-        val requestLine = raw.lineSequence().firstOrNull().orEmpty()
-        val regex = Regex("""Sec-WebSocket-Key:\s*(.+)\r?\n""", RegexOption.IGNORE_CASE)
-        val key = regex.find(raw)?.groupValues?.getOrNull(1)?.trim() ?: return null
-        return HandshakeData(requestLine, key)
+        return if (sb.isEmpty()) null else sb.toString()
     }
 
     private fun readTextFrame(input: InputStream, output: OutputStream): String? {

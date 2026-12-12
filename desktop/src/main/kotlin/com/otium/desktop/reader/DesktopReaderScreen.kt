@@ -226,12 +226,12 @@ fun DesktopReaderScreen(
                         },
                         onZoomChange = onZoomChange,
                         onFitModeChange = onFitModeChange,
-                        onOpenPageText = {},
+                        onOpenPageText = { showPageTextDialog = true },
                         onToggleBookmark = {},
                         onOpenNoteDialog = {},
                         onAddHighlights = {},
                         onAddNoteWithText = { _, _ -> },
-                        onPrintDocument = {},
+                        onPrintDocument = onPrintDocument,
                         onToggleFocusMode = onToggleFocusMode,
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )

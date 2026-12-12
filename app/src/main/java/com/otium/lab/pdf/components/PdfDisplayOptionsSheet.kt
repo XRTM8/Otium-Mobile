@@ -62,6 +62,7 @@ fun PdfDisplayOptionsSheet(
     onOpenThumbnailsGrid: () -> Unit = {},
     onOpenReflowMode: () -> Unit = {},
     onExportToDownloads: () -> Unit = {},
+    onSendToPc: () -> Unit = {},
     onPrintDocument: () -> Unit = {},
     onShareDocument: () -> Unit,
     onOpenInLibrary: (() -> Unit)? = null,
@@ -269,6 +270,13 @@ fun PdfDisplayOptionsSheet(
                 subtitle = stringResource(R.string.export_annotated_subtitle),
                 active = false,
                 onClick = { onDismiss(); onExportToDownloads() }
+            )
+            SheetActionRow(
+                icon = Icons.Rounded.Cast,
+                title = "Send to PC (Beam)",
+                subtitle = "Stream this PDF to Otium Desktop over Wi-Fi",
+                active = false,
+                onClick = { onDismiss(); onSendToPc() }
             )
             SheetActionRow(
                 icon = Icons.Rounded.Print,

@@ -288,8 +288,30 @@ fun main(args: Array<String>) = application {
                         scope.launch { store.saveDocuments(documents) }
                     }
                 }
-                is BeamMessage.SessionHello -> {}
+                is BeamMessage.SessionHello, is BeamMessage.FileOffer, is BeamMessage.HighlightSync -> {}
                 is BeamMessage.StrokeAdd, is BeamMessage.StrokeUndo, BeamMessage.ClearStrokes -> {}
+            }
+        }
+    }
+
+    LaunchedEffect(beamHost) {
+        beamHost.incomingFiles.collect { received ->
+            when (val res = store.importOrUpdatePdf(received.file, documents)) {
+                is PdfImportResult.Success -> {
+                    val syncedDoc = if (received.lastPage > 1) {
+                        val updated = res.document.copy(lastPage = received.lastPage.coerceIn(1, res.document.totalPages.coerceAtLeast(1)))
+                        val list = listOf(updated) + res.documents.filterNot { it.id == updated.id }
+                        store.saveDocuments(list)
+                        documents = list
+                        updated
+                    } else {
+                        documents = res.documents
+                        res.document
+                    }
+                    openDocumentInTab(syncedDoc)
+                }
+                is PdfImportResult.PasswordRequired -> passwordPromptFile = res.file
+                PdfImportResult.Failed -> {}
             }
         }
     }

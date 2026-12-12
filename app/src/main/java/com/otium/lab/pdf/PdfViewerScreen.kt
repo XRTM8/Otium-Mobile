@@ -93,6 +93,7 @@ fun PdfViewerScreen(
     }
 
     val scale by animateFloatAsState(targetValue = state.targetScale, animationSpec = tween(220, easing = FastOutSlowInEasing), label = "scale")
+    var showBeamSendDialog by remember { mutableStateOf(false) }
     val globalKeepScreenOn by themePreferences.keepScreenOn
     val effectiveKeepScreenOn = state.keepScreenOnOverride ?: globalKeepScreenOn
 
@@ -521,6 +522,7 @@ fun PdfViewerScreen(
                     ).show()
                 }
             },
+            onSendToPc = { showBeamSendDialog = true },
             onPrintDocument = {
                 if (!DocumentPrintHelper.printPdf(context, state.effectiveUri, title, state.activeUri)) {
                     Toast.makeText(context, context.getString(R.string.print_failed), Toast.LENGTH_SHORT).show()
@@ -562,5 +564,14 @@ fun PdfViewerScreen(
             onOpenJumpDialog = { state.showJumpDialog = true }, onDismissJumpDialog = { state.showJumpDialog = false },
             onConfirmJump = { target -> scrollTo(target - 1, recordJumpHistory = true); state.showJumpDialog = false }
         )
+
+        if (showBeamSendDialog) {
+            com.otium.lab.beam.BeamSendDialog(
+                uri = state.effectiveUri,
+                title = title,
+                lastPage = currentPage,
+                onDismiss = { showBeamSendDialog = false }
+            )
+        }
     }
 }

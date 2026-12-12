@@ -1,0 +1,73 @@
+package com.otium.lab.beam
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
+import java.net.InterfaceAddress
+import java.net.NetworkInterface
+
+data class DiscoveredDesktop(
+    val deviceName: String,
+    val ip: String,
+    val port: Int
+)
+
+object BeamLanDiscovery {
+    private const val DISCOVERY_PORT = 8766
+    private const val DISCOVERY_QUERY = "OTIUM_BEAM_DISCOVER"
+
+    suspend fun discover(timeoutMs: Int = 1400): List<DiscoveredDesktop> = withContext(Dispatchers.IO) {
+        val found = linkedMapOf<String, DiscoveredDesktop>()
+        runCatching {
+            DatagramSocket().use { socket ->
+                socket.broadcast = true
+                socket.soTimeout = 350
+                val payload = DISCOVERY_QUERY.toByteArray(Charsets.UTF_8)
+
+                val broadcastTargets = collectBroadcastAddresses()
+                for (addr in broadcastTargets) {
+                    runCatching {
+                        socket.send(DatagramPacket(payload, payload.size, addr, DISCOVERY_PORT))
+                    }
+                }
+
+                val deadline = System.currentTimeMillis() + timeoutMs
+                val buf = ByteArray(1024)
+                while (System.currentTimeMillis() < deadline) {
+                    val packet = DatagramPacket(buf, buf.size)
+                    val received = runCatching { socket.receive(packet); true }.getOrDefault(false)
+                    if (!received) continue
+                    val raw = String(packet.data, 0, packet.length, Charsets.UTF_8)
+                    runCatching {
+                        val obj = JSONObject(raw)
+                        val name = obj.optString("deviceName", "Otium Desktop")
+                        val ip = obj.optString("ip", packet.address.hostAddress ?: "").trim()
+                        val port = obj.optInt("port", 8765)
+                        if (ip.isNotBlank() && port > 0) {
+                            found["$ip:$port"] = DiscoveredDesktop(name, ip, port)
+                        }
+                    }
+                }
+            }
+        }
+        found.values.toList()
+    }
+
+    private fun collectBroadcastAddresses(): List<InetAddress> {
+        val addrs = linkedSetOf<InetAddress>()
+        runCatching { addrs.add(InetAddress.getByName("255.255.255.255")) }
+        runCatching {
+            NetworkInterface.getNetworkInterfaces().toList().forEach { ni ->
+                if (!ni.isLoopback && ni.isUp) {
+                    ni.interfaceAddresses.forEach { ia: InterfaceAddress ->
+                        ia.broadcast?.let { addrs.add(it) }
+                    }
+                }
+            }
+        }
+        return addrs.toList()
+    }
+}

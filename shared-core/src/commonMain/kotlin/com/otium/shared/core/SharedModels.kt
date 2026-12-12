@@ -4,7 +4,9 @@ enum class OtiumHighlightColor(val hex: String, val fillArgb: Long, val badgeArg
     YELLOW("#FFD54F", 0x55FFD54F, 0xFFFFB300),
     GREEN("#81C784", 0x5581C784, 0xFF4CAF50),
     PINK("#F48FB1", 0x55F48FB1, 0xFFE91E63),
-    BLUE("#64B5F6", 0x5564B5F6, 0xFF2196F3);
+    BLUE("#64B5F6", 0x5564B5F6, 0xFF2196F3),
+    VIOLET("#A855F7", 0x55A855F7, 0xFFA855F7),
+    BURGUNDY("#881337", 0x55881337, 0xFF881337);
 
     companion object {
         fun fromHex(hex: String?): OtiumHighlightColor =

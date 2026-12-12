@@ -2,6 +2,7 @@ package com.otium.lab.library.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
@@ -23,6 +24,7 @@ fun LibrarySelectionTopBar(
     onClearSelection: () -> Unit,
     onSelectAll: () -> Unit = {},
     onBatchFolder: () -> Unit,
+    onBatchSendToPc: () -> Unit = {},
     onMergeSelected: () -> Unit,
     onDeleteSelected: () -> Unit
 ) {
@@ -45,6 +47,9 @@ fun LibrarySelectionTopBar(
                 }
                 IconButton(onClick = onBatchFolder) {
                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.move_to_folder))
+                }
+                IconButton(onClick = onBatchSendToPc) {
+                    Icon(Icons.Rounded.Cast, contentDescription = "Send to PC (Beam)")
                 }
                 if (selectedCount >= 2) {
                     TextButton(enabled = !isMerging, onClick = onMergeSelected) {
