@@ -264,4 +264,176 @@ class DesktopCoreTests {
             host.stop()
         }
     }
+
+    @Test
+    fun beamCodecSupportsScientificNotationAndJsonEscapes() {
+        val stroke = BeamMessage.StrokeAdd(
+            id = "s-sci",
+            page = 2,
+            colorHex = "#FF0000",
+            width = 1.5E-4f,
+            points = listOf(BeamPoint(1.0E-5f, 2.5E-3f), BeamPoint(0.5f, 0.75f))
+        )
+        val encoded = BeamCodec.encode(stroke)
+        val decoded = BeamCodec.decode(encoded) as? BeamMessage.StrokeAdd
+        assertNotNull(decoded)
+        assertEquals(1.5E-4f, decoded!!.width, 1e-7f)
+        assertEquals(2, decoded.points.size)
+        assertEquals(1.0E-5f, decoded.points[0].x, 1e-8f)
+
+        val helloRaw = """{"type":"hello","deviceName":"Test\u0020PC\/1","protocolVersion":1}"""
+        val hello = BeamCodec.decode(helloRaw) as? BeamMessage.SessionHello
+        assertNotNull(hello)
+        assertEquals("Test PC/1", hello!!.deviceName)
+    }
+
+    @Test
+    fun libraryStorePreservesMissingFileEntriesWithoutDataLoss() {
+        val store = DesktopLibraryStore()
+        val json = """
+            [
+              {
+                "id": "missing-1",
+                "title": "Unmounted Drive Book",
+                "filePath": "Z:/nonexistent_drive_otium/missing.pdf",
+                "lastPage": 42,
+                "totalPages": 100,
+                "bookmarks": [5, 42]
+              }
+            ]
+        """.trimIndent()
+        val parsed = store.parseDocumentsJson(json)
+        assertEquals(1, parsed.size)
+        assertEquals("missing-1", parsed.first().id)
+        assertEquals(listOf(5, 42), parsed.first().bookmarks)
+    }
+
+    @Test
+    fun updateManagerRejectsBlankSha256() = runBlocking<Unit> {
+        val mgr = DesktopUpdateManager()
+        val states = mutableListOf<com.otium.desktop.update.DesktopUpdateState>()
+        mgr.downloadUpdate(
+            com.otium.desktop.update.DesktopUpdateInfo(
+                version = "99.0.0",
+                notes = "test",
+                downloadUrl = "https://example.com/app.exe",
+                sha256 = "",
+                sizeBytes = 100L
+            )
+        ).collect { states.add(it) }
+        assertTrue(states.last() is com.otium.desktop.update.DesktopUpdateState.Error)
+    }
+
+    @Test
+    fun beamHostWebSocketBroadcastDownloadAndRateLimitWork() = runBlocking<Unit> {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        val host = com.otium.desktop.beam.DesktopBeamHost(scope)
+        val tempPdf = File.createTempFile("otium_offer_", ".pdf").apply { writeText("%PDF-1.4\noffer\n") }
+        try {
+            host.start(preferredPort = 0)
+            var waitMs = 0
+            while (!host.status.value.running && waitMs < 3000) {
+                kotlinx.coroutines.delay(50)
+                waitMs += 50
+            }
+            val st = host.status.value
+            assertTrue(st.running)
+
+            // 1. Test /beam/download
+            host.offerFile("doc-offer-1", tempPdf, "Offered", 3)
+            val client = okhttp3.OkHttpClient()
+            val dlReq = okhttp3.Request.Builder()
+                .url("http://127.0.0.1:${st.port}/beam/download?docId=doc-offer-1")
+                .header("X-Beam-Pin", st.pin)
+                .get()
+                .build()
+            client.newCall(dlReq).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertTrue(resp.body?.string()?.contains("offer") == true)
+            }
+
+            // 2. Test WebSocket handshake + broadcast
+            val received = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val latch = java.util.concurrent.CountDownLatch(2)
+            val wsReq = okhttp3.Request.Builder()
+                .url("ws://127.0.0.1:${st.port}/?pin=${st.pin}")
+                .build()
+            val ws = client.newWebSocket(wsReq, object : okhttp3.WebSocketListener() {
+                override fun onMessage(webSocket: okhttp3.WebSocket, text: String) {
+                    received.add(text)
+                    latch.countDown()
+                }
+            })
+            kotlinx.coroutines.delay(250)
+            host.broadcast(BeamMessage.PageSync(14))
+            assertTrue(latch.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            assertTrue(received.any { BeamCodec.decode(it) is BeamMessage.SessionHello })
+            assertTrue(received.any { (BeamCodec.decode(it) as? BeamMessage.PageSync)?.page == 14 })
+            ws.close(1000, "done")
+
+            // 3. Test PIN rate-limiting (5 bad attempts -> 429 on 6th)
+            repeat(5) {
+                val badWs = okhttp3.Request.Builder()
+                    .url("http://127.0.0.1:${st.port}/?pin=000000")
+                    .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+                    .build()
+                client.newCall(badWs).execute().use { resp -> assertEquals(401, resp.code) }
+            }
+            val sixthWs = okhttp3.Request.Builder()
+                .url("http://127.0.0.1:${st.port}/?pin=000000")
+                .header("Sec-WebSocket-Key", "dGhlIHNhbXBsZSBub25jZQ==")
+                .build()
+            client.newCall(sixthWs).execute().use { resp -> assertEquals(429, resp.code) }
+        } finally {
+            tempPdf.delete()
+            host.stop()
+        }
+    }
+
+    @Test
+    fun backupManagerRestoresNewExistingFilesOnDisk() = runBlocking<Unit> {
+        val pdfFile = File.createTempFile("otium_restore_", ".pdf").apply { writeText("%PDF-1.4\n") }
+        val backupFile = File.createTempFile("otium_backup_", ".json")
+        try {
+            val doc = DesktopDocument(id = "restore-1", title = "Restored Book", filePath = pdfFile.absolutePath, lastPage = 9, totalPages = 30)
+            assertTrue(DesktopBackupManager.exportToFile(backupFile, listOf(doc)))
+            val merged = DesktopBackupManager.importFromFile(backupFile, emptyList())
+            assertNotNull(merged)
+            assertEquals(1, merged!!.size)
+            assertEquals("restore-1", merged.first().id)
+            assertEquals(9, merged.first().lastPage)
+        } finally {
+            pdfFile.delete()
+            backupFile.delete()
+        }
+    }
+
+    @Test
+    fun pdfRendererExtractsAndRendersAndEvictsCleanly() = runBlocking<Unit> {
+        val pdfFile = File.createTempFile("otium_render_", ".pdf")
+        try {
+            PDDocument().use { doc ->
+                val page = PDPage()
+                doc.addPage(page)
+                org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page).use { cs ->
+                    cs.beginText()
+                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 12f)
+                    cs.newLineAtOffset(50f, 700f)
+                    cs.showText("Otium Render Cache Test")
+                    cs.endText()
+                }
+                doc.save(pdfFile)
+            }
+            val pagesText = DesktopPdfRenderer.extractPagesText(pdfFile.absolutePath)
+            assertEquals(1, pagesText.size)
+            assertTrue(pagesText.first().contains("Otium Render Cache Test"))
+
+            val bmp = DesktopPdfRenderer.renderPage(pdfFile.absolutePath, 0, dpi = 72f)
+            assertNotNull(bmp)
+            assertTrue(bmp!!.width > 0 && bmp.height > 0)
+        } finally {
+            DesktopPdfRenderer.evictDocument(pdfFile.absolutePath)
+            pdfFile.delete()
+        }
+    }
 }

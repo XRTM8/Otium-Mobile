@@ -182,38 +182,42 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
         if (renderExecutor.isShutdown) {
             throw IllegalStateException("PdfRenderer is closed")
         }
-        return withContext(renderDispatcher) {
-            coroutineContext.ensureActive()
-            val cachedInside = pageCache.get(pageIndex)
-            if (cachedInside != null && !cachedInside.isRecycled && cachedInside.width >= (clampedWidth * 0.85f).toInt()) {
-                return@withContext cachedInside
-            }
+        return try {
+            withContext(renderDispatcher) {
+                coroutineContext.ensureActive()
+                val cachedInside = pageCache.get(pageIndex)
+                if (cachedInside != null && !cachedInside.isRecycled && cachedInside.width >= (clampedWidth * 0.85f).toInt()) {
+                    return@withContext cachedInside
+                }
 
-            val r = renderer ?: throw IllegalStateException("PdfRenderer is not open")
-            if (pageIndex < 0 || pageIndex >= pageCount) {
-                throw IndexOutOfBoundsException("Invalid page index $pageIndex (count: $pageCount)")
-            }
-
-            coroutineContext.ensureActive()
-            val page = r.openPage(pageIndex)
-            try {
-                val widthToHeight = (page.width.toFloat() / page.height.toFloat().coerceAtLeast(1f)).coerceIn(0.25f, 4f)
-                aspectRatios[pageIndex] = widthToHeight
-                val heightToWidth = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
-                val width = clampedWidth
-                val height = (width * heightToWidth).toInt().coerceIn(300, 4800)
+                val r = renderer ?: throw IllegalStateException("PdfRenderer is not open")
+                if (pageIndex < 0 || pageIndex >= pageCount) {
+                    throw IndexOutOfBoundsException("Invalid page index $pageIndex (count: $pageCount)")
+                }
 
                 coroutineContext.ensureActive()
-                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(Color.WHITE)
+                val page = r.openPage(pageIndex)
+                try {
+                    val widthToHeight = (page.width.toFloat() / page.height.toFloat().coerceAtLeast(1f)).coerceIn(0.25f, 4f)
+                    aspectRatios[pageIndex] = widthToHeight
+                    val heightToWidth = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
+                    val width = clampedWidth
+                    val height = (width * heightToWidth).toInt().coerceIn(300, 4800)
 
-                coroutineContext.ensureActive()
-                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                pageCache.put(pageIndex, bitmap)
-                bitmap
-            } finally {
-                try { page.close() } catch (_: Exception) {}
+                    coroutineContext.ensureActive()
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+
+                    coroutineContext.ensureActive()
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    pageCache.put(pageIndex, bitmap)
+                    bitmap
+                } finally {
+                    try { page.close() } catch (_: Exception) {}
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            throw IllegalStateException("PdfRenderer is closed")
         }
     }
 
@@ -235,33 +239,37 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
         val cachedTile = tileCache.get(cacheKey)
         if (cachedTile != null && !cachedTile.isRecycled) return cachedTile
 
-        return withContext(renderDispatcher) {
-            coroutineContext.ensureActive()
-            val cachedInside = tileCache.get(cacheKey)
-            if (cachedInside != null && !cachedInside.isRecycled) return@withContext cachedInside
-            val r = renderer ?: return@withContext null
-            if (pageIndex !in 0 until pageCount) return@withContext null
-            coroutineContext.ensureActive()
-            val page = r.openPage(pageIndex)
-            try {
-                val regionWidthFrac = ri - l
-                val regionHeightFrac = b - t
-                val fullScale = outW / (page.width * regionWidthFrac).coerceAtLeast(1f)
-                val outH = (page.height * regionHeightFrac * fullScale).toInt().coerceIn(300, 3600)
+        return try {
+            withContext(renderDispatcher) {
                 coroutineContext.ensureActive()
-                val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-                bitmap.eraseColor(Color.WHITE)
-                val matrix = Matrix().apply {
-                    postTranslate(-l * page.width, -t * page.height)
-                    postScale(fullScale, fullScale)
+                val cachedInside = tileCache.get(cacheKey)
+                if (cachedInside != null && !cachedInside.isRecycled) return@withContext cachedInside
+                val r = renderer ?: return@withContext null
+                if (pageIndex !in 0 until pageCount) return@withContext null
+                coroutineContext.ensureActive()
+                val page = r.openPage(pageIndex)
+                try {
+                    val regionWidthFrac = ri - l
+                    val regionHeightFrac = b - t
+                    val fullScale = outW / (page.width * regionWidthFrac).coerceAtLeast(1f)
+                    val outH = (page.height * regionHeightFrac * fullScale).toInt().coerceIn(300, 3600)
+                    coroutineContext.ensureActive()
+                    val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+                    bitmap.eraseColor(Color.WHITE)
+                    val matrix = Matrix().apply {
+                        postTranslate(-l * page.width, -t * page.height)
+                        postScale(fullScale, fullScale)
+                    }
+                    coroutineContext.ensureActive()
+                    page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    tileCache.put(cacheKey, bitmap)
+                    bitmap
+                } finally {
+                    try { page.close() } catch (_: Exception) {}
                 }
-                coroutineContext.ensureActive()
-                page.render(bitmap, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                tileCache.put(cacheKey, bitmap)
-                bitmap
-            } finally {
-                try { page.close() } catch (_: Exception) {}
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            null
         }
     }
 
@@ -269,30 +277,34 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
         val cached = thumbCache.get(pageIndex)
         if (cached != null && !cached.isRecycled) return cached
         if (renderExecutor.isShutdown) throw IllegalStateException("PdfRenderer is closed")
-        return withContext(renderDispatcher) {
-            coroutineContext.ensureActive()
-            val cachedInside = thumbCache.get(pageIndex)
-            if (cachedInside != null && !cachedInside.isRecycled) return@withContext cachedInside
-            val r = renderer ?: throw IllegalStateException("PdfRenderer is not open")
-            if (pageIndex < 0 || pageIndex >= pageCount) {
-                throw IndexOutOfBoundsException("Invalid page index $pageIndex")
-            }
-            coroutineContext.ensureActive()
-            val page = r.openPage(pageIndex)
-            try {
-                val width = targetWidth.coerceIn(120, 360)
-                val heightToWidth = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
-                val height = (width * heightToWidth).toInt().coerceIn(120, 540)
+        return try {
+            withContext(renderDispatcher) {
                 coroutineContext.ensureActive()
-                val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                bmp.eraseColor(Color.WHITE)
+                val cachedInside = thumbCache.get(pageIndex)
+                if (cachedInside != null && !cachedInside.isRecycled) return@withContext cachedInside
+                val r = renderer ?: throw IllegalStateException("PdfRenderer is not open")
+                if (pageIndex < 0 || pageIndex >= pageCount) {
+                    throw IndexOutOfBoundsException("Invalid page index $pageIndex")
+                }
                 coroutineContext.ensureActive()
-                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                thumbCache.put(pageIndex, bmp)
-                bmp
-            } finally {
-                try { page.close() } catch (_: Exception) {}
+                val page = r.openPage(pageIndex)
+                try {
+                    val width = targetWidth.coerceIn(120, 360)
+                    val heightToWidth = page.height.toFloat() / page.width.toFloat().coerceAtLeast(1f)
+                    val height = (width * heightToWidth).toInt().coerceIn(120, 540)
+                    coroutineContext.ensureActive()
+                    val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    bmp.eraseColor(Color.WHITE)
+                    coroutineContext.ensureActive()
+                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    thumbCache.put(pageIndex, bmp)
+                    bmp
+                } finally {
+                    try { page.close() } catch (_: Exception) {}
+                }
             }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            throw IllegalStateException("PdfRenderer is closed")
         }
     }
 
@@ -349,19 +361,35 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
     }
 
     override fun close() {
-        try {
-            pageCache.evictAll()
-            thumbCache.evictAll()
-            tileCache.evictAll()
-            aspectRatios.clear()
-            renderer?.close()
-            fileDescriptor?.close()
-            renderExecutor.shutdown()
-            decryptedTempFile?.delete()
-        } catch (_: Exception) {}
-        decryptedTempFile = null
+        runCatching { pageCache.evictAll() }
+        runCatching { thumbCache.evictAll() }
+        runCatching { tileCache.evictAll() }
+        runCatching { aspectRatios.clear() }
+        val r = renderer
+        val fd = fileDescriptor
+        val tmp = decryptedTempFile
         renderer = null
         fileDescriptor = null
+        decryptedTempFile = null
         pageCount = 0
+
+        if (!renderExecutor.isShutdown) {
+            runCatching {
+                renderExecutor.execute {
+                    runCatching { r?.close() }
+                    runCatching { fd?.close() }
+                    runCatching { tmp?.delete() }
+                }
+            }.onFailure {
+                runCatching { r?.close() }
+                runCatching { fd?.close() }
+                runCatching { tmp?.delete() }
+            }
+            runCatching { renderExecutor.shutdown() }
+        } else {
+            runCatching { r?.close() }
+            runCatching { fd?.close() }
+            runCatching { tmp?.delete() }
+        }
     }
 }

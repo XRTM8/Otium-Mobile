@@ -13,7 +13,9 @@ data class OtiumBackupDocument(
     val lastPage: Int,
     val bookmarks: List<Int> = emptyList(),
     val notes: List<DesktopPageNote> = emptyList(),
-    val highlights: List<DesktopHighlight> = emptyList()
+    val highlights: List<DesktopHighlight> = emptyList(),
+    val id: String = "",
+    val filePath: String = ""
 )
 
 data class OtiumBackupPayload(
@@ -34,7 +36,9 @@ object DesktopBackupManager {
                         lastPage = doc.lastPage,
                         bookmarks = doc.bookmarks,
                         notes = doc.notes,
-                        highlights = doc.highlights
+                        highlights = doc.highlights,
+                        id = doc.id,
+                        filePath = doc.filePath
                     )
                 }
             )
@@ -51,10 +55,13 @@ object DesktopBackupManager {
         runCatching {
             val payload = gson.fromJson(sourceFile.readText(), OtiumBackupPayload::class.java)
                 ?: return@withContext null
-            val byTitle = payload.documents.associateBy { it.title.lowercase() }
+            val byId = payload.documents.filter { !it.id.isNullOrBlank() }.associateBy { it.id }
+            val byTitle = payload.documents.groupBy { it.title.lowercase() }
+            val matchedKeys = mutableSetOf<OtiumBackupDocument>()
             @Suppress("USELESS_ELVIS")
-            existing.map { doc ->
-                val backup = byTitle[doc.title.lowercase()] ?: return@map doc
+            val mergedExisting = existing.map { doc ->
+                val backup = byId[doc.id] ?: byTitle[doc.title.lowercase()]?.firstOrNull() ?: return@map doc
+                matchedKeys.add(backup)
                 doc.copy(
                     lastPage = backup.lastPage.coerceIn(1, doc.totalPages.coerceAtLeast(1)),
                     bookmarks = ((doc.bookmarks ?: emptyList()) + (backup.bookmarks ?: emptyList())).distinct().sorted(),
@@ -62,6 +69,22 @@ object DesktopBackupManager {
                     highlights = ((doc.highlights ?: emptyList()) + (backup.highlights ?: emptyList())).distinctBy { it.id }
                 )
             }
+            @Suppress("USELESS_ELVIS")
+            val restoredNew = payload.documents
+                .filter { it !in matchedKeys && !it.filePath.isNullOrBlank() && File(it.filePath).exists() }
+                .map { b ->
+                    DesktopDocument(
+                        id = b.id.ifBlank { java.util.UUID.randomUUID().toString() },
+                        title = b.title,
+                        filePath = b.filePath,
+                        lastPage = b.lastPage.coerceAtLeast(1),
+                        totalPages = b.lastPage.coerceAtLeast(1),
+                        bookmarks = b.bookmarks ?: emptyList(),
+                        notes = b.notes ?: emptyList(),
+                        highlights = b.highlights ?: emptyList()
+                    )
+                }
+            mergedExisting + restoredNew
         }.getOrNull()
     }
 }

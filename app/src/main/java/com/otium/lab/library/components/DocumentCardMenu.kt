@@ -34,7 +34,7 @@ fun DocumentCardMenu(
         DropdownMenuItem(text = { Text(stringResource(R.string.rename_document)) }, onClick = { showMenu = false; onRename() }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) })
         DropdownMenuItem(text = { Text(stringResource(R.string.export_downloads)) }, onClick = { showMenu = false; onExport() }, leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) })
         if (onSendToPc != null) {
-            DropdownMenuItem(text = { Text("Send to PC (Beam)") }, onClick = { showMenu = false; onSendToPc() }, leadingIcon = { Icon(Icons.Rounded.Cast, contentDescription = null) })
+            DropdownMenuItem(text = { Text(stringResource(R.string.beam_menu_action)) }, onClick = { showMenu = false; onSendToPc() }, leadingIcon = { Icon(Icons.Rounded.Cast, contentDescription = null) })
         }
         if (onRelink != null) {
             DropdownMenuItem(text = { Text(stringResource(R.string.relink_file)) }, onClick = { showMenu = false; onRelink() }, leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) })

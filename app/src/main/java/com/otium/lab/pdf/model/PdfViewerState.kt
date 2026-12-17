@@ -463,7 +463,6 @@ fun rememberPdfViewerState(
             pagerState = pagerState,
             onMarkSavedToLibrary = onMarkSavedToLibrary
         ).apply {
-            pdfPassword = passwordStore.getPassword(uri)
             readingLayout = if (themePreferences.defaultHorizontalLayout.value) ReadingLayout.HORIZONTAL else ReadingLayout.VERTICAL
             isHorizontalRtl = layoutDir == LayoutDirection.Rtl
             pageColorMode = when (themePreferences.currentTheme.value) {
@@ -472,6 +471,12 @@ fun rememberPdfViewerState(
                 else -> PageColorMode.ORIGINAL
             }
             isSavedToLibrary = initialSavedToLibrary
+        }
+    }
+
+    LaunchedEffect(uri) {
+        if (state.pdfPassword == null) {
+            state.pdfPassword = withContext(Dispatchers.IO) { passwordStore.getPassword(uri) }
         }
     }
 
@@ -595,6 +600,8 @@ fun rememberPdfViewerState(
                 is PdfOpenException.PermissionDenied -> context.getString(R.string.error_permission_lost)
                 is PdfOpenException.InvalidDocument -> context.getString(R.string.error_invalid_pdf)
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             state.errorMessage = e.localizedMessage ?: context.getString(R.string.error_invalid_pdf)
         }

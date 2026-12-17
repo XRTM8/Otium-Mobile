@@ -18,9 +18,9 @@ object PdfMerger {
         uris: List<Uri>,
         customTitle: String? = null
     ): File = withContext(Dispatchers.IO) {
-        if (uris.size < 2) throw IllegalArgumentException("اختر ملفين على الأقل للدمج")
+        if (uris.size < 2) throw IllegalArgumentException(context.getString(com.otium.lab.R.string.merge_min_two))
         val timeStamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
-        val title = customTitle?.ifBlank { null } ?: "مستند_مدمج_$timeStamp"
+        val title = customTitle?.ifBlank { null } ?: context.getString(com.otium.lab.R.string.merge_default_prefix, timeStamp)
         val safeName = "${title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_")}.pdf"
         val docsDir = File(context.filesDir, "scans").apply { if (!exists()) mkdirs() }
         var outputFile = File(docsDir, safeName)
@@ -39,13 +39,13 @@ object PdfMerger {
                     File(uri.path ?: "").inputStream()
                 } else {
                     context.contentResolver.openInputStream(uri)
-                        ?: throw IllegalStateException("تعذر فتح أحد الملفات للدمج")
+                        ?: throw IllegalStateException(context.getString(com.otium.lab.R.string.merge_open_failed))
                 }
                 streams.add(input)
                 merger.addSource(input)
             }
             merger.mergeDocuments(MemoryUsageSetting.setupTempFileOnly())
-            if (!stagingFile.renameTo(outputFile)) throw IllegalStateException("تعذر حفظ الملف المدمج")
+            if (!stagingFile.renameTo(outputFile)) throw IllegalStateException(context.getString(com.otium.lab.R.string.merge_save_failed))
             outputFile
         } finally {
             streams.forEach { runCatching { it.close() } }

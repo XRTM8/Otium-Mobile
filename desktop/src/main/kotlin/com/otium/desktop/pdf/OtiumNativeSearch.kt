@@ -1,5 +1,6 @@
 package com.otium.desktop.pdf
 
+import com.otium.shared.core.SharedArabicSearchMatcher
 import com.sun.jna.Library
 import com.sun.jna.Native
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,8 @@ object OtiumNativeSearch {
     private val nativeLib: OtiumBridgeNative? by lazy {
         runCatching {
             Native.load("otium_bridge", OtiumBridgeNative::class.java)
+        }.onFailure { err ->
+            System.err.println("OtiumNativeSearch: otium_bridge unavailable, using shared-core fallback: ${err.message}")
         }.getOrNull()
     }
 
@@ -46,7 +49,10 @@ object OtiumNativeSearch {
             if (count > 0) {
                 val normalized = pageText.replace(Regex("\\s+"), " ").trim()
                 val firstTerm = trimmed.split(Regex("\\s+")).firstOrNull().orEmpty()
-                val matchIdx = if (firstTerm.isNotEmpty()) normalized.indexOf(firstTerm, ignoreCase = true) else -1
+                val matchIdx = if (firstTerm.isNotEmpty()) {
+                    SharedArabicSearchMatcher.findArabicMatches(normalized, firstTerm).firstOrNull()?.startOffset
+                        ?: normalized.indexOf(firstTerm, ignoreCase = true)
+                } else -1
                 val cleanSnippet = if (matchIdx >= 0 && normalized.length > 110) {
                     val start = (matchIdx - 40).coerceAtLeast(0)
                     val end = (start + 110).coerceAtMost(normalized.length)
@@ -66,14 +72,16 @@ object OtiumNativeSearch {
     }
 
     private fun fallbackCount(text: String, query: String): Int {
-        var count = 0
-        var start = 0
-        while (true) {
-            val idx = text.indexOf(query, startIndex = start, ignoreCase = true)
-            if (idx < 0) break
-            count++
-            start = idx + query.length
+        val isSingleWord = !query.any { it.isWhitespace() }
+        if (isSingleWord) {
+            val qStem = SharedArabicSearchMatcher.arabicLightStem(query)
+            if (qStem.length >= 3) {
+                val stemmed = Regex("[\\p{L}\\p{N}]+").findAll(text).count { match ->
+                    SharedArabicSearchMatcher.arabicLightStem(match.value) == qStem
+                }
+                if (stemmed > 0) return stemmed
+            }
         }
-        return count
+        return SharedArabicSearchMatcher.findArabicMatches(text, query).size
     }
 }

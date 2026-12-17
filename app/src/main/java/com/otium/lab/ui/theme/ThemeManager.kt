@@ -42,7 +42,7 @@ val AmoledPalette: ColorScheme = OtiumAmoledPalette
 
 @Composable
 fun ColorScheme.animated(): ColorScheme {
-    val animSpec = tween<Color>(durationMillis = 260)
+    val animSpec = tween<Color>(durationMillis = 320)
     val aPrimary by animateColorAsState(primary, animSpec, label = "primary")
     val aOnPrimary by animateColorAsState(onPrimary, animSpec, label = "onPrimary")
     val aPrimaryContainer by animateColorAsState(primaryContainer, animSpec, label = "primaryContainer")

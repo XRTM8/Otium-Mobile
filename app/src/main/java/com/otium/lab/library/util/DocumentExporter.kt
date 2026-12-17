@@ -13,6 +13,7 @@ import com.otium.lab.pdf.model.HighlightStyle
 import com.otium.lab.pdf.model.NormalizedRect
 import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.pdf.store.InkAnnotationStore
+import com.otium.lab.pdf.store.PdfPasswordStore
 import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
@@ -99,7 +100,8 @@ object DocumentExporter {
             val safeName = title.replace(Regex("[^a-zA-Z0-9_\\-\\u0600-\\u06FF]"), "_").ifBlank { "document" }
             val outFile = File(exportsDir, "${safeName}_annotated.pdf")
             input.use { stream ->
-                PDDocument.load(stream, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+                val pwd = PdfPasswordStore(context).getPassword(uri) ?: ""
+                PDDocument.load(stream, pwd, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
                     val byPage = highlights.groupBy { it.pageIndex }
                     val strokesByPage = inkStrokes.groupBy { it.pageIndex }
                     val allPages = (byPage.keys + strokesByPage.keys).distinct()

@@ -9,6 +9,8 @@ import com.otium.lab.pdf.store.AnnotationStore
 import com.otium.lab.library.DocumentStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -167,5 +169,21 @@ class DocumentStoreAndAnnotationsTest {
         assertEquals(1, annotationStore.getAllHighlights(newUri).size)
         assertEquals(1, annotationStore.getBookmarks(newUri).size)
         assertTrue(annotationStore.getAllHighlights(oldUri).isEmpty())
+    }
+
+    @Test
+    fun nullHorizontalRtlDoesNotViolateNotNullConstraint() {
+        val file = File(context.filesDir, "null_rtl_test.pdf").apply { writeText("%PDF-1.4\n") }
+        val uri = Uri.fromFile(file)
+        documentStore.addOrUpdateDocument(uri, "Null RTL Book", isScanned = false, page = 1, total = 10)
+        val doc = documentStore.getDocument(uri)
+        assertNotNull(doc)
+        assertNull(doc!!.horizontalRtl)
+
+        val renamed = documentStore.renameDocument(doc, "Renamed Null RTL")
+        assertTrue(renamed)
+        val renamedDoc = documentStore.getDocuments().firstOrNull { it.title == "Renamed Null RTL" }
+        assertNotNull(renamedDoc)
+        assertNull(renamedDoc!!.horizontalRtl)
     }
 }

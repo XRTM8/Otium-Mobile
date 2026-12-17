@@ -361,4 +361,25 @@
     <string name="backup_export_zip">Full ZIP (with PDFs)</string>
     <string name="backup_export_db">Metadata only (JSON)</string>
     <string name="pull_to_refresh">Refresh library</string>
+    <string name="beam_title">Otium Beam</string>
+    <string name="beam_send_title">Send to PC (Otium Beam)</string>
+    <string name="beam_menu_action">Send to PC (Beam)</string>
+    <string name="beam_connected_desktop">Connected to Desktop</string>
+    <string name="beam_pair_subtitle">Pair with Otium Desktop over LAN</string>
+    <string name="beam_connect">Connect</string>
+    <string name="beam_disconnect">Disconnect</string>
+    <string name="beam_scanning_lan">Scanning LAN…</string>
+    <string name="beam_nearby_pcs">Nearby PCs (%1$d)</string>
+    <string name="beam_refresh_lan">Refresh nearby PCs</string>
+    <string name="beam_ip_label">IP</string>
+    <string name="beam_port_label">Port</string>
+    <string name="beam_pin_label">PIN (6 digits)</string>
+    <string name="beam_include_annotations">Include highlights &amp; notes</string>
+    <string name="beam_sent_file">Sent %1$s!</string>
+    <string name="beam_send_again">Send Again</string>
+    <string name="beam_send">Send</string>
+    <string name="merge_min_two">Select at least two PDFs to merge</string>
+    <string name="merge_open_failed">Could not open one of the PDFs to merge</string>
+    <string name="merge_save_failed">Could not save the merged PDF</string>
+    <string name="merge_default_prefix">Merged_%1$s</string>
 </resources>

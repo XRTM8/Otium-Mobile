@@ -223,6 +223,7 @@ fun PdfViewerScreen(
     val beamConnected by beamClient.connected.collectAsState()
     LaunchedEffect(beamConnected, currentPage, state.isLoaded) {
         if (beamConnected && state.isLoaded && state.renderer.pageCount > 0) {
+            kotlinx.coroutines.delay(150)
             beamClient.send(BeamMessage.PageSync(currentPage))
             beamClient.send(
                 BeamMessage.DocumentProgressSync(

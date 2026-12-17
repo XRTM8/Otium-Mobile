@@ -73,6 +73,8 @@ class UpdateManager(private val context: Context) {
             } else {
                 emit(UpdateState.UpToDate(current))
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (silentOnNetworkError) {
                 emit(UpdateState.Idle)
@@ -227,6 +229,7 @@ class UpdateManager(private val context: Context) {
     private fun fetchFeed(): UpdateInfo? {
         val is64Bit = Build.SUPPORTED_ABIS.contains("arm64-v8a")
 
+        var lastError: Exception? = null
         // Tier 1: Static latest.json (zero GitHub API rate limits)
         try {
             val req = Request.Builder().url(feedUrl).build()
@@ -235,7 +238,9 @@ class UpdateManager(private val context: Context) {
                     parseLatestJson(res.body!!.string(), is64Bit)?.let { return it }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            lastError = e
+        }
 
         // Tier 2: GitHub Releases API fallback with mandatory .sha256 asset resolution
         try {
@@ -292,8 +297,11 @@ class UpdateManager(private val context: Context) {
                     }
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            lastError = e
+        }
 
+        if (lastError != null) throw lastError
         return null
     }
 

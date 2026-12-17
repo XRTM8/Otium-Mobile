@@ -379,7 +379,7 @@ private fun ProgressivePdfPageCard(
         if (img != null) {
             Image(
                 bitmap = img,
-                contentDescription = "Page $pageNumber",
+                contentDescription = strings.pageShort(pageNumber),
                 contentScale = ContentScale.FillWidth,
                 colorFilter = colorFilter,
                 modifier = Modifier.fillMaxWidth()
@@ -412,16 +412,13 @@ private fun SinglePdfPageView(
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit
 ) {
-    var pageBitmap by remember(filePath, currentPage) { mutableStateOf<ImageBitmap?>(null) }
+    var pageBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember(filePath, currentPage) { mutableStateOf(true) }
 
     LaunchedEffect(filePath, currentPage, effectiveScale) {
-        if (pageBitmap == null) {
-            isLoading = true
-            pageBitmap = DesktopPdfRenderer.renderPage(filePath, currentPage - 1, dpi = 72f)
-        } else {
-            delay(140)
-        }
+        isLoading = true
+        val quick = DesktopPdfRenderer.renderPage(filePath, currentPage - 1, dpi = 72f)
+        if (quick != null) pageBitmap = quick
         val renderDpi = (150f * effectiveScale.coerceIn(0.8f, 2.2f))
         DesktopPdfRenderer.renderPage(filePath, currentPage - 1, dpi = renderDpi)?.let { pageBitmap = it }
         isLoading = false
@@ -438,7 +435,7 @@ private fun SinglePdfPageView(
             val img = pageBitmap
             if (img != null) {
                 Box(modifier = Modifier.width(pageWidth).shadow(8.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
-                    Image(bitmap = img, contentDescription = "Page $currentPage", contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
+                    Image(bitmap = img, contentDescription = strings.pageShort(currentPage), contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
                     PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
                     PdfPageSelectionOverlay(
                         filePath = filePath,

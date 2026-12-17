@@ -36,10 +36,25 @@ jobs:
       - name: Setup Rust Toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Run Rust Workspace Tests
+        run: cargo test --workspace
+
       - name: Build Native otium_bridge.dll
         run: |
           cargo build --release -p otium-bridge
           Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\native\win32-x86-64\otium_bridge.dll -Force
+
+      - name: Verify Desktop Version Matches Tag
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag_name }}"
+          if (-not $tag) { $tag = "${{ github.ref_name }}" }
+          $tagVersion = $tag -replace '^desktop-v', '' -replace '^v', ''
+          $gradleLine = Select-String -Path "desktop\build.gradle.kts" -Pattern 'val desktopVersion = "([^"]+)"'
+          $gradleVersion = $gradleLine.Matches[0].Groups[1].Value
+          if ($tagVersion -and $gradleVersion -ne $tagVersion) {
+            throw "Version mismatch: desktop/build.gradle.kts has '$gradleVersion' but tag is '$tagVersion'"
+          }
 
       - name: Run Desktop Unit Tests
         run: .\gradlew.bat :desktop:test --no-daemon --stacktrace

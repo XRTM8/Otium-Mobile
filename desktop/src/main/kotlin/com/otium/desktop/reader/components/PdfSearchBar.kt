@@ -16,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
@@ -36,6 +38,7 @@ fun PdfSearchBar(
     var searching by remember { mutableStateOf(false) }
     var hits by remember(filePath) { mutableStateOf<List<PdfSearchHit>>(emptyList()) }
     var selectedHitIdx by remember(filePath) { mutableStateOf(0) }
+    var hasSearched by remember(filePath) { mutableStateOf(false) }
 
     fun runSearch() {
         if (query.isBlank() || searching) return
@@ -43,6 +46,7 @@ fun PdfSearchBar(
             searching = true
             hits = OtiumNativeSearch.searchDocument(filePath, query)
             searching = false
+            hasSearched = true
             selectedHitIdx = 0
             hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
         }
@@ -63,6 +67,8 @@ fun PdfSearchBar(
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val searchFocusRequester = remember { FocusRequester() }
+                LaunchedEffect(Unit) { searchFocusRequester.requestFocus() }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
@@ -70,7 +76,7 @@ fun PdfSearchBar(
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f).onKeyEvent { event ->
+                    modifier = Modifier.weight(1f).focusRequester(searchFocusRequester).onKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter)) {
                             if (hits.isNotEmpty() && !searching) stepHit(if (event.isShiftPressed) -1 else 1) else runSearch()
                             true
@@ -117,6 +123,20 @@ fun PdfSearchBar(
                         }
                     }
                 }
+                hits.getOrNull(selectedHitIdx)?.snippet?.takeIf { it.isNotBlank() }?.let { snippet ->
+                    Text(
+                        text = snippet,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2
+                    )
+                }
+            } else if (hasSearched && !searching) {
+                Text(
+                    text = strings.noSearchResults,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

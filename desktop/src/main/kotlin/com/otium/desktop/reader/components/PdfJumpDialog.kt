@@ -3,6 +3,8 @@ package com.otium.desktop.reader.components
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
 import com.otium.desktop.i18n.DesktopStrings
 
@@ -17,6 +19,8 @@ fun PdfJumpDialog(
     var input by remember { mutableStateOf(currentPage.toString()) }
     val parsed = input.toIntOrNull()
     val valid = parsed != null && parsed in 1..totalPages
+    val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -28,7 +32,7 @@ fun PdfJumpDialog(
                 label = { Text(strings.enterPageNumber(totalPages)) },
                 singleLine = true,
                 isError = input.isNotEmpty() && !valid,
-                modifier = Modifier.onKeyEvent { event ->
+                modifier = Modifier.focusRequester(focusRequester).onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter) && parsed != null && valid) {
                         onJump(parsed)
                         true

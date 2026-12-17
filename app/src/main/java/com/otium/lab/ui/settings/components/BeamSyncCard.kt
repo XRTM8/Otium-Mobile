@@ -42,12 +42,12 @@ fun BeamSyncCard() {
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Otium Beam",
+                        text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = if (connected) "Connected to Desktop" else "Pair with Otium Desktop over LAN",
+                        text = androidx.compose.ui.res.stringResource(if (connected) com.otium.lab.R.string.beam_connected_desktop else com.otium.lab.R.string.beam_pair_subtitle),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -72,7 +72,7 @@ fun BeamSyncCard() {
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Connect")
+                    Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_connect))
                 }
             } else {
                 OutlinedButton(
@@ -80,7 +80,7 @@ fun BeamSyncCard() {
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Disconnect")
+                    Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_disconnect))
                 }
             }
         }

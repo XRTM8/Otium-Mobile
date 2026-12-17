@@ -47,29 +47,34 @@ class PdfTtsController(
         tts = TextToSpeech(appContext) { status ->
             isReady = status == TextToSpeech.SUCCESS
             if (isReady) {
+                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {
-                        isSpeaking = true
-                        isPaused = false
+                        mainHandler.post {
+                            isSpeaking = true
+                            isPaused = false
+                        }
                     }
 
                     override fun onDone(utteranceId: String?) {
-                        if (utteranceId != null && utteranceId == lastUtteranceId) {
-                            isSpeaking = false
-                            isPaused = false
-                            onPageFinished()
-                        } else {
-                            currentChunkIndex = (currentChunkIndex + 1).coerceAtMost(currentPageChunks.lastIndex.coerceAtLeast(0))
+                        mainHandler.post {
+                            if (utteranceId != null && utteranceId == lastUtteranceId) {
+                                isSpeaking = false
+                                isPaused = false
+                                onPageFinished()
+                            } else {
+                                currentChunkIndex = (currentChunkIndex + 1).coerceAtMost(currentPageChunks.lastIndex.coerceAtLeast(0))
+                            }
                         }
                     }
 
                     @Deprecated("Deprecated in Java")
                     override fun onError(utteranceId: String?) {
-                        isSpeaking = false
+                        mainHandler.post { isSpeaking = false }
                     }
 
                     override fun onError(utteranceId: String?, errorCode: Int) {
-                        isSpeaking = false
+                        mainHandler.post { isSpeaking = false }
                     }
                 })
                 pendingText?.let { text ->

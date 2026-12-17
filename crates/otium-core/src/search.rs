@@ -181,7 +181,7 @@ pub fn arabic_light_stem(word: &str) -> String {
     }
 
     // 2. Strip common suffixes if stem remains >= 3 characters
-    if chars.len() >= 5 && (chars.ends_with(&['ه', 'م', 'ا']) || chars.ends_with(&['ت', 'م', 'ا'])) {
+    if chars.len() >= 6 && (chars.ends_with(&['ه', 'م', 'ا']) || chars.ends_with(&['ت', 'م', 'ا'])) {
         chars.truncate(chars.len() - 3);
     } else if chars.len() >= 5
         && (chars.ends_with(&['ه', 'م'])
@@ -307,6 +307,8 @@ mod tests {
         assert_eq!(arabic_light_stem("علي"), "علي");
         assert_eq!(arabic_light_stem("أب"), "اب");
         assert_eq!(arabic_light_stem("يد"), "يد");
+        assert_eq!(arabic_light_stem("كتهما"), "كتهما");
+        assert_eq!(arabic_light_stem("كتابهما"), "كتاب");
     }
 
     #[test]

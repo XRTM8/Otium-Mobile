@@ -36,7 +36,7 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
     private val mutex = Mutex()
     private val idleScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private var idleCloseJob: Job? = null
-    private var documentPassword: String? = null
+    @Volatile private var documentPassword: String? = null
     private val textCacheStore = PdfTextCacheStore(context)
     private val pageSpanCache = LruCache<Int, List<PdfTextSpan>>(40)
     private val pageTextCache = LruCache<Int, String>(200)
@@ -47,7 +47,11 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
     override fun setPassword(password: String?) {
         if (documentPassword != password) {
             documentPassword = password
-            closeDocument(deleteTempFile = true)
+            idleScope.launch {
+                mutex.withLock {
+                    closeDocument(deleteTempFile = true)
+                }
+            }
         }
     }
 
@@ -71,6 +75,10 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
         if (cachedUri == uri && cachedDocument != null) {
             scheduleIdleClose()
             return cachedDocument
+        }
+        if (cachedUri != null && cachedUri != uri) {
+            pageSpanCache.evictAll()
+            pageTextCache.evictAll()
         }
         closeDocument(deleteTempFile = cachedUri != null && cachedUri != uri)
         return try {

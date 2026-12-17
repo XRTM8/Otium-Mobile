@@ -54,7 +54,6 @@ class DesktopLibraryStore {
         val type = object : TypeToken<List<DesktopDocument>>() {}.type
         val list: List<DesktopDocument> = gson.fromJson(json, type) ?: emptyList()
         list.map { sanitizeDocument(it) }
-            .filter { File(it.filePath).exists() }
             .sortedByDescending { it.lastOpenedEpochMs }
     }.getOrDefault(emptyList())
 
@@ -70,11 +69,14 @@ class DesktopLibraryStore {
         }
     )
 
-    suspend fun saveDocuments(documents: List<DesktopDocument>) = withContext(Dispatchers.IO) {
+    suspend fun saveDocuments(documents: List<DesktopDocument>): Boolean = withContext(Dispatchers.IO) {
         writeMutex.withLock {
             runCatching {
                 writeAtomic(libraryFile, gson.toJson(documents))
-            }
+                true
+            }.onFailure { err ->
+                System.err.println("DesktopLibraryStore: failed to save documents: ${err.message}")
+            }.getOrDefault(false)
         }
     }
 
@@ -101,11 +103,14 @@ class DesktopLibraryStore {
         }.getOrDefault(DesktopPreferences())
     }
 
-    suspend fun savePreferences(prefs: DesktopPreferences) = withContext(Dispatchers.IO) {
+    suspend fun savePreferences(prefs: DesktopPreferences): Boolean = withContext(Dispatchers.IO) {
         writeMutex.withLock {
             runCatching {
                 writeAtomic(prefsFile, gson.toJson(prefs))
-            }
+                true
+            }.onFailure { err ->
+                System.err.println("DesktopLibraryStore: failed to save preferences: ${err.message}")
+            }.getOrDefault(false)
         }
     }
 

@@ -29,8 +29,9 @@ sealed interface PdfOpenStatus {
 object DesktopPdfRenderer {
 
     private val renderMutex = Mutex()
+    private val textExtractMutex = Mutex()
     private const val MAX_PAGE_CACHE_BYTES = 220L * 1024L * 1024L
-    private const val MAX_OPEN_DOCS = 3
+    private const val MAX_OPEN_DOCS = 6
     private var currentCacheBytes = 0L
 
     private val docPool = object : LinkedHashMap<String, PDDocument>(4, 0.75f, true) {
@@ -46,18 +47,14 @@ object DesktopPdfRenderer {
     private val aspectRatioCache = HashMap<String, Float>()
     private val passwordCache = HashMap<String, String>()
 
-    private val pageCache = object : LinkedHashMap<String, ImageBitmap>(48, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean {
-            if (currentCacheBytes > MAX_PAGE_CACHE_BYTES && eldest != null) {
-                currentCacheBytes -= estimateBytes(eldest.value)
-                return true
-            }
-            return false
-        }
-    }
+    private val pageCache = LinkedHashMap<String, ImageBitmap>(48, 0.75f, true)
 
     private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(120, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 120
+    }
+
+    private val pageTextCache = object : LinkedHashMap<String, List<String>>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?): Boolean = size > 6
     }
 
     private fun estimateBytes(bmp: ImageBitmap): Long = bmp.width.toLong() * bmp.height.toLong() * 4L
@@ -67,6 +64,12 @@ object DesktopPdfRenderer {
         if (old != null) currentCacheBytes -= estimateBytes(old)
         currentCacheBytes += estimateBytes(bmp)
         pageCache[key] = bmp
+        val iter = pageCache.entries.iterator()
+        while (currentCacheBytes > MAX_PAGE_CACHE_BYTES && iter.hasNext()) {
+            val eldest = iter.next()
+            currentCacheBytes -= estimateBytes(eldest.value)
+            iter.remove()
+        }
     }
 
     internal fun getPassword(filePath: String): String? = passwordCache[filePath]
@@ -110,6 +113,24 @@ object DesktopPdfRenderer {
     suspend fun evictDocument(filePath: String) = withContext(Dispatchers.IO) {
         renderMutex.withLock {
             docPool.remove(filePath)?.let { runCatching { it.close() } }
+            passwordCache.remove(filePath)
+            val prefix = "$filePath#"
+            val pageIter = pageCache.entries.iterator()
+            while (pageIter.hasNext()) {
+                val entry = pageIter.next()
+                if (entry.key.startsWith(prefix)) {
+                    currentCacheBytes -= estimateBytes(entry.value)
+                    pageIter.remove()
+                }
+            }
+            val thumbIter = thumbCache.entries.iterator()
+            while (thumbIter.hasNext()) {
+                if (thumbIter.next().key.startsWith(prefix)) thumbIter.remove()
+            }
+            aspectRatioCache.keys.removeAll { it.startsWith(prefix) }
+        }
+        textExtractMutex.withLock {
+            pageTextCache.remove(filePath)
         }
     }
 
@@ -170,15 +191,25 @@ object DesktopPdfRenderer {
     }
 
     suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
+        textExtractMutex.withLock {
+            pageTextCache[filePath]?.let { return@withLock it }
+            val file = File(filePath)
+            if (!file.exists()) return@withLock emptyList()
+            val pwd = renderMutex.withLock { passwordCache[filePath] }
             runCatching {
-                val doc = obtainDocument(filePath) ?: return@withLock emptyList()
-                val stripper = PDFTextStripper()
-                (1..doc.numberOfPages).map { pageNum ->
-                    stripper.startPage = pageNum
-                    stripper.endPage = pageNum
-                    stripper.getText(doc) ?: ""
+                val doc = if (pwd != null) {
+                    PDDocument.load(file, pwd, org.apache.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
+                } else {
+                    PDDocument.load(file, org.apache.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
                 }
+                doc.use {
+                    val stripper = PDFTextStripper()
+                    (1..it.numberOfPages).map { pageNum ->
+                        stripper.startPage = pageNum
+                        stripper.endPage = pageNum
+                        stripper.getText(it) ?: ""
+                    }
+                }.also { pages -> pageTextCache[filePath] = pages }
             }.getOrDefault(emptyList())
         }
     }

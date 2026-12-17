@@ -35,6 +35,7 @@ fun DocumentGridCard(
     onOpen: (DesktopDocument) -> Unit,
     onRename: (DesktopDocument) -> Unit,
     onDelete: (DesktopDocument) -> Unit,
+    onRelink: (DesktopDocument) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var thumbnail by remember(document.filePath) { mutableStateOf<ImageBitmap?>(null) }
@@ -83,9 +84,14 @@ fun DocumentGridCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
+                val fileMissing = remember(document.filePath) { !java.io.File(document.filePath).exists() }
                 Text(document.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
-                Text("${strings.pageOf(document.lastPage, document.totalPages)} • ${(document.progressFraction * 100).toInt()}%", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = if (fileMissing) strings.fileMissingLabel else "${strings.pageOf(document.lastPage, document.totalPages)} • ${(document.progressFraction * 100).toInt()}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (fileMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(8.dp))
                 LinearProgressIndicator(
                     progress = { document.progressFraction },
@@ -99,7 +105,7 @@ fun DocumentGridCard(
                 IconButton(onClick = { menuExpanded = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete)
+                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
             }
         }
     }
@@ -112,17 +118,27 @@ fun DocumentActionMenu(
     strings: DesktopStrings,
     onDismiss: () -> Unit,
     onRename: (DesktopDocument) -> Unit,
-    onDelete: (DesktopDocument) -> Unit
+    onDelete: (DesktopDocument) -> Unit,
+    onRelink: (DesktopDocument) -> Unit = {}
 ) {
+    val fileMissing = remember(document.filePath) { !File(document.filePath).exists() }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(strings.openInExplorer) },
-            leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
-            onClick = {
-                onDismiss()
-                runCatching { File(document.filePath).parentFile?.let { dir -> if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(dir) } }
-            }
-        )
+        if (fileMissing) {
+            DropdownMenuItem(
+                text = { Text(strings.relinkFileLabel) },
+                leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
+                onClick = { onDismiss(); onRelink(document) }
+            )
+        } else {
+            DropdownMenuItem(
+                text = { Text(strings.openInExplorer) },
+                leadingIcon = { Icon(Icons.Rounded.FolderOpen, contentDescription = null) },
+                onClick = {
+                    onDismiss()
+                    runCatching { File(document.filePath).parentFile?.let { dir -> if (Desktop.isDesktopSupported()) Desktop.getDesktop().open(dir) } }
+                }
+            )
+        }
         DropdownMenuItem(text = { Text(strings.rename) }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }, onClick = { onDismiss(); onRename(document) })
         DropdownMenuItem(text = { Text(strings.delete) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) }, onClick = { onDismiss(); onDelete(document) })
     }

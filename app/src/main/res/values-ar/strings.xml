@@ -377,4 +377,25 @@
     <string name="backup_export_zip">نسخة كاملة ZIP (مع الملفات)</string>
     <string name="backup_export_db">البيانات فقط (JSON)</string>
     <string name="pull_to_refresh">تحديث المكتبة</string>
+    <string name="beam_title">أوتيوم بيم (Beam)</string>
+    <string name="beam_send_title">إرسال إلى الحاسب (Otium Beam)</string>
+    <string name="beam_menu_action">إرسال إلى الحاسب (Beam)</string>
+    <string name="beam_connected_desktop">متصل بالحاسب</string>
+    <string name="beam_pair_subtitle">الاقتران مع أوتيوم للحاسب عبر الشبكة المحلية</string>
+    <string name="beam_connect">اتصال</string>
+    <string name="beam_disconnect">قطع الاتصال</string>
+    <string name="beam_scanning_lan">جاري البحث في الشبكة المحلية…</string>
+    <string name="beam_nearby_pcs">الأجهزة القريبة (%1$d)</string>
+    <string name="beam_refresh_lan">تحديث الأجهزة القريبة</string>
+    <string name="beam_ip_label">عنوان IP</string>
+    <string name="beam_port_label">المنفذ</string>
+    <string name="beam_pin_label">رمز PIN (6 أرقام)</string>
+    <string name="beam_include_annotations">تضمين التظليلات والملاحظات</string>
+    <string name="beam_sent_file">تم إرسال %1$s!</string>
+    <string name="beam_send_again">إرسال مجدداً</string>
+    <string name="beam_send">إرسال</string>
+    <string name="merge_min_two">اختر ملفين على الأقل للدمج</string>
+    <string name="merge_open_failed">تعذر فتح أحد الملفات للدمج</string>
+    <string name="merge_save_failed">تعذر حفظ الملف المدمج</string>
+    <string name="merge_default_prefix">مستند_مدمج_%1$s</string>
 </resources>

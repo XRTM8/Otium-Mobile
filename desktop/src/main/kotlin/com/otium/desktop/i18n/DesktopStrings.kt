@@ -127,7 +127,20 @@ data class DesktopStrings(
     val unlockAction: String,
     val printDocument: String,
     val highlightAction: String,
-    val highlightsTitle: String
+    val highlightsTitle: String,
+    val noSearchResults: String,
+    val importFailed: String,
+    val printFailed: String,
+    val backupFailed: String,
+    val minimizeLabel: String,
+    val maximizeLabel: String,
+    val closeLabel: String,
+    val dismissLabel: String,
+    val lanPortsHint: String,
+    val fileMissingLabel: String,
+    val relinkFileLabel: String,
+    val pinLabel: String,
+    val mbUnit: String
 )
 
 val ArabicStrings = DesktopStrings(
@@ -172,9 +185,9 @@ val ArabicStrings = DesktopStrings(
     langArabic = "العربية (RTL)",
     langEnglish = "English (LTR)",
     aboutSection = "حول Otium Desktop",
-    aboutDescription = "تجربة المونوريبو لنسخة الحاسب بـ Compose Desktop، تشارك نفس نظام التصميم والألوان مع Otium-Mobile.",
+    aboutDescription = "تطبيق أوتيوم المكتبي المبني بتقنية Compose Desktop، يشارك نظام التصميم والثيمات نفسه مع تطبيق الأندرويد Otium-Mobile.",
     shortcutsTitle = "اختصارات لوحة المفاتيح",
-    shortcutsBody = "Ctrl+O فتح ملف  •  الأسهم تقليب الصفحات  •  Ctrl +/- التكبير  •  F11 ملء الشاشة",
+    shortcutsBody = "Ctrl+O فتح PDF  •  Ctrl+K الأوامر  •  Ctrl+F بحث  •  Ctrl+G انتقال لصفحة  •  Ctrl+P طباعة  •  Ctrl+W إغلاق التبويب  •  الأسهم تقليب الصفحات  •  Ctrl +/- تكبير/تصغير  •  F11 ملء الشاشة",
     updatesSection = "التحديثات التلقائية",
     currentVersionLabel = { v -> "الإصدار الحالي: v$v" },
     checkForUpdates = "التحقق من وجود تحديث",
@@ -253,9 +266,22 @@ val ArabicStrings = DesktopStrings(
     passwordPlaceholder = "أدخل كلمة المرور",
     passwordWrongError = "كلمة المرور غير صحيحة، حاول مجدداً",
     unlockAction = "فتح الملف",
-    printDocument = "طباعة المستند (Ctrl+Shift+P)",
+    printDocument = "طباعة المستند (Ctrl+P)",
     highlightAction = "تظليل النص",
-    highlightsTitle = "التظليلات"
+    highlightsTitle = "التظليلات",
+    noSearchResults = "لا توجد نتائج مطابقة للبحث",
+    importFailed = "تعذر فتح ملف PDF. تأكد من صلاحية الملف.",
+    printFailed = "تعذر إرسال المستند إلى الطابعة.",
+    backupFailed = "فشلت عملية النسخ الاحتياطي أو الاستعادة.",
+    minimizeLabel = "تصغير",
+    maximizeLabel = "تكبير",
+    closeLabel = "إغلاق",
+    dismissLabel = "إخفاء",
+    lanPortsHint = "منافذ الشبكة المحلية: TCP 8765 • UDP 8766 (اسمح بها في جدار حماية ويندوز)",
+    fileMissingLabel = "الملف غير موجود على القرص",
+    relinkFileLabel = "إعادة ربط الملف",
+    pinLabel = "رمز PIN",
+    mbUnit = "م.ب"
 )
 
 val EnglishStrings = DesktopStrings(
@@ -300,9 +326,9 @@ val EnglishStrings = DesktopStrings(
     langArabic = "العربية (RTL)",
     langEnglish = "English (LTR)",
     aboutSection = "About Otium Desktop",
-    aboutDescription = "Monorepo Desktop prototype built with Compose Desktop, sharing the exact design system and themes of Otium-Mobile.",
+    aboutDescription = "Desktop companion built with Compose Desktop, sharing the exact design system and themes of Otium-Mobile.",
     shortcutsTitle = "Keyboard Shortcuts",
-    shortcutsBody = "Ctrl+O Open PDF  •  Arrow keys Turn pages  •  Ctrl +/- Zoom  •  F11 Fullscreen",
+    shortcutsBody = "Ctrl+O Open PDF  •  Ctrl+K Command Palette  •  Ctrl+F Search  •  Ctrl+G Go to Page  •  Ctrl+P Print  •  Ctrl+W Close Tab  •  Arrows Turn Pages  •  Ctrl +/- Zoom  •  F11 Fullscreen",
     updatesSection = "In-App Updates",
     currentVersionLabel = { v -> "Current version: v$v" },
     checkForUpdates = "Check for Updates",
@@ -381,9 +407,22 @@ val EnglishStrings = DesktopStrings(
     passwordPlaceholder = "Enter password",
     passwordWrongError = "Incorrect password, please try again",
     unlockAction = "Unlock",
-    printDocument = "Print Document (Ctrl+Shift+P)",
+    printDocument = "Print Document (Ctrl+P)",
     highlightAction = "Highlight Text",
-    highlightsTitle = "Highlights"
+    highlightsTitle = "Highlights",
+    noSearchResults = "No matching results found",
+    importFailed = "Could not open PDF file. Check file integrity.",
+    printFailed = "Failed to send document to printer.",
+    backupFailed = "Backup export or import failed.",
+    minimizeLabel = "Minimize",
+    maximizeLabel = "Maximize",
+    closeLabel = "Close",
+    dismissLabel = "Dismiss",
+    lanPortsHint = "LAN Ports: TCP 8765 • UDP 8766 (Allow in Windows Firewall)",
+    fileMissingLabel = "File missing on disk",
+    relinkFileLabel = "Relink File",
+    pinLabel = "PIN",
+    mbUnit = "MB"
 )
 
 fun stringsFor(language: OtiumLanguageMode): DesktopStrings = when (language) {

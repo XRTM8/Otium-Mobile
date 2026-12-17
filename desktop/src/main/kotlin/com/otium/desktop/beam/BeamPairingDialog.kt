@@ -74,7 +74,7 @@ fun BeamPairingDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "PIN",
+                                text = strings.pinLabel,
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
@@ -94,7 +94,7 @@ fun BeamPairingDialog(
                     style = MaterialTheme.typography.labelMedium
                 )
                 Text(
-                    "LAN Ports: TCP ${status.port} / UDP 8766 • Allow in Windows Firewall if PC is not visible.",
+                    strings.lanPortsHint.replace("8765", status.port.toString()),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -170,9 +170,25 @@ object BeamCodec {
                 when (s[i + 1]) {
                     '\\' -> { append('\\'); i += 2 }
                     '"' -> { append('"'); i += 2 }
+                    '/' -> { append('/'); i += 2 }
+                    'b' -> { append('\b'); i += 2 }
+                    'f' -> { append('\u000C'); i += 2 }
                     'n' -> { append('\n'); i += 2 }
                     'r' -> { append('\r'); i += 2 }
                     't' -> { append('\t'); i += 2 }
+                    'u' -> {
+                        if (i + 5 < s.length) {
+                            val hex = s.substring(i + 2, i + 6).toIntOrNull(16)
+                            if (hex != null) {
+                                append(hex.toChar())
+                                i += 6
+                            } else {
+                                append(ch); i++
+                            }
+                        } else {
+                            append(ch); i++
+                        }
+                    }
                     else -> { append(ch); i++ }
                 }
             } else {
@@ -198,7 +214,7 @@ object BeamCodec {
     }
 
     private fun extractFloat(json: String, key: String): Float? {
-        val regex = Regex(""""$key"\s*:\s*(-?\d+(?:\.\d+)?)""")
+        val regex = Regex(""""$key"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)""")
         return regex.find(json)?.groupValues?.getOrNull(1)?.toFloatOrNull()
     }
 
@@ -208,9 +224,10 @@ object BeamCodec {
     }
 
     private fun extractPoints(json: String): List<BeamPoint> {
-        val arrMatch = Regex(""""points"\s*:\s*\[((?:\s*\[\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*]\s*,?)*)]""")
+        val num = """-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"""
+        val arrMatch = Regex(""""points"\s*:\s*\[((?:\s*\[\s*$num\s*,\s*$num\s*]\s*,?)*)]""")
             .find(json)?.groupValues?.getOrNull(1) ?: return emptyList()
-        val pairRegex = Regex("""\[\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*]""")
+        val pairRegex = Regex("""\[\s*($num)\s*,\s*($num)\s*]""")
         return pairRegex.findAll(arrMatch).mapNotNull { m ->
             val x = m.groupValues[1].toFloatOrNull()
             val y = m.groupValues[2].toFloatOrNull()

@@ -39,13 +39,29 @@ object BackupManager {
         )
     }
 
+    private const val MAX_BACKUP_JSON_BYTES = 50L * 1024 * 1024
+
+    private fun readBoundedUtf8(stream: java.io.InputStream, maxBytes: Long = MAX_BACKUP_JSON_BYTES): String {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16384)
+        var total = 0L
+        while (true) {
+            val r = stream.read(buf)
+            if (r <= 0) break
+            total += r
+            if (total > maxBytes) error("Backup JSON exceeds max size limit")
+            out.write(buf, 0, r)
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     fun inspectUri(context: Context, uri: Uri): Result<BackupSummary> = runCatching {
         val jsonStr = context.contentResolver.openInputStream(uri)?.use { raw ->
             val bis = BufferedInputStream(raw)
             if (isZipStream(bis)) {
                 extractJsonFromZipStream(bis) ?: error("No backup.json in archive")
             } else {
-                bis.readBytes().toString(Charsets.UTF_8)
+                readBoundedUtf8(bis)
             }
         } ?: error("Cannot read backup file")
         inspectJson(jsonStr)
@@ -69,7 +85,7 @@ object BackupManager {
             var entry = zis.nextEntry
             while (entry != null) {
                 if (!entry.isDirectory && entry.name == "backup.json") {
-                    return zis.readBytes().toString(Charsets.UTF_8)
+                    return readBoundedUtf8(zis)
                 }
                 entry = zis.nextEntry
             }

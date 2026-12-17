@@ -61,15 +61,20 @@ fun BeamSendDialog(
     AlertDialog(
         onDismissRequest = { if (transferState !is BeamTransferState.Uploading) onDismiss() },
         icon = { Icon(Icons.Rounded.Cast, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-        title = { Text("Send to PC (Otium Beam)") },
+        title = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_send_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val label = if (allDocs.size > 1) "${allDocs.size} PDFs selected (${batchIndex + 1}/${allDocs.size})" else title
+                val label = if (allDocs.size > 1) "${allDocs.size} PDF (${batchIndex + 1}/${allDocs.size})" else title
                 Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (isScanning) "Scanning LAN..." else "Nearby PCs (${discovered.size})", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        if (isScanning) androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_scanning_lan)
+                        else androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_nearby_pcs, discovered.size),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     IconButton(onClick = { scope.launch { isScanning = true; discovered = BeamLanDiscovery.discover(); isScanning = false } }, enabled = !isScanning, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Rounded.Refresh, contentDescription = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_refresh_lan), modifier = Modifier.size(18.dp))
                     }
                 }
                 discovered.forEach { pc ->
@@ -89,12 +94,12 @@ fun BeamSendDialog(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = ipInput, onValueChange = { ipInput = it }, label = { Text("IP") }, singleLine = true, modifier = Modifier.weight(2f))
-                    OutlinedTextField(value = portInput, onValueChange = { portInput = it }, label = { Text("Port") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = ipInput, onValueChange = { ipInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_ip_label)) }, singleLine = true, modifier = Modifier.weight(2f))
+                    OutlinedTextField(value = portInput, onValueChange = { portInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_port_label)) }, singleLine = true, modifier = Modifier.weight(1f))
                 }
-                OutlinedTextField(value = pinInput, onValueChange = { pinInput = it }, label = { Text("PIN (6 digits)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = pinInput, onValueChange = { pinInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_pin_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("Include highlights & notes", style = MaterialTheme.typography.bodySmall)
+                    Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_include_annotations), style = MaterialTheme.typography.bodySmall)
                     Switch(checked = includeAnnotations, onCheckedChange = { includeAnnotations = it })
                 }
                 when (val st = transferState) {
@@ -102,7 +107,7 @@ fun BeamSendDialog(
                         LinearProgressIndicator(progress = { st.progress }, modifier = Modifier.fillMaxWidth())
                         Text("${(st.progress * 100).toInt()}% • ${st.bytesSent / 1024} / ${st.totalBytes / 1024} KB", style = MaterialTheme.typography.labelSmall)
                     }
-                    is BeamTransferState.Success -> Text("Sent ${st.fileName}!", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    is BeamTransferState.Success -> Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_sent_file, st.fileName), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     is BeamTransferState.Error -> Text(st.message, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                     BeamTransferState.Idle -> {}
                 }
@@ -127,11 +132,11 @@ fun BeamSendDialog(
                     }
                 },
                 enabled = !isUploading && ipInput.isNotBlank() && pinInput.isNotBlank()
-            ) { Text(if (transferState is BeamTransferState.Success) "Send Again" else "Send") }
+            ) { Text(androidx.compose.ui.res.stringResource(if (transferState is BeamTransferState.Success) com.otium.lab.R.string.beam_send_again else com.otium.lab.R.string.beam_send)) }
         },
         dismissButton = {
             TextButton(onClick = onDismiss, enabled = !batchRunning && transferState !is BeamTransferState.Uploading) {
-                Text(if (transferState is BeamTransferState.Success) "Done" else "Cancel")
+                Text(androidx.compose.ui.res.stringResource(if (transferState is BeamTransferState.Success) com.otium.lab.R.string.done else com.otium.lab.R.string.cancel))
             }
         }
     )

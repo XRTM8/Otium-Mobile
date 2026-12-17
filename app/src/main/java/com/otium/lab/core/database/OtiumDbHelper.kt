@@ -83,7 +83,6 @@ class OtiumDbHelper(private val context: Context) :
     override fun onConfigure(db: SQLiteDatabase) {
         super.onConfigure(db)
         db.enableWriteAheadLogging()
-        db.setForeignKeyConstraintsEnabled(true)
     }
 
     override fun onCreate(db: SQLiteDatabase) {
@@ -136,32 +135,40 @@ class OtiumDbHelper(private val context: Context) :
         migrateFromPreferences(db)
     }
 
+    private inline fun execMigrationStep(step: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (e: Exception) {
+            android.util.Log.w("OtiumDbHelper", "Migration step '$step' skipped: ${e.message}")
+        }
+    }
+
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) {
-            try {
+            execMigrationStep("v2_folder") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_FOLDER TEXT NOT NULL DEFAULT ''")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 3) {
-            try {
+            execMigrationStep("v3_hl_note") {
                 db.execSQL("ALTER TABLE $TABLE_HIGHLIGHTS ADD COLUMN $COL_HL_NOTE TEXT NOT NULL DEFAULT ''")
-            } catch (_: Exception) {}
+            }
             createBookmarksTable(db)
         }
         if (oldVersion < 4) {
             // Clean up any orphaned highlights or bookmarks whose parent document no longer exists
-            try {
+            execMigrationStep("v4_orphan_cleanup") {
                 db.execSQL("DELETE FROM $TABLE_HIGHLIGHTS WHERE $COL_HL_URI NOT IN (SELECT $COL_DOC_URI FROM $TABLE_DOCUMENTS)")
                 db.execSQL("DELETE FROM $TABLE_BOOKMARKS WHERE $COL_BM_URI NOT IN (SELECT $COL_DOC_URI FROM $TABLE_DOCUMENTS)")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 5) {
-            try {
+            execMigrationStep("v5_layout") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_LAYOUT TEXT NOT NULL DEFAULT ''")
-            } catch (_: Exception) {}
-            try {
+            }
+            execMigrationStep("v5_color_mode") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_COLOR_MODE TEXT NOT NULL DEFAULT ''")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 6) {
             try {
@@ -256,11 +263,15 @@ class OtiumDbHelper(private val context: Context) :
 
     private fun migrateFromPreferences(db: SQLiteDatabase) {
         val statePrefs = context.getSharedPreferences(PREF_MIGRATION_STATE, Context.MODE_PRIVATE)
+        if (statePrefs.getBoolean(KEY_PREFS_MIGRATED, false)) {
+            return
+        }
         val docPrefs = context.getSharedPreferences("otium_doc_store", Context.MODE_PRIVATE)
         val annoPrefs = context.getSharedPreferences("otium_pdf_annotations", Context.MODE_PRIVATE)
         val hasPendingDoc = docPrefs.contains("recent_docs")
         val hasPendingAnno = annoPrefs.all.isNotEmpty()
-        if (statePrefs.getBoolean(KEY_PREFS_MIGRATED, false) && !hasPendingDoc && !hasPendingAnno) {
+        if (!hasPendingDoc && !hasPendingAnno) {
+            statePrefs.edit().putBoolean(KEY_PREFS_MIGRATED, true).apply()
             return
         }
 

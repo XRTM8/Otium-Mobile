@@ -23,7 +23,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_NDK_VERSION: '26.1.10909125'
 
     steps:
       - name: Checkout repository

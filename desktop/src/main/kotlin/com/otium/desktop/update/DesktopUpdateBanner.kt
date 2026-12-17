@@ -55,7 +55,7 @@ fun DesktopUpdateBanner(
                             }
                             is DesktopUpdateState.Downloading -> {
                                 Text(
-                                    text = "${strings.downloadingUpdate} (${state.downloadedMb} / ${state.totalMb} MB)",
+                                    text = "${strings.downloadingUpdate} (${state.downloadedMb} / ${state.totalMb} ${strings.mbUnit})",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
@@ -83,12 +83,20 @@ fun DesktopUpdateBanner(
                                 Text(strings.downloadNow)
                             }
                             IconButton(onClick = onDismiss) {
-                                Icon(Icons.Rounded.Close, contentDescription = null)
+                                Icon(Icons.Rounded.Close, contentDescription = strings.dismissLabel)
+                            }
+                        }
+                        is DesktopUpdateState.Downloading -> {
+                            IconButton(onClick = onDismiss) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.cancel)
                             }
                         }
                         is DesktopUpdateState.ReadyToInstall -> {
                             Button(onClick = { onInstallAndRestart(state.installerFile) }) {
                                 Text(strings.installAndRestart)
+                            }
+                            IconButton(onClick = onDismiss) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.dismissLabel)
                             }
                         }
                         else -> {}

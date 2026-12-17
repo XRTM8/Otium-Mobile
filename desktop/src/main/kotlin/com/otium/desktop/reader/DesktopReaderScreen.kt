@@ -70,6 +70,9 @@ fun DesktopReaderScreen(
     onShowJumpDialog: (Boolean) -> Unit,
     onShowSearchBar: (Boolean) -> Unit,
     onSecondaryPageChange: (String, Int) -> Unit = { _, _ -> },
+    onSecondaryToggleBookmark: (String, Int) -> Unit = { _, _ -> },
+    onSecondaryAddNote: (String, Int, String) -> Unit = { _, _, _ -> },
+    onSecondaryAddHighlights: (String, List<DesktopHighlight>) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     if (document == null) {
@@ -89,7 +92,11 @@ fun DesktopReaderScreen(
 
     var showInspector by remember { mutableStateOf(false) }
     var showPageTextDialog by remember { mutableStateOf(false) }
+    var pageTextTargetDoc by remember(document.id) { mutableStateOf(document) }
+    var pageTextTargetPage by remember(document.id) { mutableStateOf(document.lastPage) }
     var showNoteDialog by remember { mutableStateOf(false) }
+    var noteTargetDocId by remember(document.id) { mutableStateOf(document.id) }
+    var noteTargetPage by remember(document.id) { mutableStateOf(document.lastPage) }
     var hoverTopEdge by remember { mutableStateOf(false) }
     var isSplitView by remember { mutableStateOf(false) }
     val secondaryDoc = remember(openDocuments, document.id) { openDocuments.firstOrNull { it.id != document.id } }
@@ -127,8 +134,16 @@ fun DesktopReaderScreen(
                 onToggleSplitView = { isSplitView = !isSplitView },
                 onOpenBeamDialog = onOpenBeamDialog,
                 onOpenJumpDialog = { onShowJumpDialog(true) },
-                onOpenPageText = { showPageTextDialog = true },
-                onOpenNoteDialog = { showNoteDialog = true },
+                onOpenPageText = {
+                    pageTextTargetDoc = document
+                    pageTextTargetPage = document.lastPage
+                    showPageTextDialog = true
+                },
+                onOpenNoteDialog = {
+                    noteTargetDocId = document.id
+                    noteTargetPage = document.lastPage
+                    showNoteDialog = true
+                },
                 onPrintDocument = onPrintDocument,
                 onEnterFocusMode = onToggleFocusMode
             )
@@ -226,11 +241,19 @@ fun DesktopReaderScreen(
                         },
                         onZoomChange = onZoomChange,
                         onFitModeChange = onFitModeChange,
-                        onOpenPageText = { showPageTextDialog = true },
-                        onToggleBookmark = {},
-                        onOpenNoteDialog = {},
-                        onAddHighlights = {},
-                        onAddNoteWithText = { _, _ -> },
+                        onOpenPageText = {
+                            pageTextTargetDoc = secondaryDoc
+                            pageTextTargetPage = splitPage
+                            showPageTextDialog = true
+                        },
+                        onToggleBookmark = { onSecondaryToggleBookmark(secondaryDoc.id, splitPage) },
+                        onOpenNoteDialog = {
+                            noteTargetDocId = secondaryDoc.id
+                            noteTargetPage = splitPage
+                            showNoteDialog = true
+                        },
+                        onAddHighlights = { hls -> onSecondaryAddHighlights(secondaryDoc.id, hls) },
+                        onAddNoteWithText = { page, txt -> onSecondaryAddNote(secondaryDoc.id, page, txt) },
                         onPrintDocument = onPrintDocument,
                         onToggleFocusMode = onToggleFocusMode,
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -278,9 +301,21 @@ fun DesktopReaderScreen(
         PdfJumpDialog(currentPage = document.lastPage, totalPages = document.totalPages, strings = strings, onDismiss = { onShowJumpDialog(false) }, onJump = { page -> onPageChange(page); onShowJumpDialog(false) })
     }
     if (showPageTextDialog) {
-        PdfPageTextDialog(filePath = document.filePath, pageNumber = document.lastPage, strings = strings, onDismiss = { showPageTextDialog = false })
+        PdfPageTextDialog(filePath = pageTextTargetDoc.filePath, pageNumber = pageTextTargetPage, strings = strings, onDismiss = { showPageTextDialog = false })
     }
     if (showNoteDialog) {
-        PdfNoteDialog(pageNumber = document.lastPage, strings = strings, onDismiss = { showNoteDialog = false }, onSave = { noteText -> onAddNote(document.lastPage, noteText); showNoteDialog = false })
+        PdfNoteDialog(
+            pageNumber = noteTargetPage,
+            strings = strings,
+            onDismiss = { showNoteDialog = false },
+            onSave = { noteText ->
+                if (noteTargetDocId == document.id) {
+                    onAddNote(noteTargetPage, noteText)
+                } else {
+                    onSecondaryAddNote(noteTargetDocId, noteTargetPage, noteText)
+                }
+                showNoteDialog = false
+            }
+        )
     }
 }

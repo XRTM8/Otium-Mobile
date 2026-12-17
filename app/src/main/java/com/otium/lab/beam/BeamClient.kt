@@ -109,29 +109,50 @@ class BeamClient {
         val annotatedTemp: File? = if (includeAnnotations) {
             runCatching { DocumentExporter.createAnnotatedCopyIfNeeded(context, uri, title) }.getOrNull()
         } else null
+        var contentCopyTemp: File? = null
 
         try {
-            fun openStream(): InputStream? = when {
-                annotatedTemp != null && annotatedTemp.exists() -> annotatedTemp.inputStream()
-                uri.scheme == "file" -> File(uri.path ?: "").takeIf { it.exists() }?.inputStream()
-                else -> context.contentResolver.openInputStream(uri)
+            val directFile: File? = when {
+                annotatedTemp != null && annotatedTemp.exists() -> annotatedTemp
+                uri.scheme == "file" -> File(uri.path ?: "").takeIf { it.exists() }
+                else -> null
             }
 
             val md = MessageDigest.getInstance("SHA-256")
             var totalBytes = 0L
-            val hashStream = openStream() ?: run {
-                _transferState.value = BeamTransferState.Error("Cannot read PDF file")
-                return@withContext false
-            }
-            hashStream.use { src ->
-                val buf = ByteArray(65536)
-                while (true) {
-                    val r = src.read(buf)
-                    if (r <= 0) break
-                    md.update(buf, 0, r)
-                    totalBytes += r
+            val uploadFile: File = if (directFile != null) {
+                directFile.inputStream().use { src ->
+                    val buf = ByteArray(65536)
+                    while (true) {
+                        val r = src.read(buf)
+                        if (r <= 0) break
+                        md.update(buf, 0, r)
+                        totalBytes += r
+                    }
                 }
+                directFile
+            } else {
+                val srcStream = context.contentResolver.openInputStream(uri) ?: run {
+                    _transferState.value = BeamTransferState.Error("Cannot read PDF file")
+                    return@withContext false
+                }
+                val tmp = File.createTempFile("beam_upload_", ".pdf", context.cacheDir)
+                contentCopyTemp = tmp
+                srcStream.use { src ->
+                    tmp.outputStream().use { dst ->
+                        val buf = ByteArray(65536)
+                        while (true) {
+                            val r = src.read(buf)
+                            if (r <= 0) break
+                            md.update(buf, 0, r)
+                            dst.write(buf, 0, r)
+                            totalBytes += r
+                        }
+                    }
+                }
+                tmp
             }
+
             if (totalBytes <= 0L) {
                 _transferState.value = BeamTransferState.Error("Empty PDF file")
                 return@withContext false
@@ -146,16 +167,19 @@ class BeamClient {
                 override fun contentType() = "application/pdf".toMediaType()
                 override fun contentLength(): Long = totalBytes
                 override fun writeTo(sink: BufferedSink) {
-                    val stream = openStream() ?: error("Stream unavailable")
-                    stream.use { src ->
+                    uploadFile.inputStream().use { src ->
                         val buf = ByteArray(65536)
                         var sent = 0L
+                        var lastEmitBytes = 0L
                         while (true) {
                             val r = src.read(buf)
                             if (r <= 0) break
                             sink.write(buf, 0, r)
                             sent += r
-                            _transferState.value = BeamTransferState.Uploading(safeName, sent, totalBytes)
+                            if (sent - lastEmitBytes >= 262_144L || sent == totalBytes) {
+                                _transferState.value = BeamTransferState.Uploading(safeName, sent, totalBytes)
+                                lastEmitBytes = sent
+                            }
                         }
                     }
                 }
@@ -185,6 +209,7 @@ class BeamClient {
             false
         } finally {
             annotatedTemp?.delete()
+            contentCopyTemp?.delete()
         }
     }
 
@@ -207,11 +232,22 @@ class BeamClient {
                 val body = resp.body ?: return@withContext null
                 val outDir = File(context.filesDir, "imported").apply { mkdirs() }
                 val safeName = offer.title.replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { "document" }
-                val outFile = File(outDir, "${safeName}_${System.currentTimeMillis()}.pdf")
-                body.byteStream().use { src ->
-                    outFile.outputStream().use { dst -> src.copyTo(dst) }
+                val stamp = System.currentTimeMillis()
+                val partialFile = File(outDir, "${safeName}_$stamp.pdf.partial")
+                val outFile = File(outDir, "${safeName}_$stamp.pdf")
+                try {
+                    body.byteStream().use { src ->
+                        partialFile.outputStream().use { dst -> src.copyTo(dst) }
+                    }
+                    if (!partialFile.renameTo(outFile)) {
+                        partialFile.copyTo(outFile, overwrite = true)
+                        partialFile.delete()
+                    }
+                    outFile
+                } catch (e: Exception) {
+                    partialFile.delete()
+                    throw e
                 }
-                outFile
             }
         }.getOrNull()
     }

@@ -246,7 +246,7 @@ class DocumentStore(private val context: Context) {
             if (existing?.horizontalRtl != null) {
                 put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (existing.horizontalRtl) 1 else 0)
             } else {
-                putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+                put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, -1)
             }
             put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (existing?.twoPageSpread == true) 1 else 0)
         }
@@ -405,7 +405,7 @@ class DocumentStore(private val context: Context) {
                 if (oldDoc?.horizontalRtl != null) {
                     put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (oldDoc.horizontalRtl) 1 else 0)
                 } else {
-                    putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+                    put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, -1)
                 }
                 put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (oldDoc?.twoPageSpread == true) 1 else 0)
             }
@@ -519,7 +519,7 @@ class DocumentStore(private val context: Context) {
                     if (doc.horizontalRtl != null) {
                         put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, if (doc.horizontalRtl) 1 else 0)
                     } else {
-                        putNull(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL)
+                        put(OtiumDbHelper.COL_DOC_HORIZONTAL_RTL, -1)
                     }
                     put(OtiumDbHelper.COL_DOC_TWO_PAGE_SPREAD, if (doc.twoPageSpread) 1 else 0)
                 }

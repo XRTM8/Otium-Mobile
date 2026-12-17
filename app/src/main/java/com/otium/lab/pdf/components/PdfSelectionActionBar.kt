@@ -83,7 +83,7 @@ fun PdfSelectionActionBar(
                     HighlightStyle.STRIKETHROUGH -> Icons.Rounded.FormatStrikethrough
                 }
                 IconButton(onClick = onCycleStyle, modifier = Modifier.size(38.dp)) {
-                    Icon(styleIcon, contentDescription = null, tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(18.dp))
+                    Icon(styleIcon, contentDescription = shownStyle.name, tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(18.dp))
                 }
 
                 HighlightPalette.forEach { colorArgb ->

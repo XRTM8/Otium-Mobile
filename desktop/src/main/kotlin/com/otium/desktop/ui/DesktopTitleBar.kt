@@ -115,9 +115,9 @@ fun WindowScope.DesktopTitleBar(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    TitleBarButton(Icons.Rounded.Remove, "Minimize", isClose = false, onClick = onMinimize)
-                    TitleBarButton(if (isMaximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare, "Maximize", isClose = false, onClick = onToggleMaximize)
-                    TitleBarButton(Icons.Rounded.Close, "Close", isClose = true, onClick = onClose)
+                    TitleBarButton(Icons.Rounded.Remove, strings.minimizeLabel, isClose = false, onClick = onMinimize)
+                    TitleBarButton(if (isMaximized) Icons.Rounded.FilterNone else Icons.Rounded.CropSquare, strings.maximizeLabel, isClose = false, onClick = onToggleMaximize)
+                    TitleBarButton(Icons.Rounded.Close, strings.closeLabel, isClose = true, onClick = onClose)
                 }
             }
         }

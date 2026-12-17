@@ -158,6 +158,8 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
                     activePdfTitle = resolvedTitle
                     activePdfUriString = resolvedUri.toString()
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (_: Exception) {
                 Toast.makeText(localizedContext, localizedContext.getString(R.string.import_failed_toast), Toast.LENGTH_SHORT).show()
             } finally {
@@ -197,12 +199,16 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
             shapes = OtiumShapes
         ) {
             Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                val viewerSessionKey = if (activePdfUri != null) {
+                    if (isSavedInLibrary) "saved_${activePdfUri.toString()}" else "preview"
+                } else null
                 AnimatedContent(
-                    targetState = activePdfUri,
+                    targetState = viewerSessionKey != null,
                     transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(180)) },
                     label = "root_pdf_transition"
-                ) { pdfUri ->
-                    if (pdfUri != null) {
+                ) { isViewingPdf ->
+                    val pdfUri = activePdfUri
+                    if (isViewingPdf && pdfUri != null) {
                         PdfViewerScreen(
                             uri = pdfUri,
                             title = activePdfTitle,

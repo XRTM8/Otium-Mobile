@@ -3,8 +3,13 @@ package com.otium.desktop
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
@@ -156,6 +161,7 @@ fun main(args: Array<String>) = application {
     val activeDoc = remember(documents, activeDocId) { documents.find { it.id == activeDocId } }
     val strings = remember(prefs.languageMode) { stringsFor(prefs.languageMode) }
     val layoutDirection = if (prefs.languageMode == OtiumLanguageMode.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val snackbarHostState = remember { SnackbarHostState() }
 
     fun persistTabs(ids: List<String>, active: String?) {
         savePrefs(prefs.copy(openDocIds = ids, activeDocId = active))
@@ -163,9 +169,16 @@ fun main(args: Array<String>) = application {
 
     fun openDocumentInTab(doc: DesktopDocument) {
         scope.launch {
-            if (DesktopPdfRenderer.probeDocument(doc.filePath) == PdfOpenStatus.PasswordRequired) {
-                passwordPromptFile = File(doc.filePath)
-                return@launch
+            when (DesktopPdfRenderer.probeDocument(doc.filePath)) {
+                PdfOpenStatus.PasswordRequired -> {
+                    passwordPromptFile = File(doc.filePath)
+                    return@launch
+                }
+                PdfOpenStatus.Failed -> {
+                    snackbarHostState.showSnackbar(strings.importFailed)
+                    return@launch
+                }
+                is PdfOpenStatus.Ready -> {}
             }
             val nextIds = if (doc.id !in openDocIds) openDocIds + doc.id else openDocIds
             openDocIds = nextIds
@@ -203,6 +216,22 @@ fun main(args: Array<String>) = application {
         persistTabs(emptyList(), null)
     }
 
+    var docSaveJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var activeWindow by remember { mutableStateOf<java.awt.Frame?>(null) }
+
+    fun saveDocsNow(target: List<DesktopDocument> = documents) {
+        docSaveJob?.cancel()
+        scope.launch { store.saveDocuments(target) }
+    }
+
+    fun saveDocsDebounced(target: List<DesktopDocument> = documents) {
+        docSaveJob?.cancel()
+        docSaveJob = scope.launch {
+            delay(600)
+            store.saveDocuments(target)
+        }
+    }
+
     fun importFile(file: File, password: String? = null) {
         scope.launch {
             when (val result = store.importOrUpdatePdf(file, documents, password)) {
@@ -219,19 +248,25 @@ fun main(args: Array<String>) = application {
                 PdfImportResult.Failed -> {
                     passwordPromptFile = null
                     passwordRetry = false
+                    snackbarHostState.showSnackbar(strings.importFailed)
                 }
             }
         }
     }
 
     fun openPdfPicker() {
-        val dialog = FileDialog(null as Frame?, strings.openPdf, FileDialog.LOAD).apply {
-            setFilenameFilter { _, name -> name.endsWith(".pdf", ignoreCase = true) }
-            isVisible = true
+        scope.launch(Dispatchers.IO) {
+            val dialog = FileDialog(activeWindow, strings.openPdf, FileDialog.LOAD).apply {
+                file = "*.pdf"
+                setFilenameFilter { _, name -> name.endsWith(".pdf", ignoreCase = true) }
+                isVisible = true
+            }
+            val dir = dialog.directory
+            val chosen = dialog.file
+            if (dir != null && chosen != null) {
+                importFile(File(dir, chosen))
+            }
         }
-        val dir = dialog.directory
-        val file = dialog.file
-        if (dir != null && file != null) importFile(File(dir, file))
     }
 
     fun updateDocumentPage(docId: String, newPage: Int) {
@@ -239,20 +274,22 @@ fun main(args: Array<String>) = application {
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
         if (clamped == doc.lastPage) return
         val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
-        documents = documents.map { if (it.id == docId) updated else it }
-        scope.launch { store.saveDocuments(documents) }
+        val nextDocs = documents.map { if (it.id == docId) updated else it }
+        documents = nextDocs
+        saveDocsDebounced(nextDocs)
     }
 
     fun updatePage(newPage: Int) {
         val doc = activeDoc ?: return
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
         val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
-        documents = listOf(updated) + documents.filterNot { it.id == doc.id }
+        val nextDocs = listOf(updated) + documents.filterNot { it.id == doc.id }
+        documents = nextDocs
         if (beamStatus.running) {
             beamHost.broadcast(BeamMessage.PageSync(clamped))
             beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks, updated.lastOpenedEpochMs))
         }
-        scope.launch { store.saveDocuments(documents) }
+        saveDocsDebounced(nextDocs)
     }
 
     LaunchedEffect(beamHost) {
@@ -317,55 +354,87 @@ fun main(args: Array<String>) = application {
     }
 
     fun exportBackup() {
-        val dialog = FileDialog(null as Frame?, strings.exportBackup, FileDialog.SAVE).apply {
-            file = "otium-backup.json"; isVisible = true
-        }
-        if (dialog.directory != null && dialog.file != null) {
-            scope.launch {
-                if (DesktopBackupManager.exportToFile(File(dialog.directory, dialog.file), documents)) backupNotice = strings.backupDone
+        scope.launch(Dispatchers.IO) {
+            val dialog = FileDialog(activeWindow, strings.exportBackup, FileDialog.SAVE).apply {
+                file = "otium-backup.json"
+                isVisible = true
             }
-        }
-    }
-
-    fun importBackup() {
-        val dialog = FileDialog(null as Frame?, strings.importBackup, FileDialog.LOAD).apply {
-            setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }; isVisible = true
-        }
-        if (dialog.directory != null && dialog.file != null) {
-            scope.launch {
-                DesktopBackupManager.importFromFile(File(dialog.directory, dialog.file), documents)?.let { merged ->
-                    documents = merged; store.saveDocuments(merged); backupNotice = strings.backupDone
+            if (dialog.directory != null && dialog.file != null) {
+                if (DesktopBackupManager.exportToFile(File(dialog.directory, dialog.file), documents)) {
+                    backupNotice = strings.backupDone
+                } else {
+                    snackbarHostState.showSnackbar(strings.backupFailed)
                 }
             }
         }
     }
 
+    fun importBackup() {
+        scope.launch(Dispatchers.IO) {
+            val dialog = FileDialog(activeWindow, strings.importBackup, FileDialog.LOAD).apply {
+                file = "*.json"
+                setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
+                isVisible = true
+            }
+            if (dialog.directory != null && dialog.file != null) {
+                val merged = DesktopBackupManager.importFromFile(File(dialog.directory, dialog.file), documents)
+                if (merged != null) {
+                    documents = merged
+                    store.saveDocuments(merged)
+                    backupNotice = strings.backupDone
+                } else {
+                    snackbarHostState.showSnackbar(strings.backupFailed)
+                }
+            }
+        }
+    }
+
+    fun toggleBookmarkForDoc(docId: String, page: Int) {
+        val doc = documents.find { it.id == docId } ?: return
+        val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
+        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(bookmarks = updatedMarks.sorted()) else it }
+        documents = nextDocs
+        saveDocsNow(nextDocs)
+    }
+
+    fun addNoteForDoc(docId: String, page: Int, text: String) {
+        val doc = documents.find { it.id == docId } ?: return
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        val newNote = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = clean)
+        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(notes = it.notes + newNote) else it }
+        documents = nextDocs
+        saveDocsNow(nextDocs)
+    }
+
+    fun addHighlightsForDoc(docId: String, newHighlights: List<DesktopHighlight>) {
+        if (newHighlights.isEmpty()) return
+        val doc = documents.find { it.id == docId } ?: return
+        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(highlights = it.highlights + newHighlights) else it }
+        documents = nextDocs
+        saveDocsNow(nextDocs)
+    }
+
     fun toggleBookmark(page: Int) {
         val doc = activeDoc ?: return
-        val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
-        documents = documents.map { if (it.id == doc.id) doc.copy(bookmarks = updatedMarks.sorted()) else it }
-        scope.launch { store.saveDocuments(documents) }
+        toggleBookmarkForDoc(doc.id, page)
     }
 
     fun addNote(page: Int, text: String) {
         val doc = activeDoc ?: return
-        val note = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = text)
-        val updated = doc.copy(notes = doc.notes + note)
-        documents = documents.map { if (it.id == doc.id) updated else it }
-        scope.launch { store.saveDocuments(documents) }
+        addNoteForDoc(doc.id, page, text)
     }
 
     fun addHighlights(newHighlights: List<DesktopHighlight>) {
         val doc = activeDoc ?: return
-        val updated = doc.copy(highlights = doc.highlights + newHighlights)
-        documents = documents.map { if (it.id == doc.id) updated else it }
-        scope.launch { store.saveDocuments(documents) }
+        addHighlightsForDoc(doc.id, newHighlights)
     }
 
     fun deleteNote(noteId: String) {
         val doc = activeDoc ?: return
-        documents = documents.map { if (it.id == doc.id) doc.copy(notes = doc.notes.filterNot { n -> n.id == noteId }) else it }
-        scope.launch { store.saveDocuments(documents) }
+        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(notes = doc.notes.filterNot { n -> n.id == noteId }) else it }
+        documents = nextDocs
+        saveDocsNow(nextDocs)
     }
 
     fun deleteHighlight(highlightId: String) {
@@ -376,8 +445,9 @@ fun main(args: Array<String>) = application {
         } else {
             doc.highlights.filterNot { it.id == highlightId }
         }
-        documents = documents.map { if (it.id == doc.id) doc.copy(highlights = remaining) else it }
-        scope.launch { store.saveDocuments(documents) }
+        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(highlights = remaining) else it }
+        documents = nextDocs
+        saveDocsNow(nextDocs)
     }
 
     val appIcon = remember {
@@ -396,34 +466,35 @@ fun main(args: Array<String>) = application {
         undecorated = true,
         onKeyEvent = { event ->
             if (event.type != KeyEventType.KeyDown) return@Window false
-            val isRtl = layoutDirection == LayoutDirection.Rtl
             when {
-                event.isCtrlPressed && event.isShiftPressed && event.key == Key.P -> {
-                    activeDoc?.let { d -> scope.launch { DesktopPrintHelper.printDocument(d.filePath, d.title) } }; true
+                event.isCtrlPressed && event.key == Key.P -> {
+                    activeDoc?.let { d ->
+                        scope.launch {
+                            if (!DesktopPrintHelper.printDocument(d.filePath, d.title)) {
+                                snackbarHostState.showSnackbar(strings.printFailed)
+                            }
+                        }
+                    }
+                    true
                 }
-                event.isCtrlPressed && (event.key == Key.K || event.key == Key.P) -> { showCommandPalette = !showCommandPalette; true }
+                event.isCtrlPressed && event.key == Key.K -> { showCommandPalette = !showCommandPalette; true }
                 event.isCtrlPressed && event.key == Key.O -> { openPdfPicker(); true }
                 event.key == Key.F11 -> { isFullscreen = !isFullscreen; true }
                 event.key == Key.Escape && isFullscreen -> { isFullscreen = false; true }
                 activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.G -> { showJumpDialog = true; true }
                 activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.F -> { showSearchBar = !showSearchBar; true }
                 activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.W -> { closeDocumentTab(activeDoc); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.PageDown -> { updatePage(activeDoc.lastPage + 1); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.PageUp -> { updatePage(activeDoc.lastPage - 1); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.DirectionRight -> { updatePage(activeDoc.lastPage + if (isRtl) -1 else 1); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.DirectionLeft -> { updatePage(activeDoc.lastPage + if (isRtl) 1 else -1); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.MoveHome -> { updatePage(1); true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.key == Key.MoveEnd -> { updatePage(activeDoc.totalPages); true }
                 activeTab == DesktopNavTab.READER && event.isCtrlPressed && (event.key == Key.Equals || event.key == Key.NumPadAdd) -> {
                     savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale + 0.15f).coerceAtMost(2.5f))); true
                 }
-                activeTab == DesktopNavTab.READER && event.isCtrlPressed && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> {
+                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> {
                     savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale - 0.15f).coerceAtLeast(0.5f))); true
                 }
                 else -> false
             }
         }
     ) {
+        LaunchedEffect(window) { activeWindow = window }
         DisposableEffect(window) {
             val dropTarget = object : DropTarget() {
                 override fun dragEnter(dtde: DropTargetDragEvent) {
@@ -459,7 +530,24 @@ fun main(args: Array<String>) = application {
 
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
             OtiumTheme(themeMode = prefs.themeMode, fontFamily = DesktopTajawalFontFamily) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onKeyEvent { event ->
+                            if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                            if (activeTab != DesktopNavTab.READER || activeDoc == null) return@onKeyEvent false
+                            val isRtl = layoutDirection == LayoutDirection.Rtl
+                            when (event.key) {
+                                Key.PageDown -> { updatePage(activeDoc.lastPage + 1); true }
+                                Key.PageUp -> { updatePage(activeDoc.lastPage - 1); true }
+                                Key.DirectionRight -> { updatePage(activeDoc.lastPage + if (isRtl) -1 else 1); true }
+                                Key.DirectionLeft -> { updatePage(activeDoc.lastPage + if (isRtl) 1 else -1); true }
+                                Key.MoveHome -> { updatePage(1); true }
+                                Key.MoveEnd -> { updatePage(activeDoc.totalPages); true }
+                                else -> false
+                            }
+                        }
+                ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (!isFullscreen) {
                             DesktopTitleBar(
@@ -513,13 +601,39 @@ fun main(args: Array<String>) = application {
                                         onOpenDocument = ::openDocumentInTab,
                                         onOpenPdfPicker = ::openPdfPicker,
                                         onRenameDocument = { doc, newTitle ->
-                                            documents = documents.map { if (it.id == doc.id) it.copy(title = newTitle) else it }
-                                            scope.launch { store.saveDocuments(documents) }
+                                            val nextDocs = documents.map { if (it.id == doc.id) it.copy(title = newTitle) else it }
+                                            documents = nextDocs
+                                            saveDocsNow(nextDocs)
                                         },
                                         onDeleteDocument = { doc ->
-                                            documents = documents.filterNot { it.id == doc.id }
+                                            val nextDocs = documents.filterNot { it.id == doc.id }
+                                            documents = nextDocs
                                             closeDocumentTab(doc)
-                                            scope.launch { store.saveDocuments(documents) }
+                                            saveDocsNow(nextDocs)
+                                        },
+                                        onRelinkDocument = { doc ->
+                                            scope.launch(Dispatchers.IO) {
+                                                val dialog = FileDialog(activeWindow, strings.relinkFileLabel, FileDialog.LOAD).apply {
+                                                    file = "*.pdf"
+                                                    setFilenameFilter { _, name -> name.endsWith(".pdf", ignoreCase = true) }
+                                                    isVisible = true
+                                                }
+                                                val dir = dialog.directory
+                                                val chosen = dialog.file
+                                                if (dir != null && chosen != null) {
+                                                    val targetFile = File(dir, chosen)
+                                                    when (val st = DesktopPdfRenderer.probeDocument(targetFile.canonicalPath)) {
+                                                        is PdfOpenStatus.Ready -> {
+                                                            val nextDocs = documents.map {
+                                                                if (it.id == doc.id) it.copy(filePath = targetFile.canonicalPath, totalPages = st.pageCount.coerceAtLeast(1)) else it
+                                                            }
+                                                            documents = nextDocs
+                                                            saveDocsNow(nextDocs)
+                                                        }
+                                                        else -> snackbarHostState.showSnackbar(strings.importFailed)
+                                                    }
+                                                }
+                                            }
                                         },
                                         modifier = Modifier.weight(1f)
                                     )
@@ -546,7 +660,15 @@ fun main(args: Array<String>) = application {
                                         onAddHighlights = ::addHighlights,
                                         onDeleteNote = ::deleteNote,
                                         onDeleteHighlight = ::deleteHighlight,
-                                        onPrintDocument = { activeDoc?.let { d -> scope.launch { DesktopPrintHelper.printDocument(d.filePath, d.title) } } },
+                                        onPrintDocument = {
+                                            activeDoc?.let { d ->
+                                                scope.launch {
+                                                    if (!DesktopPrintHelper.printDocument(d.filePath, d.title)) {
+                                                        snackbarHostState.showSnackbar(strings.printFailed)
+                                                    }
+                                                }
+                                            }
+                                        },
                                         onSelectViewLayout = { savePrefs(prefs.copy(viewLayout = it)) },
                                         onSelectPageColor = { savePrefs(prefs.copy(pageColorMode = it)) },
                                         onOpenBeamDialog = { if (!beamStatus.running) beamHost.start(); showBeamDialog = true },
@@ -557,6 +679,9 @@ fun main(args: Array<String>) = application {
                                         onShowJumpDialog = { showJumpDialog = it },
                                         onShowSearchBar = { showSearchBar = it },
                                         onSecondaryPageChange = ::updateDocumentPage,
+                                        onSecondaryToggleBookmark = ::toggleBookmarkForDoc,
+                                        onSecondaryAddNote = ::addNoteForDoc,
+                                        onSecondaryAddHighlights = ::addHighlightsForDoc,
                                         modifier = Modifier.weight(1f)
                                     )
 
@@ -580,6 +705,10 @@ fun main(args: Array<String>) = application {
                     }
 
                     DropTargetOverlay(visible = isDraggingFile, strings = strings)
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(16.dp)
+                    )
                 }
 
                 if (showCommandPalette) {

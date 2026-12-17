@@ -111,13 +111,16 @@ class DesktopUpdateManager {
                     }
                 }
 
-                if (update.sha256.isNotBlank()) {
-                    val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (!actualHash.equals(update.sha256, ignoreCase = true)) {
-                        targetFile.delete()
-                        emit(DesktopUpdateState.Error("SHA-256 verification failed"))
-                        return@flow
-                    }
+                if (update.sha256.isBlank()) {
+                    targetFile.delete()
+                    emit(DesktopUpdateState.Error("Missing SHA-256 verification hash"))
+                    return@flow
+                }
+                val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actualHash.equals(update.sha256, ignoreCase = true)) {
+                    targetFile.delete()
+                    emit(DesktopUpdateState.Error("SHA-256 verification failed"))
+                    return@flow
                 }
                 emit(DesktopUpdateState.ReadyToInstall(targetFile))
             }
@@ -129,6 +132,7 @@ class DesktopUpdateManager {
 
     fun installAndRestart(installerFile: File) {
         if (!installerFile.exists()) return
+        if (!System.getProperty("os.name").lowercase().contains("win")) return
         val pid = ProcessHandle.current().pid()
         val exePath = ProcessHandle.current().info().command().orElse("")
         val isExe = installerFile.name.endsWith(".exe", ignoreCase = true)
@@ -207,13 +211,19 @@ class DesktopUpdateManager {
                     val asset = elem.asJsonObject
                     val name = asset.get("name")?.asString ?: continue
                     if (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".msi", ignoreCase = true)) {
-                        return DesktopUpdateInfo(
-                            version = tag,
-                            notes = notes,
-                            downloadUrl = asset.get("browser_download_url").asString,
-                            sha256 = "",
-                            sizeBytes = asset.get("size")?.asLong ?: 0L
-                        )
+                        val shaAssetUrl = assets.firstOrNull {
+                            it.asJsonObject.get("name")?.asString == "$name.sha256"
+                        }?.asJsonObject?.get("browser_download_url")?.asString
+                        val sha = if (!shaAssetUrl.isNullOrBlank()) fetchSha256Text(shaAssetUrl) else ""
+                        if (sha.isNotBlank()) {
+                            return DesktopUpdateInfo(
+                                version = tag,
+                                notes = notes,
+                                downloadUrl = asset.get("browser_download_url").asString,
+                                sha256 = sha,
+                                sizeBytes = asset.get("size")?.asLong ?: 0L
+                            )
+                        }
                     }
                 }
             }
@@ -221,15 +231,12 @@ class DesktopUpdateManager {
         return null
     }
 
-    internal fun isNewer(remote: String, local: String): Boolean {
-        val r = remote.removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
-        val l = local.removePrefix("v").split(".").mapNotNull { it.toIntOrNull() }
-        val maxLen = maxOf(r.size, l.size)
-        for (i in 0 until maxLen) {
-            val rv = r.getOrElse(i) { 0 }
-            val lv = l.getOrElse(i) { 0 }
-            if (rv != lv) return rv > lv
+    private fun fetchSha256Text(url: String): String = runCatching {
+        client.newCall(Request.Builder().url(url).build()).execute().use { res ->
+            if (res.isSuccessful) res.body?.string()?.trim()?.split(Regex("\\s+"))?.firstOrNull().orEmpty() else ""
         }
-        return false
-    }
+    }.getOrDefault("")
+
+    internal fun isNewer(remote: String, local: String): Boolean =
+        com.otium.shared.core.SemverUtils.isNewer(remote, local)
 }

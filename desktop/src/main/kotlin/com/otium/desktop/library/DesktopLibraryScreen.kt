@@ -36,6 +36,7 @@ fun DesktopLibraryScreen(
     onOpenPdfPicker: () -> Unit,
     onRenameDocument: (DesktopDocument, String) -> Unit,
     onDeleteDocument: (DesktopDocument) -> Unit,
+    onRelinkDocument: (DesktopDocument) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -86,42 +87,63 @@ fun DesktopLibraryScreen(
                     }
                 }
             } else {
-                val mostRecent = documents.firstOrNull()
-                if (mostRecent != null && query.isBlank() && filter == LibraryFilter.ALL) {
-                    ContinueReadingHero(document = mostRecent, strings = strings, onOpen = onOpenDocument)
+                val mostRecent = documents.maxByOrNull { it.lastOpenedEpochMs }
+                val showHero = mostRecent != null && query.isBlank() && filter == LibraryFilter.ALL
+                if (showHero) {
+                    ContinueReadingHero(document = mostRecent!!, strings = strings, onOpen = onOpenDocument)
                 }
 
-                Text("${strings.recentDocuments} (${filtered.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+                val listDocs = if (showHero && filtered.size > 1) {
+                    filtered.filterNot { it.id == mostRecent!!.id }
+                } else if (showHero && filtered.size == 1 && filtered.first().id == mostRecent!!.id) {
+                    emptyList()
+                } else {
+                    filtered
+                }
 
-                if (viewMode == LibraryViewMode.GRID) {
-                    val gridState = rememberLazyGridState()
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        LazyVerticalGrid(
-                            state = gridState,
-                            columns = GridCells.Adaptive(minSize = 290.dp),
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(14.dp),
-                            modifier = Modifier.fillMaxSize().padding(end = 10.dp)
-                        ) {
-                            items(filtered, key = { it.id }) { doc ->
-                                DocumentGridCard(document = doc, strings = strings, onOpen = onOpenDocument, onRename = { renamingDoc = it }, onDelete = onDeleteDocument)
+                if (filtered.isEmpty()) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(strings.noSearchResults, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else if (listDocs.isNotEmpty()) {
+                    Text("${strings.recentDocuments} (${listDocs.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)
+
+                    if (viewMode == LibraryViewMode.GRID) {
+                        val gridState = rememberLazyGridState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyVerticalGrid(
+                                state = gridState,
+                                columns = GridCells.Adaptive(minSize = 290.dp),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp),
+                                modifier = Modifier.fillMaxSize().padding(end = 10.dp)
+                            ) {
+                                items(listDocs, key = { it.id }) { doc ->
+                                    DocumentGridCard(document = doc, strings = strings, onOpen = onOpenDocument, onRename = { renamingDoc = it }, onDelete = onDeleteDocument, onRelink = onRelinkDocument)
+                                }
                             }
+                            VerticalScrollbar(adapter = rememberScrollbarAdapter(gridState), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                         }
-                        VerticalScrollbar(adapter = rememberScrollbarAdapter(gridState), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                    } else {
+                        val listState = rememberLazyListState()
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            LazyColumn(
+                                state = listState,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxSize().padding(end = 10.dp)
+                            ) {
+                                items(listDocs, key = { it.id }) { doc ->
+                                    DocumentListRow(document = doc, strings = strings, onOpen = onOpenDocument, onRename = { renamingDoc = it }, onDelete = onDeleteDocument, onRelink = onRelinkDocument)
+                                }
+                            }
+                            VerticalScrollbar(adapter = rememberScrollbarAdapter(listState), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
+                        }
                     }
                 } else {
-                    val listState = rememberLazyListState()
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        LazyColumn(
-                            state = listState,
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxSize().padding(end = 10.dp)
-                        ) {
-                            items(filtered, key = { it.id }) { doc ->
-                                DocumentListRow(document = doc, strings = strings, onOpen = onOpenDocument, onRename = { renamingDoc = it }, onDelete = onDeleteDocument)
-                            }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        OutlinedButton(onClick = onOpenPdfPicker) {
+                            Text("${strings.openPdf} • ${strings.dropHint}", style = MaterialTheme.typography.bodyMedium)
                         }
-                        VerticalScrollbar(adapter = rememberScrollbarAdapter(listState), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())
                     }
                 }
             }

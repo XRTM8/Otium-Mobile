@@ -8,7 +8,7 @@ plugins {
 
 val versionMajor = 3
 val versionMinor = 10
-val versionPatch = 3
+val versionPatch = 4
 val baseVersionCode = (versionMajor * 1_000_000) + (versionMinor * 10_000) + (versionPatch * 100)
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
@@ -24,10 +24,6 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-
-        ndk {
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
-        }
     }
 
     signingConfigs {
@@ -36,17 +32,27 @@ android {
             val storePass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
             val alias = System.getenv("ANDROID_KEY_ALIAS")
             val keyPass = System.getenv("ANDROID_KEY_PASSWORD")
-            if (keystoreFile.exists() && !storePass.isNullOrBlank() && !alias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+            val hasReleaseSigning = keystoreFile.exists() &&
+                !storePass.isNullOrBlank() &&
+                !alias.isNullOrBlank() &&
+                !keyPass.isNullOrBlank()
+
+            if (hasReleaseSigning) {
                 storeFile = keystoreFile
                 storePassword = storePass
                 keyAlias = alias
                 keyPassword = keyPass
             } else {
-                val debugSigning = getByName("debug")
-                storeFile = debugSigning.storeFile
-                storePassword = debugSigning.storePassword
-                keyAlias = debugSigning.keyAlias
-                keyPassword = debugSigning.keyPassword
+                val buildingReleasePackage = gradle.startParameter.taskNames.any {
+                    it.contains("assembleRelease", ignoreCase = true) ||
+                        it.contains("bundleRelease", ignoreCase = true) ||
+                        it.contains("publishRelease", ignoreCase = true)
+                }
+                if (buildingReleasePackage) {
+                    throw GradleException(
+                        "Release signing credentials missing: expected app/signing/otium-lab.jks and ANDROID_KEYSTORE_PASSWORD/ANDROID_KEY_ALIAS/ANDROID_KEY_PASSWORD."
+                    )
+                }
             }
         }
     }

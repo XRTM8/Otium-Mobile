@@ -33,6 +33,7 @@ fun DocumentListRow(
     onOpen: (DesktopDocument) -> Unit,
     onRename: (DesktopDocument) -> Unit,
     onDelete: (DesktopDocument) -> Unit,
+    onRelink: (DesktopDocument) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -59,10 +60,15 @@ fun DocumentListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+            val fileMissing = remember(document.filePath) { !java.io.File(document.filePath).exists() }
+            Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = if (fileMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Text(strings.pagesCountLabel(document.totalPages), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(strings.pageOf(document.lastPage, document.totalPages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (fileMissing) {
+                Text(strings.fileMissingLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+            } else {
+                Text(strings.pagesCountLabel(document.totalPages), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(strings.pageOf(document.lastPage, document.totalPages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             LinearProgressIndicator(
                 progress = { document.progressFraction },
                 modifier = Modifier.width(96.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
@@ -73,7 +79,7 @@ fun DocumentListRow(
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
-                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete)
+                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
             }
         }
     }

@@ -65,6 +65,29 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     private val clientSockets = CopyOnWriteArrayList<Socket>()
     private val offeredFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
     private val inboxDir = File(System.getProperty("user.home"), ".otium-desktop/beam-inbox").apply { mkdirs() }
+    private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val failedPinAttempts = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
+
+    private fun isPinRateLimited(remoteAddr: String): Boolean {
+        val entry = failedPinAttempts[remoteAddr] ?: return false
+        val (count, untilMs) = entry
+        if (System.currentTimeMillis() > untilMs) {
+            failedPinAttempts.remove(remoteAddr)
+            return false
+        }
+        return count >= 5
+    }
+
+    private fun recordPinFailure(remoteAddr: String) {
+        val now = System.currentTimeMillis()
+        val current = failedPinAttempts[remoteAddr]
+        val nextCount = if (current == null || now > current.second) 1 else current.first + 1
+        failedPinAttempts[remoteAddr] = nextCount to (now + 60_000L)
+    }
+
+    private fun clearPinFailures(remoteAddr: String) {
+        failedPinAttempts.remove(remoteAddr)
+    }
 
     fun offerFile(docId: String, file: File, title: String, lastPage: Int) {
         if (!file.exists()) return
@@ -73,17 +96,25 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     }
 
     fun start(preferredPort: Int = 8765) {
-        if (_status.value.running) return
+        if (!starting.compareAndSet(false, true)) return
+        if (_status.value.running) {
+            starting.set(false)
+            return
+        }
         val sessionPin = (100000..999999).random().toString()
         acceptJob = scope.launch(Dispatchers.IO) {
-            val server = runCatching { ServerSocket(preferredPort) }.getOrElse { ServerSocket(0) }
-            serverSocket = server
-            val ip = resolveLanIp()
-            _status.value = BeamHostStatus(running = true, hostIp = ip, port = server.localPort, connectedClients = 0, pin = sessionPin)
+            try {
+                val server = runCatching { ServerSocket(preferredPort) }.getOrElse { ServerSocket(0) }
+                serverSocket = server
+                val ip = resolveLanIp()
+                _status.value = BeamHostStatus(running = true, hostIp = ip, port = server.localPort, connectedClients = 0, pin = sessionPin)
 
-            while (isActive && !server.isClosed) {
-                val socket = runCatching { server.accept() }.getOrNull() ?: break
-                launch { handleClient(socket, sessionPin) }
+                while (isActive && !server.isClosed) {
+                    val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    launch { handleClient(socket, sessionPin) }
+                }
+            } finally {
+                starting.set(false)
             }
         }
         startUdpDiscovery(preferredPortSupplier = { serverSocket?.localPort ?: preferredPort })
@@ -91,7 +122,9 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
 
     private fun startUdpDiscovery(preferredPortSupplier: () -> Int) {
         discoveryJob = scope.launch(Dispatchers.IO) {
-            val ds = runCatching { DatagramSocket(8766) }.getOrNull() ?: return@launch
+            val ds = runCatching { DatagramSocket(8766) }.onFailure { err ->
+                System.err.println("DesktopBeamHost: UDP discovery port 8766 unavailable: ${err.message}")
+            }.getOrNull() ?: return@launch
             udpSocket = ds
             val buf = ByteArray(512)
             while (isActive && !ds.isClosed) {
@@ -102,7 +135,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                     val hostName = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("Otium Desktop")
                     val ip = resolveLanIp()
                     val port = preferredPortSupplier()
-                    val reply = """{"deviceName":"${hostName.replace("\"", "")}","ip":"$ip","port":$port}"""
+                    val safeHost = hostName.replace("\\", "\\\\").replace("\"", "\\\"")
+                    val reply = """{"deviceName":"$safeHost","ip":"$ip","port":$port}"""
                     val replyBytes = reply.toByteArray(Charsets.UTF_8)
                     val respPacket = DatagramPacket(replyBytes, replyBytes.size, packet.address, packet.port)
                     runCatching { ds.send(respPacket) }
@@ -112,6 +146,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     }
 
     fun stop() {
+        starting.set(false)
         acceptJob?.cancel()
         acceptJob = null
         discoveryJob?.cancel()
@@ -123,6 +158,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         clientSockets.forEach { runCatching { it.close() } }
         clientSockets.clear()
         clients.clear()
+        offeredFiles.clear()
+        failedPinAttempts.clear()
         _status.value = BeamHostStatus(running = false)
     }
 
@@ -130,12 +167,20 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         val payload = BeamCodec.encode(message).toByteArray(Charsets.UTF_8)
         val frame = encodeFrame(0x81, payload)
         scope.launch(Dispatchers.IO) {
+            val dead = mutableListOf<OutputStream>()
             for (out in clients) {
-                runCatching {
+                val ok = runCatching {
                     synchronized(out) {
                         out.write(frame)
                         out.flush()
                     }
+                }.isSuccess
+                if (!ok) dead.add(out)
+            }
+            if (dead.isNotEmpty()) {
+                clients.removeAll(dead.toSet())
+                if (_status.value.running) {
+                    _status.value = _status.value.copy(connectedClients = clients.size)
                 }
             }
         }
@@ -145,6 +190,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         var clientOut: OutputStream? = null
         clientSockets.add(socket)
         try {
+            runCatching { socket.soTimeout = 15_000 }
             val input = BufferedInputStream(socket.getInputStream())
             val output = socket.getOutputStream()
             val headerRaw = readHttpHeader(input) ?: return
@@ -160,14 +206,27 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             }
 
             val key = Regex("""Sec-WebSocket-Key:\s*(.+)\r?\n""", RegexOption.IGNORE_CASE)
-                .find(headerRaw)?.groupValues?.getOrNull(1)?.trim() ?: return
+                .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
+            if (key == null) {
+                output.write("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                output.flush()
+                return
+            }
+            val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
             if (expectedPin.isNotBlank()) {
+                if (isPinRateLimited(remoteIp)) {
+                    output.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                    output.flush()
+                    return
+                }
                 val pinMatch = Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
                 if (pinMatch != expectedPin) {
+                    recordPinFailure(remoteIp)
                     output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
                     output.flush()
                     return
                 }
+                clearPinFailures(remoteIp)
             }
             val accept = Base64.getEncoder().encodeToString(
                 MessageDigest.getInstance("SHA-1")
@@ -176,6 +235,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             val response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: $accept\r\n\r\n"
             output.write(response.toByteArray(Charsets.US_ASCII))
             output.flush()
+            runCatching { socket.soTimeout = 0 }
 
             clientOut = output
             clients.add(output)
@@ -195,7 +255,9 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         } finally {
             clientOut?.let { clients.remove(it) }
             clientSockets.remove(socket)
-            _status.value = _status.value.copy(connectedClients = clients.size)
+            if (_status.value.running) {
+                _status.value = _status.value.copy(connectedClients = clients.size)
+            }
             runCatching { socket.close() }
         }
     }
@@ -337,8 +399,10 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             val b1 = input.read()
             val b2 = input.read()
             if (b1 == -1 || b2 == -1) return null
+            val fin = (b1 and 0x80) != 0
             val opcode = b1 and 0x0F
             if (opcode == 0x8) return null
+            if (!fin && opcode != 0x9 && opcode != 0xA) return null
             val masked = (b2 and 0x80) != 0
             var len = (b2 and 0x7F).toLong()
             if (len == 126L) {
@@ -385,7 +449,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                     }
                 }
                 0xA -> { /* Pong: ignore and read next frame */ }
-                else -> return String(payload, Charsets.UTF_8)
+                0x1 -> return String(payload, Charsets.UTF_8)
+                else -> return null
             }
         }
     }
@@ -405,12 +470,21 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     }
 
     private fun resolveLanIp(): String = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
+        val virtualPattern = Regex("""(vethernet|wsl|hyper-v|docker|vmware|virtualbox|vbox|tailscale|zerotier|loopback)""", RegexOption.IGNORE_CASE)
+        val candidates = NetworkInterface.getNetworkInterfaces().toList()
             .asSequence()
-            .filter { it.isUp && !it.isLoopback }
+            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
+            .filter { nic ->
+                val name = "${nic.name} ${nic.displayName}"
+                !virtualPattern.containsMatchIn(name)
+            }
             .flatMap { it.inetAddresses.toList().asSequence() }
             .filterIsInstance<Inet4Address>()
-            .firstOrNull { !it.isLoopbackAddress }
-            ?.hostAddress ?: "127.0.0.1"
+            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            .map { it.hostAddress }
+            .toList()
+        candidates.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") }
+            ?: candidates.firstOrNull()
+            ?: "127.0.0.1"
     }.getOrDefault("127.0.0.1")
 }

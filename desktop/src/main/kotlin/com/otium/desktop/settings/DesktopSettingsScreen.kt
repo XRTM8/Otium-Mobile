@@ -208,8 +208,9 @@ fun DesktopSettingsScreen(
                 }
             }
 
-            // Default Windows PDF App Card
-            Surface(
+            // Default Windows PDF App Card (Windows only)
+            if (System.getProperty("os.name").lowercase().contains("win")) {
+                Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -247,6 +248,7 @@ fun DesktopSettingsScreen(
                         Text(strings.openWindowsDefaultApps, style = MaterialTheme.typography.labelLarge)
                     }
                 }
+            }
             }
 
             // Cross-Device Backup Export/Import Card

@@ -94,7 +94,7 @@ fun PdfInspectorSidebar(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(8.dp)) {
                                 Box(modifier = Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
-                                    thumb?.let { Image(bitmap = it, contentDescription = "Page $pageNum", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                                    thumb?.let { Image(bitmap = it, contentDescription = strings.pageShort(pageNum), contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text("$pageNum", style = MaterialTheme.typography.labelSmall)
