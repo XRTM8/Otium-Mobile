@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.pdf.OtiumNativeSearch
 import com.otium.desktop.pdf.PdfSearchHit
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @Composable
@@ -39,16 +40,33 @@ fun PdfSearchBar(
     var hits by remember(filePath) { mutableStateOf<List<PdfSearchHit>>(emptyList()) }
     var selectedHitIdx by remember(filePath) { mutableStateOf(0) }
     var hasSearched by remember(filePath) { mutableStateOf(false) }
+    var searchJob by remember(filePath) { mutableStateOf<Job?>(null) }
+
+    DisposableEffect(filePath) {
+        onDispose { searchJob?.cancel() }
+    }
 
     fun runSearch() {
-        if (query.isBlank() || searching) return
-        scope.launch {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) return
+        searchJob?.cancel()
+        searchJob = scope.launch {
             searching = true
-            hits = OtiumNativeSearch.searchDocument(filePath, query)
-            searching = false
             hasSearched = true
+            hits = emptyList()
             selectedHitIdx = 0
-            hits.firstOrNull()?.let { onJumpToPage(it.pageNumber) }
+            var jumpedFirst = false
+            try {
+                OtiumNativeSearch.searchDocumentStream(filePath, trimmed).collect { hit ->
+                    hits = hits + hit
+                    if (!jumpedFirst) {
+                        jumpedFirst = true
+                        onJumpToPage(hit.pageNumber)
+                    }
+                }
+            } finally {
+                searching = false
+            }
         }
     }
 

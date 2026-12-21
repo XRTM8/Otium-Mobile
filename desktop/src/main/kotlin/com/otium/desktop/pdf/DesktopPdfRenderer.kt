@@ -2,17 +2,25 @@ package com.otium.desktop.pdf
 
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.otium.shared.core.AutoCropDetector
+import com.otium.shared.core.NormalizedCropRect
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.pdmodel.PDDocument
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException
 import org.apache.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import org.apache.pdfbox.rendering.ImageType
 import org.apache.pdfbox.rendering.PDFRenderer
 import org.apache.pdfbox.text.PDFTextStripper
+import java.awt.image.BufferedImage
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 data class PdfTocItem(
     val title: String,
@@ -28,26 +36,35 @@ sealed interface PdfOpenStatus {
 
 object DesktopPdfRenderer {
 
-    private val renderMutex = Mutex()
+    private val poolMutex = Mutex()
+    private val cacheMutex = Mutex()
     private val textExtractMutex = Mutex()
+    private val docMutexes = ConcurrentHashMap<String, Mutex>()
     private const val MAX_PAGE_CACHE_BYTES = 220L * 1024L * 1024L
+    private const val MAX_TILE_CACHE_BYTES = 96L * 1024L * 1024L
     private const val MAX_OPEN_DOCS = 6
     private var currentCacheBytes = 0L
+    private var currentTileCacheBytes = 0L
 
-    private val docPool = object : LinkedHashMap<String, PDDocument>(4, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, PDDocument>?): Boolean {
+    private class OpenDocEntry(val doc: PDDocument) {
+        val renderer: PDFRenderer = PDFRenderer(doc)
+    }
+
+    private val docPool = object : LinkedHashMap<String, OpenDocEntry>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, OpenDocEntry>?): Boolean {
             if (size > MAX_OPEN_DOCS && eldest != null) {
-                runCatching { eldest.value.close() }
+                runCatching { eldest.value.doc.close() }
                 return true
             }
             return false
         }
     }
 
-    private val aspectRatioCache = HashMap<String, Float>()
-    private val passwordCache = HashMap<String, String>()
+    private val aspectRatioCache = ConcurrentHashMap<String, Float>()
+    private val passwordCache = ConcurrentHashMap<String, String>()
 
     private val pageCache = LinkedHashMap<String, ImageBitmap>(48, 0.75f, true)
+    private val tileCache = LinkedHashMap<String, ImageBitmap>(48, 0.75f, true)
 
     private val thumbCache = object : LinkedHashMap<String, ImageBitmap>(120, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>?): Boolean = size > 120
@@ -55,6 +72,19 @@ object DesktopPdfRenderer {
 
     private val pageTextCache = object : LinkedHashMap<String, List<String>>(8, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?): Boolean = size > 6
+    }
+
+    private fun docMutex(filePath: String): Mutex = docMutexes.computeIfAbsent(filePath) { Mutex() }
+
+    private fun bucketDpi(dpi: Float): Int = when {
+        dpi <= 78f -> 72
+        dpi <= 108f -> 96
+        dpi <= 135f -> 120
+        dpi <= 170f -> 150
+        dpi <= 216f -> 192
+        dpi <= 270f -> 240
+        dpi <= 330f -> 300
+        else -> 360
     }
 
     private fun estimateBytes(bmp: ImageBitmap): Long = bmp.width.toLong() * bmp.height.toLong() * 4L
@@ -72,35 +102,51 @@ object DesktopPdfRenderer {
         }
     }
 
+    private fun putTileCache(key: String, bmp: ImageBitmap) {
+        val old = tileCache.remove(key)
+        if (old != null) currentTileCacheBytes -= estimateBytes(old)
+        currentTileCacheBytes += estimateBytes(bmp)
+        tileCache[key] = bmp
+        val iter = tileCache.entries.iterator()
+        while (currentTileCacheBytes > MAX_TILE_CACHE_BYTES && iter.hasNext()) {
+            val eldest = iter.next()
+            currentTileCacheBytes -= estimateBytes(eldest.value)
+            iter.remove()
+        }
+    }
+
     internal fun getPassword(filePath: String): String? = passwordCache[filePath]
 
-    private fun obtainDocument(filePath: String): PDDocument? {
-        docPool[filePath]?.let { return it }
+    private suspend fun obtainEntry(filePath: String): OpenDocEntry? = poolMutex.withLock {
+        docPool[filePath]?.let { return@withLock it }
         val file = File(filePath)
-        if (!file.exists()) return null
+        if (!file.exists()) return@withLock null
         val pwd = passwordCache[filePath]
-        return runCatching {
-            (if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)).also { docPool[filePath] = it }
+        runCatching {
+            val doc = if (pwd != null) Loader.loadPDF(file, pwd) else Loader.loadPDF(file)
+            OpenDocEntry(doc).also { docPool[filePath] = it }
         }.getOrNull()
     }
 
     internal suspend fun <T> withDocument(filePath: String, block: (PDDocument) -> T): T? = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
-            val doc = obtainDocument(filePath) ?: return@withLock null
-            block(doc)
+        docMutex(filePath).withLock {
+            val entry = obtainEntry(filePath) ?: return@withLock null
+            block(entry.doc)
         }
     }
 
     suspend fun probeDocument(filePath: String, password: String? = null): PdfOpenStatus = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
-            docPool[filePath]?.let { return@withLock PdfOpenStatus.Ready(it.numberOfPages) }
+        docMutex(filePath).withLock {
+            poolMutex.withLock {
+                docPool[filePath]?.let { return@withContext PdfOpenStatus.Ready(it.doc.numberOfPages) }
+            }
             val file = File(filePath)
             if (!file.exists()) return@withLock PdfOpenStatus.Failed
             try {
                 val pwd = password ?: passwordCache[filePath]
-                val doc = if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)
+                val doc = if (pwd != null) Loader.loadPDF(file, pwd) else Loader.loadPDF(file)
                 if (pwd != null) passwordCache[filePath] = pwd
-                docPool[filePath] = doc
+                poolMutex.withLock { docPool[filePath] = OpenDocEntry(doc) }
                 PdfOpenStatus.Ready(doc.numberOfPages)
             } catch (_: InvalidPasswordException) {
                 PdfOpenStatus.PasswordRequired
@@ -111,21 +157,33 @@ object DesktopPdfRenderer {
     }
 
     suspend fun evictDocument(filePath: String) = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
-            docPool.remove(filePath)?.let { runCatching { it.close() } }
+        docMutex(filePath).withLock {
+            poolMutex.withLock {
+                docPool.remove(filePath)?.let { runCatching { it.doc.close() } }
+            }
             passwordCache.remove(filePath)
             val prefix = "$filePath#"
-            val pageIter = pageCache.entries.iterator()
-            while (pageIter.hasNext()) {
-                val entry = pageIter.next()
-                if (entry.key.startsWith(prefix)) {
-                    currentCacheBytes -= estimateBytes(entry.value)
-                    pageIter.remove()
+            cacheMutex.withLock {
+                val pageIter = pageCache.entries.iterator()
+                while (pageIter.hasNext()) {
+                    val entry = pageIter.next()
+                    if (entry.key.startsWith(prefix)) {
+                        currentCacheBytes -= estimateBytes(entry.value)
+                        pageIter.remove()
+                    }
                 }
-            }
-            val thumbIter = thumbCache.entries.iterator()
-            while (thumbIter.hasNext()) {
-                if (thumbIter.next().key.startsWith(prefix)) thumbIter.remove()
+                val tileIter = tileCache.entries.iterator()
+                while (tileIter.hasNext()) {
+                    val entry = tileIter.next()
+                    if (entry.key.startsWith(prefix)) {
+                        currentTileCacheBytes -= estimateBytes(entry.value)
+                        tileIter.remove()
+                    }
+                }
+                val thumbIter = thumbCache.entries.iterator()
+                while (thumbIter.hasNext()) {
+                    if (thumbIter.next().key.startsWith(prefix)) thumbIter.remove()
+                }
             }
             aspectRatioCache.keys.removeAll { it.startsWith(prefix) }
         }
@@ -135,19 +193,21 @@ object DesktopPdfRenderer {
     }
 
     suspend fun getPageCount(filePath: String): Int = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
-            obtainDocument(filePath)?.numberOfPages ?: 0
+        docMutex(filePath).withLock {
+            obtainEntry(filePath)?.doc?.numberOfPages ?: 0
         }
     }
 
     suspend fun getPageAspectRatio(filePath: String, pageIndexZeroBased: Int): Float = withContext(Dispatchers.IO) {
         val key = "$filePath#$pageIndexZeroBased"
-        renderMutex.withLock {
+        aspectRatioCache[key]?.let { return@withContext it }
+        docMutex(filePath).withLock {
             aspectRatioCache[key]?.let { return@withLock it }
-            val doc = obtainDocument(filePath) ?: return@withLock 1.414f
+            val doc = obtainEntry(filePath)?.doc ?: return@withLock 1.414f
             if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock 1.414f
-            val box = doc.getPage(pageIndexZeroBased).mediaBox
-            val rotation = doc.getPage(pageIndexZeroBased).rotation
+            val page = doc.getPage(pageIndexZeroBased)
+            val box = page.cropBox ?: page.mediaBox
+            val rotation = page.rotation
             val w = if (rotation == 90 || rotation == 270) box.height else box.width
             val h = if (rotation == 90 || rotation == 270) box.width else box.height
             val ratio = if (w > 0f) (h / w).coerceIn(0.4f, 3.0f) else 1.414f
@@ -165,22 +225,24 @@ object DesktopPdfRenderer {
         dpi: Float = 40f
     ): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "$filePath#thumb#$pageIndexZeroBased@${dpi.toInt()}"
-        renderMutex.withLock {
-            thumbCache[key]?.let { return@withLock it }
+        cacheMutex.withLock { thumbCache[key] }?.let { return@withContext it }
+        docMutex(filePath).withLock {
+            cacheMutex.withLock { thumbCache[key] }?.let { return@withLock it }
             runCatching {
-                val doc = obtainDocument(filePath) ?: return@withLock null
-                if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock null
-                val renderer = PDFRenderer(doc)
-                val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
-                buffered.toComposeImageBitmap().also { thumbCache[key] = it }
+                val entry = obtainEntry(filePath) ?: return@withLock null
+                if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock null
+                val buffered = entry.renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
+                buffered.toComposeImageBitmap().also { bmp ->
+                    cacheMutex.withLock { thumbCache[key] = bmp }
+                }
             }.getOrNull()
         }
     }
 
     suspend fun extractPageText(filePath: String, pageNumberOneBased: Int): String = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
+        docMutex(filePath).withLock {
             runCatching {
-                val doc = obtainDocument(filePath) ?: return@withLock ""
+                val doc = obtainEntry(filePath)?.doc ?: return@withLock ""
                 if (pageNumberOneBased !in 1..doc.numberOfPages) return@withLock ""
                 PDFTextStripper().apply {
                     startPage = pageNumberOneBased
@@ -190,34 +252,48 @@ object DesktopPdfRenderer {
         }
     }
 
-    suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {
-        textExtractMutex.withLock {
-            pageTextCache[filePath]?.let { return@withLock it }
-            val file = File(filePath)
-            if (!file.exists()) return@withLock emptyList()
-            val pwd = renderMutex.withLock { passwordCache[filePath] }
-            runCatching {
-                val doc = if (pwd != null) {
-                    PDDocument.load(file, pwd, org.apache.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
-                } else {
-                    PDDocument.load(file, org.apache.pdfbox.io.MemoryUsageSetting.setupTempFileOnly())
-                }
-                doc.use {
-                    val stripper = PDFTextStripper()
-                    (1..it.numberOfPages).map { pageNum ->
-                        stripper.startPage = pageNum
-                        stripper.endPage = pageNum
-                        stripper.getText(it) ?: ""
-                    }
-                }.also { pages -> pageTextCache[filePath] = pages }
-            }.getOrDefault(emptyList())
+    fun extractPagesTextFlow(filePath: String): Flow<Pair<Int, String>> = flow {
+        val cached = textExtractMutex.withLock { pageTextCache[filePath] }
+        if (cached != null) {
+            cached.forEachIndexed { idx, txt -> emit((idx + 1) to txt) }
+            return@flow
         }
+        val file = File(filePath)
+        if (!file.exists()) return@flow
+        val pwd = passwordCache[filePath]
+        val collected = mutableListOf<String>()
+        val doc = runCatching {
+            if (pwd != null) {
+                Loader.loadPDF(file, pwd)
+            } else {
+                Loader.loadPDF(file)
+            }
+        }.getOrNull() ?: return@flow
+
+        doc.use {
+            val stripper = PDFTextStripper()
+            for (pageNum in 1..it.numberOfPages) {
+                stripper.startPage = pageNum
+                stripper.endPage = pageNum
+                val text = runCatching { stripper.getText(it) ?: "" }.getOrDefault("")
+                collected.add(text)
+                emit(pageNum to text)
+            }
+        }
+        textExtractMutex.withLock { pageTextCache[filePath] = collected }
+    }.flowOn(Dispatchers.IO)
+
+    suspend fun extractPagesText(filePath: String): List<String> = withContext(Dispatchers.IO) {
+        textExtractMutex.withLock { pageTextCache[filePath] }?.let { return@withContext it }
+        val result = mutableListOf<String>()
+        extractPagesTextFlow(filePath).collect { (_, text) -> result.add(text) }
+        result
     }
 
     suspend fun extractOutline(filePath: String): List<PdfTocItem> = withContext(Dispatchers.IO) {
-        renderMutex.withLock {
+        docMutex(filePath).withLock {
             runCatching {
-                val doc = obtainDocument(filePath) ?: return@withLock emptyList()
+                val doc = obtainEntry(filePath)?.doc ?: return@withLock emptyList()
                 val outline = doc.documentCatalog?.documentOutline ?: return@withLock emptyList()
                 val items = mutableListOf<PdfTocItem>()
                 fun walk(node: PDOutlineItem?, level: Int) {
@@ -243,16 +319,88 @@ object DesktopPdfRenderer {
 
     suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float = 150f): ImageBitmap? =
         withContext(Dispatchers.IO) {
-            val key = "$filePath#$pageIndexZeroBased@${dpi.toInt()}"
-            renderMutex.withLock {
-                pageCache[key]?.let { return@withLock it }
+            val bucket = bucketDpi(dpi)
+            val key = "$filePath#$pageIndexZeroBased@$bucket"
+            cacheMutex.withLock { pageCache[key] }?.let { return@withContext it }
+            docMutex(filePath).withLock {
+                cacheMutex.withLock { pageCache[key] }?.let { return@withLock it }
                 runCatching {
-                    val doc = obtainDocument(filePath) ?: return@withLock null
-                    if (pageIndexZeroBased !in 0 until doc.numberOfPages) return@withLock null
-                    val renderer = PDFRenderer(doc)
-                    val buffered = renderer.renderImageWithDPI(pageIndexZeroBased, dpi, ImageType.RGB)
-                    buffered.toComposeImageBitmap().also { putPageCache(key, it) }
+                    val entry = obtainEntry(filePath) ?: return@withLock null
+                    if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock null
+                    val buffered = entry.renderer.renderImageWithDPI(pageIndexZeroBased, bucket.toFloat(), ImageType.RGB)
+                    buffered.toComposeImageBitmap().also { bmp ->
+                        cacheMutex.withLock { putPageCache(key, bmp) }
+                    }
                 }.getOrNull()
+            }
+        }
+
+    suspend fun renderRegion(
+        filePath: String,
+        pageIndexZeroBased: Int,
+        normLeft: Float,
+        normTop: Float,
+        normRight: Float,
+        normBottom: Float,
+        targetWidthPx: Int
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
+        val l = normLeft.coerceIn(0f, 0.95f)
+        val t = normTop.coerceIn(0f, 0.95f)
+        val ri = normRight.coerceIn(l + 0.05f, 1f)
+        val b = normBottom.coerceIn(t + 0.05f, 1f)
+        val outW = targetWidthPx.coerceIn(256, 2560)
+        val key = "$filePath#tile#$pageIndexZeroBased#${(l * 1000).toInt()}_${(t * 1000).toInt()}_${(ri * 1000).toInt()}_${(b * 1000).toInt()}@$outW"
+        cacheMutex.withLock { tileCache[key] }?.let { return@withContext it }
+
+        docMutex(filePath).withLock {
+            cacheMutex.withLock { tileCache[key] }?.let { return@withLock it }
+            runCatching {
+                val entry = obtainEntry(filePath) ?: return@withLock null
+                if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock null
+                val page = entry.doc.getPage(pageIndexZeroBased)
+                val box = page.cropBox ?: page.mediaBox
+                val rot = page.rotation
+                val pageW = if (rot == 90 || rot == 270) box.height else box.width
+                val pageH = if (rot == 90 || rot == 270) box.width else box.height
+                if (pageW <= 0f || pageH <= 0f) return@withLock null
+
+                val scale = outW / (pageW * (ri - l)).coerceAtLeast(1f)
+                val outH = (pageH * (b - t) * scale).toInt().coerceIn(256, 2560)
+                val image = BufferedImage(outW, outH, BufferedImage.TYPE_INT_RGB)
+                val g = image.createGraphics()
+                try {
+                    g.color = java.awt.Color.WHITE
+                    g.fillRect(0, 0, outW, outH)
+                    g.translate((-l * pageW * scale).toDouble(), (-t * pageH * scale).toDouble())
+                    entry.renderer.renderPageToGraphics(pageIndexZeroBased, g, scale)
+                } finally {
+                    g.dispose()
+                }
+                image.toComposeImageBitmap().also { bmp ->
+                    cacheMutex.withLock { putTileCache(key, bmp) }
+                }
+            }.getOrNull()
+        }
+    }
+
+    suspend fun detectPageCrop(filePath: String, pageIndexZeroBased: Int): NormalizedCropRect =
+        withContext(Dispatchers.IO) {
+            docMutex(filePath).withLock {
+                runCatching {
+                    val entry = obtainEntry(filePath) ?: return@withLock NormalizedCropRect()
+                    if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock NormalizedCropRect()
+                    val buffered = entry.renderer.renderImageWithDPI(pageIndexZeroBased, 36f, ImageType.GRAY)
+                    val w = buffered.width
+                    val h = buffered.height
+                    val luma = ByteArray(w * h)
+                    var idx = 0
+                    for (y in 0 until h) {
+                        for (x in 0 until w) {
+                            luma[idx++] = (buffered.getRGB(x, y) and 0xFF).toByte()
+                        }
+                    }
+                    AutoCropDetector.detectContentBounds(luma, w, h)
+                }.getOrDefault(NormalizedCropRect())
             }
         }
 }

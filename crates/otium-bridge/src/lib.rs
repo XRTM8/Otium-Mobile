@@ -21,14 +21,17 @@ pub fn bridge_find_arabic_matches(text: String, query: String) -> Vec<ArabicMatc
         return Vec::new();
     }
 
-    let utf8_matches = if trimmed.chars().any(char::is_whitespace) {
-        otium_core::search::find_arabic_matches(&text, trimmed)
-    } else {
+    let utf8_matches = {
         let stemmed = otium_core::search::find_arabic_stemmed_matches(&text, trimmed);
-        if stemmed.is_empty() {
-            otium_core::search::find_arabic_matches(&text, trimmed)
-        } else {
+        if !stemmed.is_empty() {
             stemmed
+        } else {
+            let exact = otium_core::search::find_arabic_matches(&text, trimmed);
+            if !exact.is_empty() || trimmed.chars().any(char::is_whitespace) {
+                exact
+            } else {
+                otium_core::search::find_arabic_fuzzy_matches(&text, trimmed, 1)
+            }
         }
     };
 
@@ -58,7 +61,7 @@ pub fn bridge_find_arabic_matches(text: String, query: String) -> Vec<ArabicMatc
         .collect()
 }
 
-use std::ffi::CStr;
+use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 
 #[no_mangle]
@@ -73,6 +76,45 @@ pub extern "C" fn otium_count_arabic_matches(text_ptr: *const c_char, query_ptr:
         count.min(i32::MAX as usize) as i32
     })
     .unwrap_or(0)
+}
+
+#[no_mangle]
+pub extern "C" fn otium_find_arabic_matches_json(
+    text_ptr: *const c_char,
+    query_ptr: *const c_char,
+) -> *mut c_char {
+    std::panic::catch_unwind(|| {
+        if text_ptr.is_null() || query_ptr.is_null() {
+            return CString::new("[]").unwrap().into_raw();
+        }
+        let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned();
+        let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy().into_owned();
+        let matches = bridge_find_arabic_matches(text, query);
+        let mut json = String::with_capacity(matches.len() * 14 + 2);
+        json.push('[');
+        for (i, m) in matches.iter().enumerate() {
+            if i > 0 {
+                json.push(',');
+            }
+            json.push('[');
+            json.push_str(&m.start_offset.to_string());
+            json.push(',');
+            json.push_str(&m.end_offset.to_string());
+            json.push(']');
+        }
+        json.push(']');
+        CString::new(json).unwrap_or_else(|_| CString::new("[]").unwrap()).into_raw()
+    })
+    .unwrap_or_else(|_| CString::new("[]").unwrap().into_raw())
+}
+
+#[no_mangle]
+pub extern "C" fn otium_free_string(ptr: *mut c_char) {
+    if !ptr.is_null() {
+        unsafe {
+            let _ = CString::from_raw(ptr);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -107,5 +149,15 @@ mod tests {
         let utf16: Vec<u16> = text.encode_utf16().collect();
         let slice = String::from_utf16(&utf16[matches[0].start_offset as usize..matches[0].end_offset as usize]).unwrap();
         assert_eq!(slice, "الكِتَابِ المُفِيدِ");
+    }
+
+    #[test]
+    fn test_bridge_fuzzy_ocr_fallback() {
+        let text = "قرأت في المخوطه القديمة اليوم".to_string();
+        let matches = bridge_find_arabic_matches(text.clone(), "مخطوطة".to_string());
+        assert_eq!(matches.len(), 1);
+        let utf16: Vec<u16> = text.encode_utf16().collect();
+        let slice = String::from_utf16(&utf16[matches[0].start_offset as usize..matches[0].end_offset as usize]).unwrap();
+        assert_eq!(slice, "المخوطه");
     }
 }

@@ -32,8 +32,14 @@ import com.otium.desktop.model.DesktopViewLayout
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.model.ZoomFitMode
 import com.otium.desktop.reader.components.*
+import com.otium.desktop.store.DesktopBackupManager
+import com.otium.shared.core.PageJumpHistory
 import com.otium.shared.protocol.BeamPoint
+import kotlinx.coroutines.launch
 import java.awt.Cursor
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -73,6 +79,8 @@ fun DesktopReaderScreen(
     onSecondaryToggleBookmark: (String, Int) -> Unit = { _, _ -> },
     onSecondaryAddNote: (String, Int, String) -> Unit = { _, _, _ -> },
     onSecondaryAddHighlights: (String, List<DesktopHighlight>) -> Unit = { _, _ -> },
+    autoCropMargins: Boolean = false,
+    onToggleAutoCrop: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (document == null) {
@@ -99,10 +107,59 @@ fun DesktopReaderScreen(
     var noteTargetPage by remember(document.id) { mutableStateOf(document.lastPage) }
     var hoverTopEdge by remember { mutableStateOf(false) }
     var isSplitView by remember { mutableStateOf(false) }
+    var peekPage by remember(document.id) { mutableStateOf<Int?>(null) }
     val secondaryDoc = remember(openDocuments, document.id) { openDocuments.firstOrNull { it.id != document.id } }
     var splitPage by remember(secondaryDoc?.id) { mutableStateOf(secondaryDoc?.lastPage ?: 1) }
     LaunchedEffect(secondaryDoc) {
         if (secondaryDoc == null && isSplitView) isSplitView = false
+    }
+
+    val scope = rememberCoroutineScope()
+    val jumpHistory = remember(document.id) { PageJumpHistory() }
+    val sessionTracker = remember(document.id) {
+        com.otium.shared.core.ReadingSessionTracker(document.totalPages, document.lastPage)
+    }
+    var readingMinutesLeft by remember(document.id) { mutableStateOf<Int?>(null) }
+    var jumpHistoryVersion by remember(document.id) { mutableIntStateOf(0) }
+
+    LaunchedEffect(document.id, document.lastPage) {
+        sessionTracker.onPageVisited(document.lastPage, System.currentTimeMillis())
+        readingMinutesLeft = sessionTracker.snapshot(document.lastPage).estimatedMinutesLeft
+    }
+
+    fun jumpToPage(target: Int) {
+        val clamped = target.coerceIn(1, document.totalPages.coerceAtLeast(1))
+        if (clamped != document.lastPage) {
+            jumpHistory.recordJump(document.lastPage, clamped)
+            jumpHistoryVersion++
+            onPageChange(clamped)
+        }
+    }
+
+    fun jumpBack() {
+        jumpHistory.goBack(document.lastPage)?.let { target ->
+            jumpHistoryVersion++
+            onPageChange(target)
+        }
+    }
+
+    fun jumpForward() {
+        jumpHistory.goForward(document.lastPage)?.let { target ->
+            jumpHistoryVersion++
+            onPageChange(target)
+        }
+    }
+
+    fun exportMarkdownDialog() {
+        val dialog = FileDialog(null as Frame?, if (strings.isArabic) "تصدير الملاحظات Markdown" else "Export Markdown", FileDialog.SAVE)
+        dialog.file = "${document.title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_")}_notes.md"
+        dialog.isVisible = true
+        val dir = dialog.directory ?: return
+        val fileName = dialog.file ?: return
+        val target = File(dir, if (fileName.endsWith(".md", ignoreCase = true)) fileName else "$fileName.md")
+        scope.launch {
+            DesktopBackupManager.exportDocumentMarkdown(target, document)
+        }
     }
 
     val density = LocalDensity.current
@@ -145,12 +202,18 @@ fun DesktopReaderScreen(
                     showNoteDialog = true
                 },
                 onPrintDocument = onPrintDocument,
-                onEnterFocusMode = onToggleFocusMode
+                onEnterFocusMode = onToggleFocusMode,
+                canJumpBack = jumpHistoryVersion >= 0 && jumpHistory.canGoBack,
+                canJumpForward = jumpHistoryVersion >= 0 && jumpHistory.canGoForward,
+                onJumpBack = ::jumpBack,
+                onJumpForward = ::jumpForward,
+                autoCropMargins = autoCropMargins,
+                onToggleAutoCrop = onToggleAutoCrop
             )
         }
 
         AnimatedVisibility(visible = showSearchBar && !isFocusMode) {
-            PdfSearchBar(filePath = document.filePath, strings = strings, onJumpToPage = onPageChange, onClose = { onShowSearchBar(false) })
+            PdfSearchBar(filePath = document.filePath, strings = strings, onJumpToPage = ::jumpToPage, onClose = { onShowSearchBar(false) })
         }
 
         Box(
@@ -176,9 +239,11 @@ fun DesktopReaderScreen(
                             highlights = document.highlights,
                             sidebarWidth = inspectorWidthDp.dp,
                             strings = strings,
-                            onSelectPage = onPageChange,
+                            onSelectPage = ::jumpToPage,
                             onDeleteNote = onDeleteNote,
-                            onDeleteHighlight = onDeleteHighlight
+                            onDeleteHighlight = onDeleteHighlight,
+                            onExportMarkdown = ::exportMarkdownDialog,
+                            onPeekPage = { p -> peekPage = p }
                         )
                         Box(
                             modifier = Modifier
@@ -209,6 +274,7 @@ fun DesktopReaderScreen(
                     highlights = document.highlights,
                     laserPoint = laserPoint,
                     strings = strings,
+                    autoCropMargins = autoCropMargins,
                     onVisiblePageChange = onPageChange,
                     onZoomChange = onZoomChange,
                     onFitModeChange = onFitModeChange,
@@ -261,6 +327,24 @@ fun DesktopReaderScreen(
                 }
             }
 
+            val activePeek = peekPage
+            if (activePeek != null && !isFocusMode) {
+                PdfPagePeekCard(
+                    filePath = document.filePath,
+                    peekPage = activePeek,
+                    totalPages = document.totalPages,
+                    colorFilter = null,
+                    strings = strings,
+                    onStepPage = { peekPage = it.coerceIn(1, document.totalPages.coerceAtLeast(1)) },
+                    onJumpToPeekPage = { target ->
+                        peekPage = null
+                        jumpToPage(target)
+                    },
+                    onDismiss = { peekPage = null },
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)
+                )
+            }
+
             androidx.compose.animation.AnimatedVisibility(
                 visible = isFocusMode && hoverTopEdge,
                 enter = fadeIn(),
@@ -292,13 +376,14 @@ fun DesktopReaderScreen(
                 onZoomIn = { onZoomChange((zoomScale + 0.15f).coerceAtMost(2.5f)) },
                 onZoomOut = { onZoomChange((zoomScale - 0.15f).coerceAtLeast(0.5f)) },
                 onResetZoom = { onFitModeChange(ZoomFitMode.FIT_WIDTH) },
-                onSelectFitMode = onFitModeChange
+                onSelectFitMode = onFitModeChange,
+                estimatedMinutesLeft = readingMinutesLeft
             )
         }
     }
 
     if (showJumpDialog) {
-        PdfJumpDialog(currentPage = document.lastPage, totalPages = document.totalPages, strings = strings, onDismiss = { onShowJumpDialog(false) }, onJump = { page -> onPageChange(page); onShowJumpDialog(false) })
+        PdfJumpDialog(currentPage = document.lastPage, totalPages = document.totalPages, strings = strings, onDismiss = { onShowJumpDialog(false) }, onJump = { page -> jumpToPage(page); onShowJumpDialog(false) })
     }
     if (showPageTextDialog) {
         PdfPageTextDialog(filePath = pageTextTargetDoc.filePath, pageNumber = pageTextTargetPage, strings = strings, onDismiss = { showPageTextDialog = false })

@@ -96,53 +96,53 @@ object BeamCodec {
     }
 
     fun decode(raw: String): BeamMessage? {
-        val type = extractString(raw, "type") ?: return null
+        val obj = MiniJsonParser.parseObject(raw) ?: return null
+        val type = obj.string("type") ?: return null
         return when (type) {
             "hello" -> BeamMessage.SessionHello(
-                deviceName = extractString(raw, "deviceName") ?: "Unknown",
-                protocolVersion = extractInt(raw, "protocolVersion") ?: BEAM_PROTOCOL_VERSION
+                deviceName = obj.string("deviceName") ?: "Unknown",
+                protocolVersion = obj.int("protocolVersion") ?: BEAM_PROTOCOL_VERSION
             )
             "page" -> BeamMessage.PageSync(
-                page = extractInt(raw, "page") ?: return null
+                page = obj.int("page") ?: return null
             )
             "laser" -> BeamMessage.LaserMove(
-                x = extractFloat(raw, "x") ?: 0f,
-                y = extractFloat(raw, "y") ?: 0f,
-                active = extractBool(raw, "active") ?: false
+                x = obj.float("x") ?: 0f,
+                y = obj.float("y") ?: 0f,
+                active = obj.bool("active") ?: false
             )
             "stroke_undo" -> BeamMessage.StrokeUndo(
-                page = extractInt(raw, "page") ?: 1
+                page = obj.int("page") ?: 1
             )
             "stroke_clear" -> BeamMessage.ClearStrokes
             "doc_sync" -> {
-                val title = extractString(raw, "title") ?: return null
-                val lastPage = extractInt(raw, "lastPage") ?: 1
-                val arrMatch = Regex(""""bookmarks"\s*:\s*\[(.*?)]""").find(raw)?.groupValues?.getOrNull(1).orEmpty()
-                val bms = arrMatch.split(",").mapNotNull { it.trim().toIntOrNull() }
-                val updatedAt = extractLong(raw, "updatedAtEpochMs") ?: 0L
+                val title = obj.string("title") ?: return null
+                val lastPage = obj.int("lastPage") ?: 1
+                val bms = obj.intList("bookmarks")
+                val updatedAt = obj.long("updatedAtEpochMs") ?: 0L
                 BeamMessage.DocumentProgressSync(title, lastPage, bms, updatedAt)
             }
             "stroke_add" -> {
-                val id = extractString(raw, "id") ?: return null
-                val page = extractInt(raw, "page") ?: 1
-                val color = extractString(raw, "colorHex") ?: "#B91C47"
-                val width = extractFloat(raw, "width") ?: 3f
-                val pts = extractPoints(raw)
+                val id = obj.string("id") ?: return null
+                val page = obj.int("page") ?: 1
+                val color = obj.string("colorHex") ?: "#B91C47"
+                val width = obj.float("width") ?: 3f
+                val pts = obj.pointList("points")
                 BeamMessage.StrokeAdd(id, page, color, width, pts)
             }
             "file_offer" -> {
-                val docId = extractString(raw, "docId") ?: return null
-                val title = extractString(raw, "title") ?: "document"
-                val size = extractLong(raw, "fileSize") ?: 0L
-                val lastPage = extractInt(raw, "lastPage") ?: 1
+                val docId = obj.string("docId") ?: return null
+                val title = obj.string("title") ?: "document"
+                val size = obj.long("fileSize") ?: 0L
+                val lastPage = obj.int("lastPage") ?: 1
                 BeamMessage.FileOffer(docId, title, size, lastPage)
             }
             "hl_sync" -> {
-                val title = extractString(raw, "title") ?: return null
-                val page = extractInt(raw, "page") ?: 1
-                val text = extractString(raw, "text") ?: ""
-                val colorHex = extractString(raw, "colorHex") ?: "#FFD54F"
-                val note = extractString(raw, "note") ?: ""
+                val title = obj.string("title") ?: return null
+                val page = obj.int("page") ?: 1
+                val text = obj.string("text") ?: ""
+                val colorHex = obj.string("colorHex") ?: "#FFD54F"
+                val note = obj.string("note") ?: ""
                 BeamMessage.HighlightSync(title, page, text, colorHex, note)
             }
             else -> null
@@ -154,6 +154,8 @@ object BeamCodec {
             when (ch) {
                 '\\' -> append("\\\\")
                 '"' -> append("\\\"")
+                '\b' -> append("\\b")
+                '\u000C' -> append("\\f")
                 '\n' -> append("\\n")
                 '\r' -> append("\\r")
                 '\t' -> append("\\t")
@@ -161,77 +163,184 @@ object BeamCodec {
             }
         }
     }
+}
 
-    private fun unescape(s: String): String = buildString(s.length) {
-        var i = 0
-        while (i < s.length) {
-            val ch = s[i]
-            if (ch == '\\' && i + 1 < s.length) {
-                when (s[i + 1]) {
-                    '\\' -> { append('\\'); i += 2 }
-                    '"' -> { append('"'); i += 2 }
-                    '/' -> { append('/'); i += 2 }
-                    'b' -> { append('\b'); i += 2 }
-                    'f' -> { append('\u000C'); i += 2 }
-                    'n' -> { append('\n'); i += 2 }
-                    'r' -> { append('\r'); i += 2 }
-                    't' -> { append('\t'); i += 2 }
-                    'u' -> {
-                        if (i + 5 < s.length) {
-                            val hex = s.substring(i + 2, i + 6).toIntOrNull(16)
-                            if (hex != null) {
-                                append(hex.toChar())
-                                i += 6
-                            } else {
-                                append(ch); i++
-                            }
-                        } else {
-                            append(ch); i++
-                        }
-                    }
-                    else -> { append(ch); i++ }
-                }
-            } else {
-                append(ch)
-                i++
-            }
+private class JsonObj(private val map: Map<String, Any?>) {
+    fun string(key: String): String? = map[key] as? String
+    fun int(key: String): Int? = when (val v = map[key]) {
+        is Number -> v.toInt()
+        is String -> v.toIntOrNull()
+        else -> null
+    }
+    fun long(key: String): Long? = when (val v = map[key]) {
+        is Number -> v.toLong()
+        is String -> v.toLongOrNull()
+        else -> null
+    }
+    fun float(key: String): Float? = when (val v = map[key]) {
+        is Number -> v.toFloat()
+        is String -> v.toFloatOrNull()
+        else -> null
+    }
+    fun bool(key: String): Boolean? = map[key] as? Boolean
+    fun intList(key: String): List<Int> {
+        val list = map[key] as? List<*> ?: return emptyList()
+        return list.mapNotNull { (it as? Number)?.toInt() }
+    }
+    fun pointList(key: String): List<BeamPoint> {
+        val list = map[key] as? List<*> ?: return emptyList()
+        return list.mapNotNull { entry ->
+            val pair = entry as? List<*> ?: return@mapNotNull null
+            if (pair.size < 2) return@mapNotNull null
+            val x = (pair[0] as? Number)?.toFloat() ?: return@mapNotNull null
+            val y = (pair[1] as? Number)?.toFloat() ?: return@mapNotNull null
+            BeamPoint(x, y)
         }
     }
+}
 
-    private fun extractString(json: String, key: String): String? {
-        val regex = Regex(""""$key"\s*:\s*"((?:[^"\\]|\\.)*)"""")
-        return regex.find(json)?.groupValues?.getOrNull(1)?.let(::unescape)
+private class MiniJsonParser(private val src: String) {
+    private var pos = 0
+
+    companion object {
+        fun parseObject(input: String): JsonObj? = runCatching {
+            val parser = MiniJsonParser(input)
+            parser.skipWs()
+            if (parser.peek() != '{') return null
+            val map = parser.readObject()
+            parser.skipWs()
+            if (parser.pos != parser.src.length) return null
+            JsonObj(map)
+        }.getOrNull()
     }
 
-    private fun extractInt(json: String, key: String): Int? {
-        val regex = Regex(""""$key"\s*:\s*(-?\d+)""")
-        return regex.find(json)?.groupValues?.getOrNull(1)?.toIntOrNull()
+    private fun peek(): Char? = if (pos < src.length) src[pos] else null
+
+    private fun skipWs() {
+        while (pos < src.length && src[pos].isWhitespace()) pos++
     }
 
-    private fun extractLong(json: String, key: String): Long? {
-        val regex = Regex(""""$key"\s*:\s*(-?\d+)""")
-        return regex.find(json)?.groupValues?.getOrNull(1)?.toLongOrNull()
+    private fun readObject(): Map<String, Any?> {
+        val result = LinkedHashMap<String, Any?>()
+        pos++ // '{'
+        skipWs()
+        if (peek() == '}') {
+            pos++
+            return result
+        }
+        while (pos < src.length) {
+            skipWs()
+            if (peek() != '"') error("Expected string key at $pos")
+            val key = readString()
+            skipWs()
+            if (peek() != ':') error("Expected ':' at $pos")
+            pos++
+            skipWs()
+            result[key] = readValue()
+            skipWs()
+            when (peek()) {
+                ',' -> pos++
+                '}' -> {
+                    pos++
+                    return result
+                }
+                else -> error("Expected ',' or '}' at $pos")
+            }
+        }
+        error("Unterminated object")
     }
 
-    private fun extractFloat(json: String, key: String): Float? {
-        val regex = Regex(""""$key"\s*:\s*(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)""")
-        return regex.find(json)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+    private fun readArray(): List<Any?> {
+        val list = ArrayList<Any?>()
+        pos++ // '['
+        skipWs()
+        if (peek() == ']') {
+            pos++
+            return list
+        }
+        while (pos < src.length) {
+            skipWs()
+            list.add(readValue())
+            skipWs()
+            when (peek()) {
+                ',' -> pos++
+                ']' -> {
+                    pos++
+                    return list
+                }
+                else -> error("Expected ',' or ']' at $pos")
+            }
+        }
+        error("Unterminated array")
     }
 
-    private fun extractBool(json: String, key: String): Boolean? {
-        val regex = Regex(""""$key"\s*:\s*(true|false)""")
-        return regex.find(json)?.groupValues?.getOrNull(1)?.toBooleanStrictOrNull()
+    private fun readValue(): Any? = when (val ch = peek()) {
+        '"' -> readString()
+        '{' -> readObject()
+        '[' -> readArray()
+        't' -> {
+            if (src.startsWith("true", pos)) { pos += 4; true } else error("Invalid token at $pos")
+        }
+        'f' -> {
+            if (src.startsWith("false", pos)) { pos += 5; false } else error("Invalid token at $pos")
+        }
+        'n' -> {
+            if (src.startsWith("null", pos)) { pos += 4; null } else error("Invalid token at $pos")
+        }
+        '-', in '0'..'9' -> readNumber()
+        else -> error("Unexpected char '$ch' at $pos")
     }
 
-    private fun extractPoints(json: String): List<BeamPoint> {
-        val num = """-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?"""
-        val arrMatch = Regex(""""points"\s*:\s*\[((?:\s*\[\s*$num\s*,\s*$num\s*]\s*,?)*)]""")
-            .find(json)?.groupValues?.getOrNull(1) ?: return emptyList()
-        val pairRegex = Regex("""\[\s*($num)\s*,\s*($num)\s*]""")
-        return pairRegex.findAll(arrMatch).mapNotNull { m ->
-            val x = m.groupValues[1].toFloatOrNull()
-            val y = m.groupValues[2].toFloatOrNull()
-            if (x != null && y != null) BeamPoint(x, y) else null
-        }.toList()
+    private fun readString(): String {
+        pos++ // '"'
+        val sb = StringBuilder()
+        while (pos < src.length) {
+            val ch = src[pos++]
+            when (ch) {
+                '"' -> return sb.toString()
+                '\\' -> {
+                    if (pos >= src.length) error("Unterminated escape")
+                    when (val esc = src[pos++]) {
+                        '"' -> sb.append('"')
+                        '\\' -> sb.append('\\')
+                        '/' -> sb.append('/')
+                        'b' -> sb.append('\b')
+                        'f' -> sb.append('\u000C')
+                        'n' -> sb.append('\n')
+                        'r' -> sb.append('\r')
+                        't' -> sb.append('\t')
+                        'u' -> {
+                            if (pos + 4 > src.length) error("Invalid unicode escape")
+                            val hex = src.substring(pos, pos + 4).toInt(16)
+                            sb.append(hex.toChar())
+                            pos += 4
+                        }
+                        else -> error("Invalid escape '\\$esc'")
+                    }
+                }
+                else -> sb.append(ch)
+            }
+        }
+        error("Unterminated string")
+    }
+
+    private fun readNumber(): Number {
+        val start = pos
+        if (peek() == '-') pos++
+        while (pos < src.length && src[pos] in '0'..'9') pos++
+        var isFloat = false
+        if (peek() == '.') {
+            isFloat = true
+            pos++
+            while (pos < src.length && src[pos] in '0'..'9') pos++
+        }
+        if (peek() == 'e' || peek() == 'E') {
+            isFloat = true
+            pos++
+            if (peek() == '+' || peek() == '-') pos++
+            while (pos < src.length && src[pos] in '0'..'9') pos++
+        }
+        val token = src.substring(start, pos)
+        return if (isFloat) token.toDouble() else token.toLong()
     }
 }

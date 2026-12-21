@@ -6,6 +6,7 @@ import com.otium.lab.library.util.DocumentExporter
 import com.otium.shared.protocol.BEAM_PROTOCOL_VERSION
 import com.otium.shared.protocol.BeamCodec
 import com.otium.shared.protocol.BeamMessage
+import com.otium.shared.protocol.BeamSecurity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,11 +59,49 @@ class BeamClient {
 
     private var socket: WebSocket? = null
 
+    private var activeFingerprint: String = ""
+
+    private fun buildClient(fingerprintSha256: String): OkHttpClient {
+        val builder = OkHttpClient.Builder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+        if (fingerprintSha256.length == 64) {
+            val trustManager = object : javax.net.ssl.X509TrustManager {
+                override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+                override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
+                    val leaf = chain.firstOrNull()
+                        ?: throw java.security.cert.CertificateException("Empty server certificate chain")
+                    val actualFp = MessageDigest.getInstance("SHA-256")
+                        .digest(leaf.encoded)
+                        .joinToString("") { "%02x".format(it) }
+                    if (!BeamSecurity.matchesFingerprint(fingerprintSha256, actualFp)) {
+                        throw java.security.cert.CertificateException("Beam TLS fingerprint mismatch")
+                    }
+                }
+                override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+            }
+            val sslContext = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+                init(null, arrayOf<javax.net.ssl.TrustManager>(trustManager), java.security.SecureRandom())
+            }
+            builder.sslSocketFactory(sslContext.socketFactory, trustManager)
+            builder.hostnameVerifier { _, _ -> true }
+        }
+        return builder.build()
+    }
+
     fun connect(beamUri: String, deviceName: String = "Otium Android") {
         disconnect()
-        val wsUrl = beamUri.replace("otium-beam://", "ws://")
+        val parsed = BeamSecurity.parseBeamUri(beamUri)
+        val fp = parsed?.certFingerprintSha256.orEmpty()
+        activeFingerprint = fp
+        val isTls = fp.length == 64 || beamUri.startsWith("otium-beams://", ignoreCase = true)
+        val wsUrl = beamUri
+            .replace(Regex("^otium-beams://", RegexOption.IGNORE_CASE), "wss://")
+            .replace(Regex("^otium-beam://", RegexOption.IGNORE_CASE), if (isTls) "wss://" else "ws://")
         val request = Request.Builder().url(wsUrl).build()
-        socket = client.newWebSocket(request, object : WebSocketListener() {
+        val wsClient = if (isTls && fp.length == 64) buildClient(fp) else client
+        socket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _connected.value = true
                 webSocket.send(BeamCodec.encode(BeamMessage.SessionHello(deviceName, BEAM_PROTOCOL_VERSION)))
@@ -185,8 +224,11 @@ class BeamClient {
                 }
             }
 
+            val fp = activeFingerprint
+            val scheme = if (fp.length == 64) "https" else "http"
+            val httpClient = if (fp.length == 64) buildClient(fp) else client
             val req = Request.Builder()
-                .url("http://$ip:$port/beam/upload")
+                .url("$scheme://$ip:$port/beam/upload")
                 .header("X-Beam-Pin", pin.trim())
                 .header("X-File-Name", encodedName)
                 .header("X-File-Sha256", sha256)
@@ -194,7 +236,7 @@ class BeamClient {
                 .post(body)
                 .build()
 
-            client.newCall(req).execute().use { resp ->
+            httpClient.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
                     _transferState.value = BeamTransferState.Success(safeName)
                     true
@@ -222,12 +264,15 @@ class BeamClient {
     ): File? = withContext(Dispatchers.IO) {
         runCatching {
             val encodedId = URLEncoder.encode(offer.docId, "UTF-8")
+            val fp = activeFingerprint
+            val scheme = if (fp.length == 64) "https" else "http"
+            val httpClient = if (fp.length == 64) buildClient(fp) else client
             val req = Request.Builder()
-                .url("http://$ip:$port/beam/download?docId=$encodedId")
+                .url("$scheme://$ip:$port/beam/download?docId=$encodedId")
                 .header("X-Beam-Pin", pin.trim())
                 .get()
                 .build()
-            client.newCall(req).execute().use { resp ->
+            httpClient.newCall(req).execute().use { resp ->
                 if (!resp.isSuccessful) return@withContext null
                 val body = resp.body ?: return@withContext null
                 val outDir = File(context.filesDir, "imported").apply { mkdirs() }

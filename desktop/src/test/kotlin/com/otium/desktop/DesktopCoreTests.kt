@@ -12,6 +12,7 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream
 import org.apache.pdfbox.pdmodel.encryption.AccessPermission
 import org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy
 import org.apache.pdfbox.pdmodel.font.PDType1Font
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts
 import com.otium.desktop.store.DesktopBackupManager
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.update.DesktopUpdateManager
@@ -156,7 +157,7 @@ class DesktopCoreTests {
                 doc.addPage(page)
                 PDPageContentStream(doc, page).use { cs ->
                     cs.beginText()
-                    cs.setFont(PDType1Font.HELVETICA, 14f)
+                    cs.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 14f)
                     cs.newLineAtOffset(72f, 700f)
                     cs.showText("Hello Otium Desktop Reader")
                     cs.endText()
@@ -211,7 +212,7 @@ class DesktopCoreTests {
             host.incomingFiles.collect { receivedFile = it }
         }
         try {
-            host.start(preferredPort = 0)
+            host.start(preferredPort = 0, enableTls = false)
             var waitMs = 0
             while (!host.status.value.running && waitMs < 3000) {
                 kotlinx.coroutines.delay(50)
@@ -330,7 +331,7 @@ class DesktopCoreTests {
         val host = com.otium.desktop.beam.DesktopBeamHost(scope)
         val tempPdf = File.createTempFile("otium_offer_", ".pdf").apply { writeText("%PDF-1.4\noffer\n") }
         try {
-            host.start(preferredPort = 0)
+            host.start(preferredPort = 0, enableTls = false)
             var waitMs = 0
             while (!host.status.value.running && waitMs < 3000) {
                 kotlinx.coroutines.delay(50)
@@ -417,7 +418,7 @@ class DesktopCoreTests {
                 doc.addPage(page)
                 org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page).use { cs ->
                     cs.beginText()
-                    cs.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 12f)
+                    cs.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f)
                     cs.newLineAtOffset(50f, 700f)
                     cs.showText("Otium Render Cache Test")
                     cs.endText()
@@ -431,9 +432,334 @@ class DesktopCoreTests {
             val bmp = DesktopPdfRenderer.renderPage(pdfFile.absolutePath, 0, dpi = 72f)
             assertNotNull(bmp)
             assertTrue(bmp!!.width > 0 && bmp.height > 0)
+
+            val tile = DesktopPdfRenderer.renderRegion(pdfFile.absolutePath, 0, 0f, 0f, 0.5f, 0.5f, 512)
+            assertNotNull(tile)
+            assertTrue(tile!!.width == 512 && tile.height >= 256)
         } finally {
             DesktopPdfRenderer.evictDocument(pdfFile.absolutePath)
             pdfFile.delete()
+        }
+    }
+
+    @Test
+    fun multiWordArabicStemmedSearchAndStreamingWork() = runBlocking<Unit> {
+        val text = "اشتريت الكِتَابَ الجديد وقرأت في كِتَابِهِم المُفِيدِ مساءً"
+        val matches = com.otium.shared.core.SharedArabicSearchMatcher.findArabicStemmedOrExactMatches(text, "الكتاب المفيد")
+        assertEquals(1, matches.size)
+        val matchedSlice = text.substring(matches.first().startOffset, matches.first().endOffset)
+        assertTrue(matchedSlice.contains("كِتَابِهِم") && matchedSlice.contains("المُفِيدِ"))
+
+        val pdfFile = File.createTempFile("otium_stream_", ".pdf")
+        try {
+            PDDocument().use { doc ->
+                val p1 = PDPage()
+                doc.addPage(p1)
+                PDPageContentStream(doc, p1).use { cs ->
+                    cs.beginText()
+                    cs.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f)
+                    cs.newLineAtOffset(50f, 700f)
+                    cs.showText("First page alpha token")
+                    cs.endText()
+                }
+                val p2 = PDPage()
+                doc.addPage(p2)
+                PDPageContentStream(doc, p2).use { cs ->
+                    cs.beginText()
+                    cs.setFont(PDType1Font(Standard14Fonts.FontName.HELVETICA), 12f)
+                    cs.newLineAtOffset(50f, 700f)
+                    cs.showText("Second page alpha token")
+                    cs.endText()
+                }
+                doc.save(pdfFile)
+            }
+            val streamed = mutableListOf<com.otium.desktop.pdf.PdfSearchHit>()
+            OtiumNativeSearch.searchDocumentStream(pdfFile.absolutePath, "alpha").collect { streamed.add(it) }
+            assertEquals(2, streamed.size)
+            assertEquals(listOf(1, 2), streamed.map { it.pageNumber })
+        } finally {
+            DesktopPdfRenderer.evictDocument(pdfFile.absolutePath)
+            pdfFile.delete()
+        }
+    }
+
+    @Test
+    fun beamProtocolStrictJsonParserIgnoresEmbeddedFakeType() {
+        val tricky = BeamMessage.HighlightSync(
+            title = "Book \"A\"",
+            page = 5,
+            text = """{"type":"page","page":999}""",
+            colorHex = "#FFD54F",
+            note = "Quote: \"hello\"\nline2"
+        )
+        val encoded = BeamCodec.encode(tricky)
+        val decoded = BeamCodec.decode(encoded) as? BeamMessage.HighlightSync
+        assertNotNull(decoded)
+        assertEquals("Book \"A\"", decoded!!.title)
+        assertEquals(5, decoded.page)
+        assertEquals("""{"type":"page","page":999}""", decoded.text)
+        assertEquals("Quote: \"hello\"\nline2", decoded.note)
+    }
+
+    @Test
+    fun pageJumpHistoryAndMarkdownExportWork() = runBlocking<Unit> {
+        val history = com.otium.shared.core.PageJumpHistory(maxEntries = 10)
+        assertFalse(history.canGoBack)
+        history.recordJump(fromPage = 3, toPage = 42)
+        history.recordJump(fromPage = 42, toPage = 80)
+        assertTrue(history.canGoBack)
+        assertEquals(42, history.goBack(currentPage = 80))
+        assertEquals(3, history.goBack(currentPage = 42))
+        assertEquals(42, history.goForward(currentPage = 3))
+
+        val mdFile = File.createTempFile("otium_notes_", ".md")
+        try {
+            val doc = DesktopDocument(
+                id = "md-1",
+                filePath = "sample.pdf",
+                title = "Arabic History",
+                totalPages = 120,
+                lastPage = 15,
+                bookmarks = listOf(15, 3),
+                notes = listOf(DesktopPageNote("n1", 15, "Important summary"))
+            )
+            assertTrue(DesktopBackupManager.exportDocumentMarkdown(mdFile, doc))
+            val md = mdFile.readText(Charsets.UTF_8)
+            assertTrue(md.contains("# Arabic History"))
+            assertTrue(md.contains("p. 3, p. 15"))
+            assertTrue(md.contains("**Page 15:** Important summary"))
+        } finally {
+            mdFile.delete()
+        }
+    }
+
+    @Test
+    fun desktopSqliteStorePersistsDocumentsAndSearchesArabicFts5() {
+        val dbFile = File.createTempFile("otium_desktop_test_", ".db")
+        try {
+            val store = com.otium.desktop.store.DesktopSqliteStore(dbFile)
+            val doc = DesktopDocument(
+                id = "sql-1",
+                filePath = "sample.pdf",
+                title = "تاريخ العلوم",
+                totalPages = 80,
+                lastPage = 12,
+                bookmarks = listOf(4, 12),
+                notes = listOf(DesktopPageNote("n-sql-1", 12, "ملخص مهمة"))
+            )
+            store.replaceAllDocuments(listOf(doc))
+            val loaded = store.loadAllDocuments()
+            assertEquals(1, loaded.size)
+            assertEquals("تاريخ العلوم", loaded.first().title)
+            assertEquals(listOf(4, 12), loaded.first().bookmarks)
+            assertEquals(1, loaded.first().notes.size)
+
+            store.indexPageText("sql-1", 12, "هذا كِتَابٌ مُفِيدٌ في الفيزياء")
+            assertTrue(store.hasIndexedPages("sql-1"))
+            val hits = store.searchFts("كتاب مفيد")
+            assertEquals(1, hits.size)
+            assertEquals("sql-1", hits.first().docId)
+            assertEquals(12, hits.first().pageNumber)
+
+            // O(1) updateLastPage, upsertDocument, deleteDocument
+            store.updateLastPage("sql-1", 25, 99999L)
+            assertEquals(25, store.loadAllDocuments().first().lastPage)
+
+            store.upsertDocument(doc.copy(id = "sql-2", title = "الكيمياء", lastPage = 3, notes = emptyList(), highlights = emptyList()))
+            assertEquals(2, store.loadAllDocuments().size)
+
+            store.deleteDocument("sql-1")
+            assertFalse(store.hasIndexedPages("sql-1"))
+            assertEquals(1, store.loadAllDocuments().size)
+            assertEquals("sql-2", store.loadAllDocuments().first().id)
+        } finally {
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun readingSessionTrackerAndColorTaggedMarkdownWork() {
+        val tracker = com.otium.shared.core.ReadingSessionTracker(totalPages = 100, initialPage = 1)
+        tracker.onPageVisited(1, 0L)
+        tracker.onPageVisited(2, 60_000L)
+        tracker.onPageVisited(3, 120_000L)
+        tracker.onPageVisited(4, 180_000L)
+        // Simulate 10-minute idle gap (should be ignored)
+        tracker.onPageVisited(5, 780_000L)
+        val snap = tracker.snapshot(currentPage = 5)
+        assertEquals(180L, snap.totalReadingSeconds)
+        assertEquals(4, snap.pagesRead)
+        assertEquals(95, snap.pagesRemaining)
+        assertTrue(snap.pagesPerHour > 70f)
+        assertNotNull(snap.estimatedMinutesLeft)
+
+        val md = com.otium.shared.core.SharedAnnotationsMarkdownExporter.exportToMarkdown(
+            documentTitle = "Research Paper",
+            highlights = listOf(
+                com.otium.shared.core.ExportableHighlight(pageNumber = 7, text = "Core theorem", note = "Review proof", colorHex = "#81C784")
+            )
+        )
+        assertTrue(md.contains("### Page 7 · `[Green]`"))
+        assertTrue(md.contains("> Core theorem"))
+        assertTrue(md.contains("**Note:** Review proof"))
+    }
+
+    @Test
+    fun autoCropDetectorAndBeamSecurityPinningWork() {
+        val w = 100
+        val h = 100
+        val pixels = ByteArray(w * h) { 255.toByte() } // all white
+        for (y in 20 until 80) {
+            for (x in 15 until 85) {
+                pixels[y * w + x] = 20.toByte() // dark content box
+            }
+        }
+        val crop = com.otium.shared.core.AutoCropDetector.detectContentBounds(pixels, w, h)
+        assertTrue(crop.isCropped)
+        assertTrue(crop.left in 0.10f..0.18f)
+        assertTrue(crop.top in 0.15f..0.22f)
+        assertTrue(crop.right in 0.82f..0.90f)
+        assertTrue(crop.bottom in 0.78f..0.85f)
+
+        val fp = "a".repeat(64)
+        val endpoint = com.otium.shared.protocol.BeamSecurity.parseBeamUri("otium-beams://192.168.1.5:8765?pin=123456&fp=$fp")
+        assertNotNull(endpoint)
+        assertEquals("192.168.1.5", endpoint!!.host)
+        assertEquals(8765, endpoint.port)
+        assertEquals("123456", endpoint.pin)
+        assertTrue(com.otium.shared.protocol.BeamSecurity.matchesFingerprint(fp, fp.uppercase()))
+        assertFalse(com.otium.shared.protocol.BeamSecurity.matchesFingerprint(fp, "b".repeat(64)))
+    }
+
+    @Test
+    fun detectPageCropFindsMarginsOnRealPdf() = runBlocking<Unit> {
+        val pdfFile = File.createTempFile("otium_crop_", ".pdf")
+        try {
+            PDDocument().use { doc ->
+                val page = PDPage()
+                doc.addPage(page)
+                PDPageContentStream(doc, page).use { cs ->
+                    cs.setNonStrokingColor(0f, 0f, 0f)
+                    cs.addRect(150f, 200f, 300f, 400f)
+                    cs.fill()
+                }
+                doc.save(pdfFile)
+            }
+            val crop = DesktopPdfRenderer.detectPageCrop(pdfFile.absolutePath, 0)
+            assertTrue("Expected real PDF margins to be cropped, got $crop", crop.isCropped)
+            assertTrue(crop.left > 0.1f && crop.right < 0.9f)
+        } finally {
+            DesktopPdfRenderer.evictDocument(pdfFile.absolutePath)
+            pdfFile.delete()
+        }
+    }
+
+    @Test
+    fun arabicSearchNormalizationAndStemmingParityMatchesCoreSpec() {
+        val cases = listOf(
+            "مُحَمَّدٌ" to "محمد",
+            "الإِسْلَامُ" to "الاسلام",
+            "مكتبة" to "مكتبه",
+            "الصفحة ١٢٣" to "الصفحه 123",
+            "كِـــتَـــابٌ" to "كتاب"
+        )
+        for ((raw, expected) in cases) {
+            assertEquals(expected, com.otium.shared.core.SharedArabicSearchMatcher.normalizeArabicText(raw))
+        }
+        val stemCases = listOf(
+            "الكتاب" to "كتاب",
+            "والكتاب" to "كتاب",
+            "بالكتاب" to "كتاب",
+            "للكتاب" to "كتاب",
+            "وبالكتاب" to "كتاب",
+            "كتابهم" to "كتاب",
+            "كتابهما" to "كتاب",
+            "معلمون" to "معلم"
+        )
+        for ((word, expected) in stemCases) {
+            assertEquals(expected, com.otium.shared.core.SharedArabicSearchMatcher.arabicLightStem(word))
+        }
+    }
+
+    @Test
+    fun otiumBridgeNativeLibraryIsBundledAndActive() {
+        assertTrue(
+            "Expected otium_bridge.dll to be bundled on classpath under win32-x86-64/otium_bridge.dll",
+            OtiumNativeSearch.isNativeActive
+        )
+        val count = OtiumNativeSearch.countMatches("قرأت في المخوطه القديمة اليوم", "مخطوطة")
+        assertEquals(1, count)
+        val offsets = OtiumNativeSearch.findMatchOffsets("هذا الكتاب مفيد جداً وكتابهم رائع", "كتاب")
+        assertEquals(2, offsets.size)
+    }
+
+    @Test
+    fun beamHostTlsPinsValidFingerprintAndRejectsForged() = runBlocking<Unit> {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO)
+        val host = com.otium.desktop.beam.DesktopBeamHost(scope)
+        val tempPdf = File.createTempFile("otium_tls_", ".pdf").apply { writeText("%PDF-1.4\ntls-ok\n") }
+        try {
+            host.start(preferredPort = 0, enableTls = true)
+            var waitMs = 0
+            while (!host.status.value.running && waitMs < 4000) {
+                kotlinx.coroutines.delay(50)
+                waitMs += 50
+            }
+            val st = host.status.value
+            assertTrue(st.running)
+            assertEquals(64, st.certFingerprintSha256.length)
+            assertTrue(st.beamUri.startsWith("otium-beams://"))
+            host.offerFile("tls-doc", tempPdf, "TLS Book", 1)
+
+            fun pinnedClient(expectedFp: String): okhttp3.OkHttpClient {
+                val tm = object : javax.net.ssl.X509TrustManager {
+                    override fun checkClientTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {}
+                    override fun checkServerTrusted(chain: Array<java.security.cert.X509Certificate>, authType: String) {
+                        val leaf = chain.first()
+                        val actual = java.security.MessageDigest.getInstance("SHA-256")
+                            .digest(leaf.encoded).joinToString("") { "%02x".format(it) }
+                        if (!com.otium.shared.protocol.BeamSecurity.matchesFingerprint(expectedFp, actual)) {
+                            throw java.security.cert.CertificateException("Fingerprint mismatch")
+                        }
+                    }
+                    override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
+                }
+                val ctx = javax.net.ssl.SSLContext.getInstance("TLS").apply {
+                    init(null, arrayOf<javax.net.ssl.TrustManager>(tm), java.security.SecureRandom())
+                }
+                return okhttp3.OkHttpClient.Builder()
+                    .sslSocketFactory(ctx.socketFactory, tm)
+                    .hostnameVerifier { _, _ -> true }
+                    .build()
+            }
+
+            // 1. Valid fingerprint succeeds over HTTPS
+            val goodReq = okhttp3.Request.Builder()
+                .url("https://127.0.0.1:${st.port}/beam/download?docId=tls-doc")
+                .header("X-Beam-Pin", st.pin)
+                .get()
+                .build()
+            pinnedClient(st.certFingerprintSha256).newCall(goodReq).execute().use { resp ->
+                assertEquals(200, resp.code)
+                assertTrue(resp.body?.string()?.contains("tls-ok") == true)
+            }
+
+            // 2. Forged fingerprint MUST be rejected
+            val badClient = pinnedClient("0".repeat(64))
+            var rejected = false
+            try {
+                badClient.newCall(goodReq).execute().close()
+            } catch (_: javax.net.ssl.SSLHandshakeException) {
+                rejected = true
+            } catch (_: java.security.cert.CertificateException) {
+                rejected = true
+            }
+            assertTrue("Expected TLS handshake with forged fingerprint to be rejected", rejected)
+        } finally {
+            tempPdf.delete()
+            host.stop()
         }
     }
 }

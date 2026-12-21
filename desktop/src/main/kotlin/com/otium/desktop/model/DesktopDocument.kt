@@ -93,6 +93,7 @@ data class DesktopPreferences(
     val windowHeightDp: Float = 860f,
     val windowMaximized: Boolean = false,
     val railCollapsed: Boolean = false,
+    val autoCropMargins: Boolean = false,
     val openDocIds: List<String> = emptyList(),
     val activeDocId: String? = null
 )

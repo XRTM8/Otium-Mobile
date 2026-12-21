@@ -4,6 +4,9 @@ import com.google.gson.GsonBuilder
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopPageNote
+import com.otium.shared.core.ExportableHighlight
+import com.otium.shared.core.ExportableNote
+import com.otium.shared.core.SharedAnnotationsMarkdownExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -86,5 +89,31 @@ object DesktopBackupManager {
                 }
             mergedExisting + restoredNew
         }.getOrNull()
+    }
+
+    suspend fun exportDocumentMarkdown(targetFile: File, document: DesktopDocument): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val md = SharedAnnotationsMarkdownExporter.exportToMarkdown(
+                documentTitle = document.title,
+                totalPages = document.totalPages,
+                bookmarks = document.bookmarks,
+                highlights = document.highlights.map { hl ->
+                    ExportableHighlight(
+                        pageNumber = hl.page,
+                        text = hl.textSnippet,
+                        note = "",
+                        colorHex = hl.colorHex
+                    )
+                },
+                notes = document.notes.map { note ->
+                    ExportableNote(
+                        pageNumber = note.page,
+                        text = note.text
+                    )
+                }
+            )
+            targetFile.writeText(md, Charsets.UTF_8)
+            true
+        }.getOrDefault(false)
     }
 }

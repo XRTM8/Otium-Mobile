@@ -99,7 +99,41 @@ class PdfViewerState(
     var isHorizontalRtl by mutableStateOf(true)
     var lastOverlayInteractionMs by mutableLongStateOf(0L)
     var pageRotations by mutableStateOf<Map<Int, Int>>(emptyMap())
+    val jumpHistory = com.otium.shared.core.PageJumpHistory(maxEntries = 50)
     var previousJumpPage by mutableStateOf<Int?>(null)
+
+    fun recordJump(fromPage: Int, toPage: Int) {
+        jumpHistory.recordJump(fromPage, toPage)
+        previousJumpPage = if (jumpHistory.canGoBack) fromPage else null
+    }
+
+    fun popJumpBack(currentPage: Int): Int? {
+        val target = jumpHistory.goBack(currentPage) ?: return null
+        previousJumpPage = jumpHistory.peekBack()
+        return target
+    }
+
+    fun popJumpForward(currentPage: Int): Int? {
+        val target = jumpHistory.goForward(currentPage) ?: return null
+        previousJumpPage = jumpHistory.peekBack()
+        return target
+    }
+
+    fun buildAnnotationsMarkdown(documentTitle: String, totalPages: Int): String {
+        return com.otium.shared.core.SharedAnnotationsMarkdownExporter.exportToMarkdown(
+            documentTitle = documentTitle,
+            totalPages = totalPages,
+            bookmarks = allBookmarks.map { it.pageIndex + 1 },
+            highlights = allHighlights.map { hl ->
+                com.otium.shared.core.ExportableHighlight(
+                    pageNumber = hl.pageIndex + 1,
+                    text = hl.text,
+                    note = hl.note,
+                    colorHex = String.format("#%06X", (0xFFFFFF and hl.colorArgb.toInt()))
+                )
+            }
+        )
+    }
 
     fun rotatePage90(pageIndex: Int) {
         val current = pageRotations[pageIndex] ?: 0

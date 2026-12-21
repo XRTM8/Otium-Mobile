@@ -36,6 +36,7 @@ import com.otium.desktop.reader.DesktopReaderScreen
 import com.otium.desktop.reader.components.PdfPasswordDialog
 import com.otium.desktop.settings.DesktopSettingsScreen
 import com.otium.desktop.store.DesktopBackupManager
+import com.otium.desktop.store.DesktopFtsIndexer
 import com.otium.desktop.store.DesktopLibraryStore
 import com.otium.desktop.store.PdfImportResult
 import com.otium.desktop.ui.CommandPaletteDialog
@@ -72,6 +73,7 @@ fun main(args: Array<String>) = application {
     val store = remember { DesktopLibraryStore() }
     val updateManager = remember { DesktopUpdateManager() }
     val scope = rememberCoroutineScope()
+    val ftsIndexer = remember { DesktopFtsIndexer(store, scope) }
     val beamHost = remember { DesktopBeamHost(scope) }
 
     var documents by remember { mutableStateOf<List<DesktopDocument>>(emptyList()) }
@@ -103,14 +105,22 @@ fun main(args: Array<String>) = application {
         if (loadedPrefs.windowMaximized) windowState.placement = WindowPlacement.Maximized
 
         var loadedDocs = store.loadDocuments()
-        val argFile = args.firstOrNull()?.let { File(it) }
-        if (argFile != null && argFile.exists() && argFile.name.endsWith(".pdf", ignoreCase = true)) {
+        val pageFlagIdx = args.indexOfFirst { it == "--page" }
+        val requestedPage = if (pageFlagIdx >= 0) args.getOrNull(pageFlagIdx + 1)?.toIntOrNull() else null
+        val argFile = args.firstOrNull { !it.startsWith("--") && it.endsWith(".pdf", ignoreCase = true) }?.let { File(it) }
+        if (argFile != null && argFile.exists()) {
             when (val imported = store.importOrUpdatePdf(argFile, loadedDocs)) {
                 is PdfImportResult.Success -> {
-                    loadedDocs = imported.documents
-                    openDocIds = listOf(imported.document.id)
-                    activeDocId = imported.document.id
+                    val targetDoc = if (requestedPage != null) {
+                        val clamped = requestedPage.coerceIn(1, imported.document.totalPages.coerceAtLeast(1))
+                        imported.document.copy(lastPage = clamped)
+                    } else imported.document
+                    loadedDocs = imported.documents.map { if (it.id == targetDoc.id) targetDoc else it }
+                    if (requestedPage != null) store.updateLastPage(targetDoc.id, targetDoc.lastPage)
+                    openDocIds = listOf(targetDoc.id)
+                    activeDocId = targetDoc.id
                     activeTab = DesktopNavTab.READER
+                    ftsIndexer.enqueueIfNeeded(targetDoc)
                 }
                 is PdfImportResult.PasswordRequired -> passwordPromptFile = imported.file
                 PdfImportResult.Failed -> {}
@@ -184,6 +194,7 @@ fun main(args: Array<String>) = application {
             openDocIds = nextIds
             activeDocId = doc.id
             activeTab = DesktopNavTab.READER
+            ftsIndexer.enqueueIfNeeded(doc)
             persistTabs(nextIds, doc.id)
         }
     }
@@ -282,14 +293,21 @@ fun main(args: Array<String>) = application {
     fun updatePage(newPage: Int) {
         val doc = activeDoc ?: return
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
-        val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = now)
         val nextDocs = listOf(updated) + documents.filterNot { it.id == doc.id }
         documents = nextDocs
         if (beamStatus.running) {
             beamHost.broadcast(BeamMessage.PageSync(clamped))
-            beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks, updated.lastOpenedEpochMs))
+            beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks, now))
         }
-        saveDocsDebounced(nextDocs)
+        docSaveJob?.cancel()
+        docSaveJob = scope.launch {
+            delay(350)
+            if (!store.updateLastPage(doc.id, clamped, now)) {
+                store.saveDocuments(nextDocs)
+            }
+        }
     }
 
     LaunchedEffect(beamHost) {
@@ -389,12 +407,22 @@ fun main(args: Array<String>) = application {
         }
     }
 
+    fun saveSingleDoc(updated: DesktopDocument, fallbackList: List<DesktopDocument>) {
+        docSaveJob?.cancel()
+        scope.launch {
+            if (!store.upsertDocument(updated)) {
+                store.saveDocuments(fallbackList)
+            }
+        }
+    }
+
     fun toggleBookmarkForDoc(docId: String, page: Int) {
         val doc = documents.find { it.id == docId } ?: return
         val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
-        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(bookmarks = updatedMarks.sorted()) else it }
+        val updated = doc.copy(bookmarks = updatedMarks.sorted())
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        saveDocsNow(nextDocs)
+        saveSingleDoc(updated, nextDocs)
     }
 
     fun addNoteForDoc(docId: String, page: Int, text: String) {
@@ -402,17 +430,19 @@ fun main(args: Array<String>) = application {
         val clean = text.trim()
         if (clean.isEmpty()) return
         val newNote = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = clean)
-        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(notes = it.notes + newNote) else it }
+        val updated = doc.copy(notes = doc.notes + newNote)
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        saveDocsNow(nextDocs)
+        saveSingleDoc(updated, nextDocs)
     }
 
     fun addHighlightsForDoc(docId: String, newHighlights: List<DesktopHighlight>) {
         if (newHighlights.isEmpty()) return
         val doc = documents.find { it.id == docId } ?: return
-        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(highlights = it.highlights + newHighlights) else it }
+        val updated = doc.copy(highlights = doc.highlights + newHighlights)
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        saveDocsNow(nextDocs)
+        saveSingleDoc(updated, nextDocs)
     }
 
     fun toggleBookmark(page: Int) {
@@ -432,9 +462,10 @@ fun main(args: Array<String>) = application {
 
     fun deleteNote(noteId: String) {
         val doc = activeDoc ?: return
-        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(notes = doc.notes.filterNot { n -> n.id == noteId }) else it }
+        val updated = doc.copy(notes = doc.notes.filterNot { n -> n.id == noteId })
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        saveDocsNow(nextDocs)
+        saveSingleDoc(updated, nextDocs)
     }
 
     fun deleteHighlight(highlightId: String) {
@@ -445,9 +476,10 @@ fun main(args: Array<String>) = application {
         } else {
             doc.highlights.filterNot { it.id == highlightId }
         }
-        val nextDocs = documents.map { if (it.id == doc.id) doc.copy(highlights = remaining) else it }
+        val updated = doc.copy(highlights = remaining)
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        saveDocsNow(nextDocs)
+        saveSingleDoc(updated, nextDocs)
     }
 
     val appIcon = remember {
@@ -465,9 +497,11 @@ fun main(args: Array<String>) = application {
         icon = appIcon,
         undecorated = true,
         onKeyEvent = { event ->
-            if (event.type != KeyEventType.KeyDown) return@Window false
-            when {
-                event.isCtrlPressed && event.key == Key.P -> {
+            com.otium.desktop.ui.DesktopKeyboardShortcuts.handleWindowKey(
+                event = event,
+                isReaderActive = activeTab == DesktopNavTab.READER && activeDoc != null,
+                isFullscreen = isFullscreen,
+                onPrint = {
                     activeDoc?.let { d ->
                         scope.launch {
                             if (!DesktopPrintHelper.printDocument(d.filePath, d.title)) {
@@ -475,23 +509,17 @@ fun main(args: Array<String>) = application {
                             }
                         }
                     }
-                    true
-                }
-                event.isCtrlPressed && event.key == Key.K -> { showCommandPalette = !showCommandPalette; true }
-                event.isCtrlPressed && event.key == Key.O -> { openPdfPicker(); true }
-                event.key == Key.F11 -> { isFullscreen = !isFullscreen; true }
-                event.key == Key.Escape && isFullscreen -> { isFullscreen = false; true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.G -> { showJumpDialog = true; true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.F -> { showSearchBar = !showSearchBar; true }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && event.key == Key.W -> { closeDocumentTab(activeDoc); true }
-                activeTab == DesktopNavTab.READER && event.isCtrlPressed && (event.key == Key.Equals || event.key == Key.NumPadAdd) -> {
-                    savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale + 0.15f).coerceAtMost(2.5f))); true
-                }
-                activeTab == DesktopNavTab.READER && activeDoc != null && event.isCtrlPressed && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> {
-                    savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale - 0.15f).coerceAtLeast(0.5f))); true
-                }
-                else -> false
-            }
+                },
+                onToggleCommandPalette = { showCommandPalette = !showCommandPalette },
+                onOpenPdf = ::openPdfPicker,
+                onToggleFullscreen = { isFullscreen = !isFullscreen },
+                onExitFullscreen = { isFullscreen = false },
+                onOpenJumpDialog = { showJumpDialog = true },
+                onToggleSearch = { showSearchBar = !showSearchBar },
+                onCloseTab = { activeDoc?.let(::closeDocumentTab) },
+                onZoomIn = { savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale + 0.15f).coerceAtMost(2.5f))) },
+                onZoomOut = { savePrefs(prefs.copy(zoomFitMode = ZoomFitMode.CUSTOM, zoomScale = (prefs.zoomScale - 0.15f).coerceAtLeast(0.5f))) }
+            )
         }
     ) {
         LaunchedEffect(window) { activeWindow = window }
@@ -606,10 +634,23 @@ fun main(args: Array<String>) = application {
                                             saveDocsNow(nextDocs)
                                         },
                                         onDeleteDocument = { doc ->
+                                            ftsIndexer.cancel(doc.id)
                                             val nextDocs = documents.filterNot { it.id == doc.id }
                                             documents = nextDocs
                                             closeDocumentTab(doc)
-                                            saveDocsNow(nextDocs)
+                                            scope.launch {
+                                                if (!store.deleteDocument(doc.id)) {
+                                                    store.saveDocuments(nextDocs)
+                                                }
+                                            }
+                                        },
+                                        onSearchLibraryFts = { q -> store.searchLibraryFts(q) },
+                                        onOpenDocumentAtPage = { doc, page ->
+                                            val clamped = page.coerceIn(1, doc.totalPages.coerceAtLeast(1))
+                                            val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = System.currentTimeMillis())
+                                            documents = listOf(updated) + documents.filterNot { it.id == doc.id }
+                                            scope.launch { store.updateLastPage(updated.id, updated.lastPage, updated.lastOpenedEpochMs) }
+                                            openDocumentInTab(updated)
                                         },
                                         onRelinkDocument = { doc ->
                                             scope.launch(Dispatchers.IO) {
@@ -682,6 +723,8 @@ fun main(args: Array<String>) = application {
                                         onSecondaryToggleBookmark = ::toggleBookmarkForDoc,
                                         onSecondaryAddNote = ::addNoteForDoc,
                                         onSecondaryAddHighlights = ::addHighlightsForDoc,
+                                        autoCropMargins = prefs.autoCropMargins,
+                                        onToggleAutoCrop = { savePrefs(prefs.copy(autoCropMargins = !prefs.autoCropMargins)) },
                                         modifier = Modifier.weight(1f)
                                     )
 

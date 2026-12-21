@@ -141,7 +141,9 @@ data class DesktopStrings(
     val relinkFileLabel: String,
     val pinLabel: String,
     val mbUnit: String
-)
+) {
+    val isArabic: Boolean get() = navLibrary == "المكتبة"
+}
 
 val ArabicStrings = DesktopStrings(
     appTitle = "أوتيوم للحاسب",

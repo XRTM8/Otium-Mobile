@@ -10,7 +10,7 @@ class OtiumDbHelper(private val context: Context) :
 
     companion object {
         const val DATABASE_NAME = "otium_core.db"
-        const val DATABASE_VERSION = 10
+        const val DATABASE_VERSION = 11
         private const val PREF_MIGRATION_STATE = "otium_db_migration"
         private const val KEY_PREFS_MIGRATED = "legacy_prefs_migrated_v1"
 
@@ -46,6 +46,11 @@ class OtiumDbHelper(private val context: Context) :
         const val COL_PTC_URI = "uri_string"
         const val COL_PTC_PAGE = "page_index"
         const val COL_PTC_TEXT = "text_content"
+
+        const val TABLE_PAGE_TEXT_FTS = "page_text_fts"
+        const val COL_FTS_URI = "uri_string"
+        const val COL_FTS_PAGE = "page_index"
+        const val COL_FTS_NORM_TEXT = "norm_text"
 
         const val TABLE_HIGHLIGHTS = "highlights"
         const val COL_HL_ID = "id"
@@ -209,6 +214,11 @@ class OtiumDbHelper(private val context: Context) :
                 db.execSQL("ALTER TABLE $TABLE_HIGHLIGHTS ADD COLUMN $COL_HL_STYLE TEXT NOT NULL DEFAULT 'HIGHLIGHT'")
             } catch (_: Exception) {}
         }
+        if (oldVersion < 11) {
+            execMigrationStep("v11_page_text_fts") {
+                createPageTextFtsTable(db)
+            }
+        }
     }
 
     private fun createBookmarksTable(db: SQLiteDatabase) {
@@ -254,6 +264,37 @@ class OtiumDbHelper(private val context: Context) :
             );
             """.trimIndent()
         )
+        createPageTextFtsTable(db)
+    }
+
+    private fun createPageTextFtsTable(db: SQLiteDatabase) {
+        try {
+            db.execSQL(
+                """
+                CREATE VIRTUAL TABLE IF NOT EXISTS $TABLE_PAGE_TEXT_FTS USING fts5(
+                    $COL_FTS_URI UNINDEXED,
+                    $COL_FTS_PAGE UNINDEXED,
+                    $COL_FTS_NORM_TEXT,
+                    tokenize='unicode61'
+                );
+                """.trimIndent()
+            )
+        } catch (_: Exception) {
+            try {
+                db.execSQL(
+                    """
+                    CREATE VIRTUAL TABLE IF NOT EXISTS $TABLE_PAGE_TEXT_FTS USING fts4(
+                        $COL_FTS_URI,
+                        $COL_FTS_PAGE,
+                        $COL_FTS_NORM_TEXT,
+                        tokenize=unicode61
+                    );
+                    """.trimIndent()
+                )
+            } catch (e: Exception) {
+                android.util.Log.w("OtiumDbHelper", "FTS table unavailable: ${e.message}")
+            }
+        }
     }
 
     override fun onOpen(db: SQLiteDatabase) {

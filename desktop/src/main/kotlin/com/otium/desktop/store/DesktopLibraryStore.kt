@@ -26,7 +26,13 @@ class DesktopLibraryStore {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val baseDir = File(System.getProperty("user.home"), ".otium-desktop").apply { mkdirs() }
     private val libraryFile = File(baseDir, "library.json")
+    private val libraryBackupFile = File(baseDir, "library.json.bak")
     private val prefsFile = File(baseDir, "preferences.json")
+    private val sqliteStore by lazy {
+        runCatching { DesktopSqliteStore(File(baseDir, "otium_desktop.db")) }.onFailure { err ->
+            System.err.println("DesktopLibraryStore: SQLite unavailable, falling back to JSON: ${err.message}")
+        }.getOrNull()
+    }
     private val writeMutex = Mutex()
 
     private fun writeAtomic(target: File, content: String) {
@@ -46,6 +52,26 @@ class DesktopLibraryStore {
     }
 
     suspend fun loadDocuments(): List<DesktopDocument> = withContext(Dispatchers.IO) {
+        val sql = sqliteStore
+        if (sql != null) {
+            val existing = runCatching { sql.loadAllDocuments() }.getOrNull()
+            if (existing != null && existing.isNotEmpty()) {
+                return@withContext existing
+            }
+            if (libraryFile.exists()) {
+                val migrated = parseDocumentsJson(libraryFile.readText())
+                if (migrated.isNotEmpty()) {
+                    runCatching {
+                        sql.replaceAllDocuments(migrated)
+                        if (!libraryBackupFile.exists()) {
+                            libraryFile.copyTo(libraryBackupFile, overwrite = false)
+                        }
+                    }
+                    return@withContext migrated
+                }
+            }
+            return@withContext emptyList()
+        }
         if (!libraryFile.exists()) return@withContext emptyList()
         parseDocumentsJson(libraryFile.readText())
     }
@@ -71,6 +97,16 @@ class DesktopLibraryStore {
 
     suspend fun saveDocuments(documents: List<DesktopDocument>): Boolean = withContext(Dispatchers.IO) {
         writeMutex.withLock {
+            val sql = sqliteStore
+            if (sql != null) {
+                val savedSql = runCatching {
+                    sql.replaceAllDocuments(documents)
+                    true
+                }.onFailure { err ->
+                    System.err.println("DesktopLibraryStore: failed to save SQLite documents: ${err.message}")
+                }.getOrDefault(false)
+                if (savedSql) return@withLock true
+            }
             runCatching {
                 writeAtomic(libraryFile, gson.toJson(documents))
                 true
@@ -78,6 +114,49 @@ class DesktopLibraryStore {
                 System.err.println("DesktopLibraryStore: failed to save documents: ${err.message}")
             }.getOrDefault(false)
         }
+    }
+
+    suspend fun upsertDocument(document: DesktopDocument): Boolean = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            runCatching {
+                val sql = sqliteStore ?: return@withLock false
+                sql.upsertDocument(document)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun updateLastPage(docId: String, lastPage: Int, lastOpenedEpochMs: Long = System.currentTimeMillis()): Boolean =
+        withContext(Dispatchers.IO) {
+            writeMutex.withLock {
+                runCatching {
+                    val sql = sqliteStore ?: return@withLock false
+                    sql.updateLastPage(docId, lastPage, lastOpenedEpochMs)
+                    true
+                }.getOrDefault(false)
+            }
+        }
+
+    suspend fun deleteDocument(docId: String): Boolean = withContext(Dispatchers.IO) {
+        writeMutex.withLock {
+            runCatching {
+                val sql = sqliteStore ?: return@withLock false
+                sql.deleteDocument(docId)
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    suspend fun hasIndexedPages(docId: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching { sqliteStore?.hasIndexedPages(docId) ?: false }.getOrDefault(false)
+    }
+
+    suspend fun indexDocumentPageText(docId: String, pageNumber: Int, rawText: String) = withContext(Dispatchers.IO) {
+        runCatching { sqliteStore?.indexPageText(docId, pageNumber, rawText) }
+    }
+
+    suspend fun searchLibraryFts(query: String, docId: String? = null): List<DesktopFtsHit> = withContext(Dispatchers.IO) {
+        runCatching { sqliteStore?.searchFts(query, docId).orEmpty() }.getOrDefault(emptyList())
     }
 
     suspend fun loadPreferences(): DesktopPreferences = withContext(Dispatchers.IO) {

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.automirrored.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BorderColor
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,6 +47,8 @@ fun PdfInspectorSidebar(
     onSelectPage: (Int) -> Unit,
     onDeleteNote: (String) -> Unit,
     onDeleteHighlight: (String) -> Unit,
+    onExportMarkdown: (() -> Unit)? = null,
+    onPeekPage: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var activeTab by remember { mutableStateOf(InspectorTab.PAGES) }
@@ -133,6 +136,15 @@ fun PdfInspectorSidebar(
                                 ) {
                                     Text(item.title, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     Spacer(Modifier.width(6.dp))
+                                    if (onPeekPage != null) {
+                                        TextButton(
+                                            onClick = { onPeekPage(item.pageNumber) },
+                                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                            modifier = Modifier.height(22.dp)
+                                        ) {
+                                            Text(if (strings.isArabic) "معاينة" else "Peek", style = MaterialTheme.typography.labelSmall)
+                                        }
+                                    }
                                     Text("${item.pageNumber}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
                                 }
                             }
@@ -167,6 +179,19 @@ fun PdfInspectorSidebar(
                     }
                 } else {
                     LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (onExportMarkdown != null) {
+                            item {
+                                OutlinedButton(
+                                    onClick = onExportMarkdown,
+                                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (strings.isArabic) "تصدير Markdown" else "Export Markdown", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
                         items(notes, key = { it.id }) { note ->
                             Surface(
                                 shape = RoundedCornerShape(10.dp),

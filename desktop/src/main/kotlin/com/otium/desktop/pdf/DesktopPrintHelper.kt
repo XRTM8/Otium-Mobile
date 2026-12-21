@@ -2,7 +2,7 @@ package com.otium.desktop.pdf
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.apache.pdfbox.pdmodel.PDDocument
+import org.apache.pdfbox.Loader
 import org.apache.pdfbox.printing.PDFPageable
 import java.awt.print.PrinterJob
 import java.io.File
@@ -13,7 +13,7 @@ object DesktopPrintHelper {
         if (!file.exists()) return@withContext false
         val pwd = DesktopPdfRenderer.getPassword(filePath)
         runCatching {
-            val loaded = if (pwd != null) PDDocument.load(file, pwd) else PDDocument.load(file)
+            val loaded = if (pwd != null) Loader.loadPDF(file, pwd) else Loader.loadPDF(file)
             loaded.use { doc ->
                 val job = PrinterJob.getPrinterJob()
                 job.jobName = documentTitle

@@ -1,8 +1,11 @@
 package com.otium.desktop.library
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -10,12 +13,16 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.library.components.*
@@ -23,6 +30,8 @@ import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.LibraryFilter
 import com.otium.desktop.model.LibrarySortMode
 import com.otium.desktop.model.LibraryViewMode
+import com.otium.desktop.store.DesktopFtsHit
+import kotlinx.coroutines.delay
 
 @Composable
 fun DesktopLibraryScreen(
@@ -37,11 +46,25 @@ fun DesktopLibraryScreen(
     onRenameDocument: (DesktopDocument, String) -> Unit,
     onDeleteDocument: (DesktopDocument) -> Unit,
     onRelinkDocument: (DesktopDocument) -> Unit = {},
+    onSearchLibraryFts: (suspend (String) -> List<DesktopFtsHit>)? = null,
+    onOpenDocumentAtPage: (DesktopDocument, Int) -> Unit = { doc, _ -> onOpenDocument(doc) },
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf(LibraryFilter.ALL) }
     var renamingDoc by remember { mutableStateOf<DesktopDocument?>(null) }
+    var ftsHits by remember { mutableStateOf<List<DesktopFtsHit>>(emptyList()) }
+
+    LaunchedEffect(query, onSearchLibraryFts) {
+        val searchFn = onSearchLibraryFts ?: return@LaunchedEffect
+        val q = query.trim()
+        if (q.length < 2) {
+            ftsHits = emptyList()
+            return@LaunchedEffect
+        }
+        delay(220)
+        ftsHits = searchFn(q)
+    }
 
     val filtered = remember(documents, query, filter, sortMode) {
         val base = documents.filter { doc ->
@@ -77,6 +100,54 @@ fun DesktopLibraryScreen(
                 onSortModeChange = onSortModeChange,
                 onOpenPdfPicker = onOpenPdfPicker
             )
+
+            if (query.trim().length >= 2 && ftsHits.isNotEmpty()) {
+                val docMap = remember(documents) { documents.associateBy { it.id } }
+                val validHits = remember(ftsHits, docMap) { ftsHits.filter { it.docId in docMap }.take(12) }
+                if (validHits.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                            Text(
+                                text = if (strings.isArabic) "نتائج داخل محتوى الكتب (${validHits.size})" else "Matches inside documents (${validHits.size})",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            items(validHits, key = { "${it.docId}#${it.pageNumber}" }) { hit ->
+                                val targetDoc = docMap[hit.docId] ?: return@items
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .widthIn(min = 210.dp, max = 300.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { onOpenDocumentAtPage(targetDoc, hit.pageNumber) }
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = "${targetDoc.title} • ${strings.pageShort(hit.pageNumber)}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = hit.snippet,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             if (documents.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

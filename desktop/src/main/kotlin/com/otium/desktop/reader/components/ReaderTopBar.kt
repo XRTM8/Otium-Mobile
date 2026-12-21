@@ -9,6 +9,8 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.NavigateBefore
 import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.NoteAdd
+import androidx.compose.material.icons.automirrored.rounded.Redo
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.automirrored.rounded.ViewSidebar
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -52,6 +54,12 @@ fun ReaderTopBar(
     onOpenNoteDialog: () -> Unit,
     onPrintDocument: () -> Unit,
     onEnterFocusMode: () -> Unit,
+    canJumpBack: Boolean = false,
+    canJumpForward: Boolean = false,
+    onJumpBack: () -> Unit = {},
+    onJumpForward: () -> Unit = {},
+    autoCropMargins: Boolean = false,
+    onToggleAutoCrop: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var layoutMenuOpen by remember { mutableStateOf(false) }
@@ -96,6 +104,10 @@ fun ReaderTopBar(
                         )
                     }
                     ToolbarTipButton(Icons.AutoMirrored.Rounded.NavigateNext, strings.nextPage, enabled = currentPage < document.totalPages, onClick = onNextPage)
+                    if (canJumpBack || canJumpForward) {
+                        ToolbarTipButton(Icons.AutoMirrored.Rounded.Undo, if (strings.isArabic) "العودة للموضع السابق" else "Jump back", enabled = canJumpBack, onClick = onJumpBack)
+                        ToolbarTipButton(Icons.AutoMirrored.Rounded.Redo, if (strings.isArabic) "التقدم للموضع التالي" else "Jump forward", enabled = canJumpForward, onClick = onJumpForward)
+                    }
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -151,6 +163,12 @@ fun ReaderTopBar(
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
 
                     ToolbarTipButton(Icons.Rounded.Search, strings.searchAction, active = showSearchBar, onClick = onToggleSearch)
+                    ToolbarTipButton(
+                        icon = Icons.Rounded.Crop,
+                        tooltip = if (strings.isArabic) "قص الهوامش التلقائي" else "Auto-crop margins",
+                        active = autoCropMargins,
+                        onClick = onToggleAutoCrop
+                    )
                     ToolbarTipButton(Icons.Rounded.ContentCopy, strings.copyPageText, onClick = onOpenPageText)
                     ToolbarTipButton(
                         icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,

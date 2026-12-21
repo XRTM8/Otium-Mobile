@@ -148,4 +148,63 @@ object SharedArabicSearchMatcher {
         }
         return norm
     }
+
+    private fun isWordSeparator(ch: Char): Boolean {
+        return ch.isWhitespace() || ch in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:"
+    }
+
+    private fun tokenizeWords(text: String): List<Triple<Int, Int, String>> {
+        val tokens = mutableListOf<Triple<Int, Int, String>>()
+        var start = -1
+        for (i in 0 until text.length) {
+            if (isWordSeparator(text[i])) {
+                if (start >= 0) {
+                    tokens.add(Triple(start, i, text.substring(start, i)))
+                    start = -1
+                }
+            } else if (start < 0) {
+                start = i
+            }
+        }
+        if (start >= 0) {
+            tokens.add(Triple(start, text.length, text.substring(start)))
+        }
+        return tokens
+    }
+
+    fun findArabicStemmedMatches(haystack: String, query: String): List<MatchOffset> {
+        val queryStems = tokenizeWords(query).map { arabicLightStem(it.third) }.filter { it.isNotEmpty() }
+        if (queryStems.isEmpty() || haystack.isEmpty()) return emptyList()
+
+        val docWords = tokenizeWords(haystack)
+        val qLen = queryStems.size
+        if (docWords.size < qLen) return emptyList()
+
+        val docStems = docWords.map { arabicLightStem(it.third) }
+        val results = mutableListOf<MatchOffset>()
+        var i = 0
+        while (i + qLen <= docStems.size) {
+            var matched = true
+            for (j in 0 until qLen) {
+                if (docStems[i + j] != queryStems[j]) {
+                    matched = false
+                    break
+                }
+            }
+            if (matched) {
+                results.add(MatchOffset(docWords[i].first, docWords[i + qLen - 1].second))
+                i += qLen
+            } else {
+                i++
+            }
+        }
+        return results
+    }
+
+    fun findArabicStemmedOrExactMatches(haystack: String, query: String): List<MatchOffset> {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty() || haystack.isEmpty()) return emptyList()
+        val stemmed = findArabicStemmedMatches(haystack, trimmed)
+        return if (stemmed.isNotEmpty()) stemmed else findArabicMatches(haystack, trimmed)
+    }
 }

@@ -42,9 +42,18 @@ data class BeamHostStatus(
     val hostIp: String = "127.0.0.1",
     val port: Int = 8765,
     val connectedClients: Int = 0,
-    val pin: String = ""
+    val pin: String = "",
+    val certFingerprintSha256: String = ""
 ) {
-    val beamUri: String get() = if (pin.isNotBlank()) "otium-beam://$hostIp:$port?pin=$pin" else "otium-beam://$hostIp:$port"
+    val beamUri: String
+        get() {
+            val scheme = if (certFingerprintSha256.isNotBlank()) "otium-beams" else "otium-beam"
+            val params = buildList {
+                if (pin.isNotBlank()) add("pin=$pin")
+                if (certFingerprintSha256.isNotBlank()) add("fp=$certFingerprintSha256")
+            }
+            return if (params.isNotEmpty()) "$scheme://$hostIp:$port?${params.joinToString("&")}" else "$scheme://$hostIp:$port"
+        }
 }
 
 class DesktopBeamHost(private val scope: CoroutineScope) {
@@ -58,9 +67,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     val incomingFiles: SharedFlow<BeamReceivedFile> = _incomingFiles
 
     private var serverSocket: ServerSocket? = null
-    private var udpSocket: DatagramSocket? = null
+    private val discoveryService = BeamDiscoveryService(scope)
     private var acceptJob: Job? = null
-    private var discoveryJob: Job? = null
     private val clients = CopyOnWriteArrayList<OutputStream>()
     private val clientSockets = CopyOnWriteArrayList<Socket>()
     private val offeredFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
@@ -95,7 +103,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         broadcast(BeamMessage.FileOffer(docId = docId, title = title, fileSize = file.length(), lastPage = lastPage))
     }
 
-    fun start(preferredPort: Int = 8765) {
+    fun start(preferredPort: Int = 8765, enableTls: Boolean = true) {
         if (!starting.compareAndSet(false, true)) return
         if (_status.value.running) {
             starting.set(false)
@@ -104,10 +112,23 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         val sessionPin = (100000..999999).random().toString()
         acceptJob = scope.launch(Dispatchers.IO) {
             try {
-                val server = runCatching { ServerSocket(preferredPort) }.getOrElse { ServerSocket(0) }
+                val tlsSession = if (enableTls) BeamTlsFactory.createEphemeralSession() else null
+                val server: ServerSocket = if (tlsSession != null) {
+                    val ssf = tlsSession.sslContext.serverSocketFactory
+                    runCatching { ssf.createServerSocket(preferredPort) }.getOrElse { ssf.createServerSocket(0) }
+                } else {
+                    runCatching { ServerSocket(preferredPort) }.getOrElse { ServerSocket(0) }
+                }
                 serverSocket = server
-                val ip = resolveLanIp()
-                _status.value = BeamHostStatus(running = true, hostIp = ip, port = server.localPort, connectedClients = 0, pin = sessionPin)
+                val ip = BeamDiscoveryService.resolveLanIp()
+                _status.value = BeamHostStatus(
+                    running = true,
+                    hostIp = ip,
+                    port = server.localPort,
+                    connectedClients = 0,
+                    pin = sessionPin,
+                    certFingerprintSha256 = tlsSession?.fingerprintSha256.orEmpty()
+                )
 
                 while (isActive && !server.isClosed) {
                     val socket = runCatching { server.accept() }.getOrNull() ?: break
@@ -117,42 +138,14 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                 starting.set(false)
             }
         }
-        startUdpDiscovery(preferredPortSupplier = { serverSocket?.localPort ?: preferredPort })
-    }
-
-    private fun startUdpDiscovery(preferredPortSupplier: () -> Int) {
-        discoveryJob = scope.launch(Dispatchers.IO) {
-            val ds = runCatching { DatagramSocket(8766) }.onFailure { err ->
-                System.err.println("DesktopBeamHost: UDP discovery port 8766 unavailable: ${err.message}")
-            }.getOrNull() ?: return@launch
-            udpSocket = ds
-            val buf = ByteArray(512)
-            while (isActive && !ds.isClosed) {
-                val packet = DatagramPacket(buf, buf.size)
-                runCatching { ds.receive(packet) }.getOrNull() ?: break
-                val msg = String(packet.data, 0, packet.length, Charsets.UTF_8).trim()
-                if (msg == "OTIUM_BEAM_DISCOVER") {
-                    val hostName = runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("Otium Desktop")
-                    val ip = resolveLanIp()
-                    val port = preferredPortSupplier()
-                    val safeHost = hostName.replace("\\", "\\\\").replace("\"", "\\\"")
-                    val reply = """{"deviceName":"$safeHost","ip":"$ip","port":$port}"""
-                    val replyBytes = reply.toByteArray(Charsets.UTF_8)
-                    val respPacket = DatagramPacket(replyBytes, replyBytes.size, packet.address, packet.port)
-                    runCatching { ds.send(respPacket) }
-                }
-            }
-        }
+        discoveryService.start(preferredPortSupplier = { serverSocket?.localPort ?: preferredPort })
     }
 
     fun stop() {
         starting.set(false)
         acceptJob?.cancel()
         acceptJob = null
-        discoveryJob?.cancel()
-        discoveryJob = null
-        runCatching { udpSocket?.close() }
-        udpSocket = null
+        discoveryService.stop()
         runCatching { serverSocket?.close() }
         serverSocket = null
         clientSockets.forEach { runCatching { it.close() } }
@@ -165,7 +158,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
 
     fun broadcast(message: BeamMessage) {
         val payload = BeamCodec.encode(message).toByteArray(Charsets.UTF_8)
-        val frame = encodeFrame(0x81, payload)
+        val frame = BeamWebSocketFraming.encodeFrame(0x81, payload)
         scope.launch(Dispatchers.IO) {
             val dead = mutableListOf<OutputStream>()
             for (out in clients) {
@@ -383,108 +376,11 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         }
     }
 
-    private fun readHttpHeader(input: InputStream): String? {
-        val sb = StringBuilder()
-        var curr: Int
-        while (input.read().also { curr = it } != -1) {
-            sb.append(curr.toChar())
-            if (sb.length > 16384) return null
-            if (sb.endsWith("\r\n\r\n")) break
-        }
-        return if (sb.isEmpty()) null else sb.toString()
-    }
+    private fun readHttpHeader(input: InputStream): String? = BeamWebSocketFraming.readHttpHeader(input)
 
-    private fun readTextFrame(input: InputStream, output: OutputStream): String? {
-        while (true) {
-            val b1 = input.read()
-            val b2 = input.read()
-            if (b1 == -1 || b2 == -1) return null
-            val fin = (b1 and 0x80) != 0
-            val opcode = b1 and 0x0F
-            if (opcode == 0x8) return null
-            if (!fin && opcode != 0x9 && opcode != 0xA) return null
-            val masked = (b2 and 0x80) != 0
-            var len = (b2 and 0x7F).toLong()
-            if (len == 126L) {
-                val hi = input.read()
-                val lo = input.read()
-                if (hi == -1 || lo == -1) return null
-                len = ((hi shl 8) or lo).toLong()
-            } else if (len == 127L) {
-                len = 0
-                repeat(8) {
-                    val b = input.read()
-                    if (b == -1) return null
-                    len = (len shl 8) or b.toLong()
-                }
-            }
-            if (len < 0L || len > 4_194_304L) return null
-            val mask = if (masked) {
-                ByteArray(4).also { arr ->
-                    for (i in 0 until 4) {
-                        val b = input.read()
-                        if (b == -1) return null
-                        arr[i] = b.toByte()
-                    }
-                }
-            } else null
-            val payload = ByteArray(len.toInt())
-            var readTotal = 0
-            while (readTotal < payload.size) {
-                val r = input.read(payload, readTotal, payload.size - readTotal)
-                if (r == -1) return null
-                readTotal += r
-            }
-            if (mask != null) {
-                for (i in payload.indices) {
-                    payload[i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
-                }
-            }
-            when (opcode) {
-                0x9 -> {
-                    val pong = encodeFrame(0x8A, payload)
-                    synchronized(output) {
-                        output.write(pong)
-                        output.flush()
-                    }
-                }
-                0xA -> { /* Pong: ignore and read next frame */ }
-                0x1 -> return String(payload, Charsets.UTF_8)
-                else -> return null
-            }
-        }
-    }
+    private fun readTextFrame(input: InputStream, output: OutputStream): String? =
+        BeamWebSocketFraming.readTextFrame(input, output)
 
-    private fun encodeFrame(firstByte: Int, payload: ByteArray): ByteArray {
-        val header = when {
-            payload.size <= 125 -> byteArrayOf(firstByte.toByte(), payload.size.toByte())
-            payload.size <= 65535 -> byteArrayOf(
-                firstByte.toByte(), 126.toByte(),
-                (payload.size shr 8).toByte(), (payload.size and 0xFF).toByte()
-            )
-            else -> byteArrayOf(firstByte.toByte(), 127.toByte()) + ByteArray(8) { idx ->
-                (payload.size.toLong() shr ((7 - idx) * 8)).toByte()
-            }
-        }
-        return header + payload
-    }
-
-    private fun resolveLanIp(): String = runCatching {
-        val virtualPattern = Regex("""(vethernet|wsl|hyper-v|docker|vmware|virtualbox|vbox|tailscale|zerotier|loopback)""", RegexOption.IGNORE_CASE)
-        val candidates = NetworkInterface.getNetworkInterfaces().toList()
-            .asSequence()
-            .filter { it.isUp && !it.isLoopback && !it.isVirtual }
-            .filter { nic ->
-                val name = "${nic.name} ${nic.displayName}"
-                !virtualPattern.containsMatchIn(name)
-            }
-            .flatMap { it.inetAddresses.toList().asSequence() }
-            .filterIsInstance<Inet4Address>()
-            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
-            .map { it.hostAddress }
-            .toList()
-        candidates.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") }
-            ?: candidates.firstOrNull()
-            ?: "127.0.0.1"
-    }.getOrDefault("127.0.0.1")
+    private fun encodeFrame(firstByte: Int, payload: ByteArray): ByteArray =
+        BeamWebSocketFraming.encodeFrame(firstByte, payload)
 }

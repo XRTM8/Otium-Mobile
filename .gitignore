@@ -33,3 +33,6 @@ Cargo.lock.backup
 
 # Local agent attachments
 .codex-attachments/
+
+# CI-built native Windows bridge DLL
+desktop/src/main/resources/win32-x86-64/*.dll

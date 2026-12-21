@@ -42,7 +42,8 @@ jobs:
       - name: Build Native otium_bridge.dll
         run: |
           cargo build --release -p otium-bridge
-          Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\native\win32-x86-64\otium_bridge.dll -Force
+          New-Item -ItemType Directory -Force -Path desktop\src\main\resources\win32-x86-64 | Out-Null
+          Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\win32-x86-64\otium_bridge.dll -Force
 
       - name: Verify Desktop Version Matches Tag
         shell: pwsh

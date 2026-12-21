@@ -153,6 +153,9 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
 
     override fun getBulkCachedTexts(uri: Uri): Map<Int, String> = textCacheStore.getAllPagesForDocument(uri)
 
+    fun searchCachedFts(query: String, uri: Uri? = null, limit: Int = 200): List<FtsPageHit> =
+        textCacheStore.searchFts(query, uri, limit)
+
     private suspend fun cachedMapOrLoad(uri: Uri, pageIndex: Int): String = mutex.withLock {
         if (cachedUri == uri) {
             pageTextCache.get(pageIndex)?.let { return@withLock it }

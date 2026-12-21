@@ -203,45 +203,129 @@ pub fn arabic_light_stem(word: &str) -> String {
     chars.into_iter().collect()
 }
 
-/// Flexible Arabic morphological search:
-/// Matches words in `haystack` that share the query's light stem (e.g. searching "كتاب"
-/// matches "الكِتَابُ", "بالكتاب", "وكتابهم"), returning exact byte offsets into the raw document.
-pub fn find_arabic_stemmed_matches(haystack: &str, query: &str) -> Vec<SearchMatch> {
-    let query_stem = arabic_light_stem(query);
-    if query_stem.is_empty() {
-        return Vec::new();
-    }
+fn is_word_separator(ch: char) -> bool {
+    ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•".contains(ch)
+}
 
-    let mut matches = Vec::new();
+fn tokenize_words(haystack: &str) -> Vec<(usize, usize, &str)> {
+    let mut words = Vec::new();
     let mut word_start = None;
-
     for (byte_idx, ch) in haystack.char_indices() {
-        if ch.is_whitespace() || ch.is_ascii_punctuation() || "،؛؟«»()[]{}—–.-:\"'“”‘’/\\،؛؟﴿﴾…•".contains(ch) {
+        if is_word_separator(ch) {
             if let Some(start) = word_start {
-                let word = &haystack[start..byte_idx];
-                if arabic_light_stem(word) == query_stem {
-                    matches.push(SearchMatch {
-                        start_offset: start,
-                        end_offset: byte_idx,
-                    });
-                }
+                words.push((start, byte_idx, &haystack[start..byte_idx]));
                 word_start = None;
             }
         } else if word_start.is_none() {
             word_start = Some(byte_idx);
         }
     }
-
     if let Some(start) = word_start {
-        let word = &haystack[start..];
-        if arabic_light_stem(word) == query_stem {
+        words.push((start, haystack.len(), &haystack[start..]));
+    }
+    words
+}
+
+/// Flexible Arabic morphological search:
+/// Supports both single-word and multi-word queries by matching consecutive word stems
+/// (e.g. searching "الكتاب المفيد" matches "كِتَابِهِم مُفِيدٌ"), returning exact byte offsets.
+pub fn find_arabic_stemmed_matches(haystack: &str, query: &str) -> Vec<SearchMatch> {
+    let query_stems: Vec<String> = tokenize_words(query)
+        .into_iter()
+        .map(|(_, _, w)| arabic_light_stem(w))
+        .filter(|s| !s.is_empty())
+        .collect();
+
+    if query_stems.is_empty() {
+        return Vec::new();
+    }
+
+    let doc_words = tokenize_words(haystack);
+    let q_len = query_stems.len();
+    if doc_words.len() < q_len {
+        return Vec::new();
+    }
+
+    let doc_stems: Vec<String> = doc_words.iter().map(|(_, _, w)| arabic_light_stem(w)).collect();
+    let mut matches = Vec::new();
+    let mut i = 0;
+    while i + q_len <= doc_stems.len() {
+        let mut all_match = true;
+        for j in 0..q_len {
+            if doc_stems[i + j] != query_stems[j] {
+                all_match = false;
+                break;
+            }
+        }
+        if all_match {
             matches.push(SearchMatch {
-                start_offset: start,
-                end_offset: haystack.len(),
+                start_offset: doc_words[i].0,
+                end_offset: doc_words[i + q_len - 1].1,
             });
+            i += q_len;
+        } else {
+            i += 1;
         }
     }
 
+    matches
+}
+
+/// Computes bounded Levenshtein edit distance between two normalized strings.
+/// Returns `None` if distance exceeds `max_dist` (early exit for OCR fuzzy search).
+pub fn bounded_levenshtein(a: &str, b: &str, max_dist: usize) -> Option<usize> {
+    let a_chars: Vec<char> = a.chars().collect();
+    let b_chars: Vec<char> = b.chars().collect();
+    let n = a_chars.len();
+    let m = b_chars.len();
+    if n.abs_diff(m) > max_dist {
+        return None;
+    }
+    let mut prev: Vec<usize> = (0..=m).collect();
+    let mut curr = vec![0usize; m + 1];
+    for i in 1..=n {
+        curr[0] = i;
+        let mut row_min = curr[0];
+        for j in 1..=m {
+            let cost = if a_chars[i - 1] == b_chars[j - 1] { 0 } else { 1 };
+            let val = (prev[j] + 1).min(curr[j - 1] + 1).min(prev[j - 1] + cost);
+            curr[j] = val;
+            if val < row_min {
+                row_min = val;
+            }
+        }
+        if row_min > max_dist {
+            return None;
+        }
+        std::mem::swap(&mut prev, &mut curr);
+    }
+    let dist = prev[m];
+    if dist <= max_dist { Some(dist) } else { None }
+}
+
+/// OCR-tolerant fuzzy Arabic search:
+/// Matches words whose light stem is within `max_distance` edits of the query stem.
+/// Protects short words (< 4 chars) by requiring exact stem match.
+pub fn find_arabic_fuzzy_matches(haystack: &str, query: &str, max_distance: usize) -> Vec<SearchMatch> {
+    let q_stem = arabic_light_stem(query);
+    if q_stem.is_empty() {
+        return Vec::new();
+    }
+    let allowed = if q_stem.chars().count() >= 4 { max_distance.min(2) } else { 0 };
+    if allowed == 0 {
+        return find_arabic_stemmed_matches(haystack, query);
+    }
+
+    let mut matches = Vec::new();
+    for (start, end, word) in tokenize_words(haystack) {
+        let w_stem = arabic_light_stem(word);
+        if bounded_levenshtein(&w_stem, &q_stem, allowed).is_some() {
+            matches.push(SearchMatch {
+                start_offset: start,
+                end_offset: end,
+            });
+        }
+    }
     matches
 }
 
@@ -320,5 +404,20 @@ mod tests {
         assert_eq!(matches.len(), 2);
         assert_eq!(&text[matches[0].start_offset..matches[0].end_offset], "الكِتَابَ");
         assert_eq!(&text[matches[1].start_offset..matches[1].end_offset], "كِتَابِهِم");
+    }
+
+    #[test]
+    fn test_fuzzy_arabic_ocr_search() {
+        let text = "هذا النض العربي في المخطوطه القديمة والكتاب مفيد";
+        // Simulate single-character OCR error: "النض" instead of "النص" (distance 1 on 2-char stem -> strict)
+        // Use a >= 4 char stem with 1-char OCR typo: "المخوطه" vs "المخطوطه"
+        let typo_text = "قرأت في المخوطه القديمة اليوم";
+        let matches = find_arabic_fuzzy_matches(typo_text, "مخطوطة", 1);
+        assert_eq!(matches.len(), 1);
+        assert_eq!(&typo_text[matches[0].start_offset..matches[0].end_offset], "المخوطه");
+
+        // Multi-word exact still works via stemmed matches
+        let exact_matches = find_arabic_stemmed_matches(text, "الكتاب مفيد");
+        assert_eq!(exact_matches.len(), 1);
     }
 }

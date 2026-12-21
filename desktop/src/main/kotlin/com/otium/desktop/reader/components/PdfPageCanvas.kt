@@ -66,6 +66,7 @@ fun PdfPageCanvas(
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
     strings: DesktopStrings,
+    autoCropMargins: Boolean = false,
     onVisiblePageChange: (Int) -> Unit,
     onZoomChange: (Float) -> Unit,
     onFitModeChange: (ZoomFitMode) -> Unit,
@@ -135,6 +136,7 @@ fun PdfPageCanvas(
                 highlights = highlights,
                 laserPoint = laserPoint,
                 strings = strings,
+                autoCropMargins = autoCropMargins,
                 onAddHighlights = onAddHighlights,
                 onAddNoteWithText = onAddNoteWithText,
                 onVisiblePageChange = onVisiblePageChange
@@ -150,6 +152,7 @@ fun PdfPageCanvas(
                 highlights = highlights,
                 laserPoint = laserPoint,
                 strings = strings,
+                autoCropMargins = autoCropMargins,
                 onAddHighlights = onAddHighlights,
                 onAddNoteWithText = onAddNoteWithText
             )
@@ -163,6 +166,7 @@ fun PdfPageCanvas(
                 highlights = highlights.filter { it.page == currentPage },
                 laserPoint = laserPoint,
                 strings = strings,
+                autoCropMargins = autoCropMargins,
                 onAddHighlights = onAddHighlights,
                 onAddNoteWithText = onAddNoteWithText
             )
@@ -195,6 +199,7 @@ private fun ContinuousPdfList(
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
     strings: DesktopStrings,
+    autoCropMargins: Boolean = false,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit,
     onVisiblePageChange: (Int) -> Unit
@@ -252,6 +257,7 @@ private fun ContinuousPdfList(
                         highlights = highlights.filter { it.page == pageNum },
                         laserPoint = if (pageNum == currentPage) laserPoint else null,
                         strings = strings,
+                        autoCropMargins = autoCropMargins,
                         onAddHighlights = onAddHighlights,
                         onAddNoteWithText = onAddNoteWithText
                     )
@@ -280,6 +286,7 @@ private fun SpreadPdfView(
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
     strings: DesktopStrings,
+    autoCropMargins: Boolean = false,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit
 ) {
@@ -305,6 +312,7 @@ private fun SpreadPdfView(
                     highlights = highlights.filter { it.page == firstPage },
                     laserPoint = if (currentPage == firstPage) laserPoint else null,
                     strings = strings,
+                    autoCropMargins = autoCropMargins,
                     onAddHighlights = onAddHighlights,
                     onAddNoteWithText = onAddNoteWithText
                 )
@@ -320,6 +328,7 @@ private fun SpreadPdfView(
                         highlights = highlights.filter { it.page == secondPage },
                         laserPoint = if (currentPage == secondPage) laserPoint else null,
                         strings = strings,
+                        autoCropMargins = autoCropMargins,
                         onAddHighlights = onAddHighlights,
                         onAddNoteWithText = onAddNoteWithText
                     )
@@ -343,6 +352,7 @@ private fun ProgressivePdfPageCard(
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
     strings: DesktopStrings,
+    autoCropMargins: Boolean = false,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit
 ) {
@@ -353,7 +363,17 @@ private fun ProgressivePdfPageCard(
         aspectRatio = DesktopPdfRenderer.getPageAspectRatio(filePath, pageIndex)
     }
 
-    LaunchedEffect(filePath, pageNumber, effectiveScale) {
+    LaunchedEffect(filePath, pageNumber, effectiveScale, autoCropMargins) {
+        if (autoCropMargins) {
+            val crop = DesktopPdfRenderer.detectPageCrop(filePath, pageIndex)
+            if (crop.isCropped) {
+                val targetW = (1100f * effectiveScale.coerceIn(0.8f, 2.2f)).toInt().coerceIn(700, 2200)
+                DesktopPdfRenderer.renderRegion(filePath, pageIndex, crop.left, crop.top, crop.right, crop.bottom, targetW)?.let {
+                    bitmap = it
+                    return@LaunchedEffect
+                }
+            }
+        }
         if (bitmap == null) {
             bitmap = DesktopPdfRenderer.renderPage(filePath, pageIndex, dpi = 72f)
         } else {
@@ -384,6 +404,15 @@ private fun ProgressivePdfPageCard(
                 colorFilter = colorFilter,
                 modifier = Modifier.fillMaxWidth()
             )
+            if (effectiveScale > 1.75f) {
+                HighZoomTileOverlay(
+                    filePath = filePath,
+                    pageIndex = pageIndex,
+                    effectiveScale = effectiveScale,
+                    colorFilter = colorFilter,
+                    modifier = Modifier.matchParentSize()
+                )
+            }
             PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
             PdfPageSelectionOverlay(
                 filePath = filePath,
@@ -409,14 +438,26 @@ private fun SinglePdfPageView(
     highlights: List<DesktopHighlight>,
     laserPoint: BeamPoint?,
     strings: DesktopStrings,
+    autoCropMargins: Boolean = false,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit
 ) {
     var pageBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember(filePath, currentPage) { mutableStateOf(true) }
 
-    LaunchedEffect(filePath, currentPage, effectiveScale) {
+    LaunchedEffect(filePath, currentPage, effectiveScale, autoCropMargins) {
         isLoading = true
+        if (autoCropMargins) {
+            val crop = DesktopPdfRenderer.detectPageCrop(filePath, currentPage - 1)
+            if (crop.isCropped) {
+                val targetW = (1100f * effectiveScale.coerceIn(0.8f, 2.2f)).toInt().coerceIn(700, 2200)
+                DesktopPdfRenderer.renderRegion(filePath, currentPage - 1, crop.left, crop.top, crop.right, crop.bottom, targetW)?.let {
+                    pageBitmap = it
+                    isLoading = false
+                    return@LaunchedEffect
+                }
+            }
+        }
         val quick = DesktopPdfRenderer.renderPage(filePath, currentPage - 1, dpi = 72f)
         if (quick != null) pageBitmap = quick
         val renderDpi = (150f * effectiveScale.coerceIn(0.8f, 2.2f))
@@ -436,6 +477,15 @@ private fun SinglePdfPageView(
             if (img != null) {
                 Box(modifier = Modifier.width(pageWidth).shadow(8.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
                     Image(bitmap = img, contentDescription = strings.pageShort(currentPage), contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
+                    if (effectiveScale > 1.75f) {
+                        HighZoomTileOverlay(
+                            filePath = filePath,
+                            pageIndex = currentPage - 1,
+                            effectiveScale = effectiveScale,
+                            colorFilter = colorFilter,
+                            modifier = Modifier.matchParentSize()
+                        )
+                    }
                     PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
                     PdfPageSelectionOverlay(
                         filePath = filePath,
@@ -452,6 +502,50 @@ private fun SinglePdfPageView(
         }
         VerticalScrollbar(adapter = rememberScrollbarAdapter(vScroll), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(end = 2.dp))
         HorizontalScrollbar(adapter = rememberScrollbarAdapter(hScroll), modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 2.dp))
+    }
+}
+
+@Composable
+private fun HighZoomTileOverlay(
+    filePath: String,
+    pageIndex: Int,
+    effectiveScale: Float,
+    colorFilter: ColorFilter?,
+    modifier: Modifier = Modifier
+) {
+    val tileWidthPx = (800f * effectiveScale.coerceIn(1.75f, 3.0f) * 0.65f).toInt().coerceIn(768, 1536)
+    var tl by remember(filePath, pageIndex, tileWidthPx) { mutableStateOf<ImageBitmap?>(null) }
+    var tr by remember(filePath, pageIndex, tileWidthPx) { mutableStateOf<ImageBitmap?>(null) }
+    var bl by remember(filePath, pageIndex, tileWidthPx) { mutableStateOf<ImageBitmap?>(null) }
+    var br by remember(filePath, pageIndex, tileWidthPx) { mutableStateOf<ImageBitmap?>(null) }
+
+    LaunchedEffect(filePath, pageIndex, tileWidthPx) {
+        delay(180)
+        tl = DesktopPdfRenderer.renderRegion(filePath, pageIndex, 0f, 0f, 0.5f, 0.5f, tileWidthPx)
+        tr = DesktopPdfRenderer.renderRegion(filePath, pageIndex, 0.5f, 0f, 1f, 0.5f, tileWidthPx)
+        bl = DesktopPdfRenderer.renderRegion(filePath, pageIndex, 0f, 0.5f, 0.5f, 1f, tileWidthPx)
+        br = DesktopPdfRenderer.renderRegion(filePath, pageIndex, 0.5f, 0.5f, 1f, 1f, tileWidthPx)
+    }
+
+    if (tl != null || tr != null || bl != null || br != null) {
+        Column(modifier = modifier) {
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    tl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    tr?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                }
+            }
+            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    bl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                }
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    br?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                }
+            }
+        }
     }
 }
 

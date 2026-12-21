@@ -132,7 +132,7 @@ fun PdfViewerScreen(
     fun scrollTo(idx: Int, recordJumpHistory: Boolean = false) {
         val target = idx.coerceIn(0, (state.renderer.pageCount - 1).coerceAtLeast(0))
         if (recordJumpHistory && kotlin.math.abs((target + 1) - currentPage) >= 3) {
-            state.previousJumpPage = currentPage
+            state.recordJump(currentPage, target + 1)
         }
         spreadFocusOffset = if (state.isTwoPageSpread) target % 2 else 0
         scope.launch {
@@ -555,11 +555,13 @@ fun PdfViewerScreen(
             onClearSelection = { state.clearSelection(); state.isSelectionModeActive = false },
             onJumpToBeginning = { scrollTo(0); state.showResumePill = false }, onDismissResumePill = { state.showResumePill = false },
             onJumpBackToPrevious = {
-                val prev = state.previousJumpPage
-                state.previousJumpPage = null
+                val prev = state.popJumpBack(currentPage)
                 if (prev != null) scrollTo(prev - 1)
             },
-            onDismissJumpBack = { state.previousJumpPage = null },
+            onDismissJumpBack = {
+                state.jumpHistory.clear()
+                state.previousJumpPage = null
+            },
             onSliderValueChange = { state.isDraggingSlider = true; state.sliderValue = it },
             onSliderValueChangeFinished = { state.isDraggingSlider = false; scrollTo(state.sliderValue.toInt() - 1, recordJumpHistory = true) },
             onOpenJumpDialog = { state.showJumpDialog = true }, onDismissJumpDialog = { state.showJumpDialog = false },

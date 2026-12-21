@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val desktopVersion = "5.0.3"
+val desktopVersion = "5.1.0"
 
 kotlin {
     jvmToolchain(17)
@@ -22,6 +22,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.pdfbox.jvm)
     implementation(libs.gson)
+    implementation(libs.sqlite.jdbc)
+    implementation(libs.bcpkix)
     implementation(libs.okhttp)
     implementation(libs.jna)
 

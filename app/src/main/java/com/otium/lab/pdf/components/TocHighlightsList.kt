@@ -44,21 +44,21 @@ fun TocHighlightsList(
     }
 
     fun exportMarkdown() {
-        val sb = StringBuilder()
-        sb.append(context.getString(R.string.markdown_export_header, documentTitle)).append("\n")
-        sb.append(context.getString(R.string.markdown_export_footer)).append("\n\n---\n\n")
-        highlights.forEach { h ->
-            sb.append("### ").append(context.getString(R.string.page_label, h.pageIndex + 1)).append(":\n")
-            sb.append("> ${h.text}\n")
-            if (h.note.isNotBlank()) {
-                sb.append("\n${context.getString(R.string.markdown_note_prefix)} ${h.note}\n")
+        val markdown = com.otium.shared.core.SharedAnnotationsMarkdownExporter.exportToMarkdown(
+            documentTitle = documentTitle,
+            highlights = highlights.map { h ->
+                com.otium.shared.core.ExportableHighlight(
+                    pageNumber = h.pageIndex + 1,
+                    text = h.text,
+                    note = h.note,
+                    colorHex = String.format("#%06X", (0xFFFFFF and h.colorArgb.toInt()))
+                )
             }
-            sb.append("\n")
-        }
+        )
         val intent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
+            type = "text/markdown"
             putExtra(Intent.EXTRA_SUBJECT, documentTitle)
-            putExtra(Intent.EXTRA_TEXT, sb.toString())
+            putExtra(Intent.EXTRA_TEXT, markdown)
         }
         context.startActivity(Intent.createChooser(intent, context.getString(R.string.export_quotes_chooser)))
     }

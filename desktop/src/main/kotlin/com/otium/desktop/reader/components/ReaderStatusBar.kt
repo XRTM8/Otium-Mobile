@@ -29,6 +29,7 @@ fun ReaderStatusBar(
     onZoomOut: () -> Unit,
     onResetZoom: () -> Unit,
     onSelectFitMode: (ZoomFitMode) -> Unit,
+    estimatedMinutesLeft: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val pct = (document.progressFraction * 100).toInt()
@@ -62,6 +63,13 @@ fun ReaderStatusBar(
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     )
+                    if (estimatedMinutesLeft != null) {
+                        Text(
+                            text = if (strings.isArabic) "≈ $estimatedMinutesLeft د متبقية" else "≈ ${estimatedMinutesLeft}m left",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
                 Row(

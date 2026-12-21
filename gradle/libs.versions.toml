@@ -8,8 +8,10 @@ composeBom = "2025.02.00"
 coroutines = "1.10.1"
 material3 = "1.3.1"
 composeMultiplatform = "1.7.3"
-pdfboxJvm = "2.0.32"
+pdfboxJvm = "3.0.3"
 gson = "2.11.0"
+sqliteJdbc = "3.47.1.0"
+bcpkix = "1.79"
 jna = "5.14.0"
 okhttp = "4.12.0"
 profileinstaller = "1.4.1"
@@ -41,6 +43,8 @@ okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhtt
 # Desktop JVM PDF & JSON
 pdfbox-jvm = { group = "org.apache.pdfbox", name = "pdfbox", version.ref = "pdfboxJvm" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
+sqlite-jdbc = { group = "org.xerial", name = "sqlite-jdbc", version.ref = "sqliteJdbc" }
+bcpkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bcpkix" }
 
 # Native Bridge UniFFI (JNA)
 jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
