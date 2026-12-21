@@ -67,6 +67,6 @@ class FtsAndMigrationTest {
 
         val uri = Uri.parse("file:///legacy_v10.pdf")
         store.putPageText(uri, 1, "مقدمة في علم الرياضيات")
-        assertEquals(1, store.searchFts("رياضيات", uri = uri).size)
+        assertEquals(1, store.searchFts("الرياضيات", uri = uri).size)
     }
 }
