@@ -46,18 +46,25 @@ class NativePdfRenderer(private val context: Context) : PdfRenderBackend {
     private var renderExecutor = Executors.newSingleThreadExecutor()
     private var renderDispatcher = renderExecutor.asCoroutineDispatcher()
 
-    // Byte-size bounded page cache (up to 96 MB or 1/6 of heap) to prevent OOM at high zoom
-    private val maxCacheKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 6L)
+    // Unified byte-size bounded cache budget (1/6 of heap, clamped to 24-96 MB)
+    private val totalCacheBudgetKb = ((Runtime.getRuntime().maxMemory() / 1024L) / 6L)
         .toInt()
         .coerceIn(24 * 1024, 96 * 1024)
-    private val pageCache = object : LruCache<Int, Bitmap>(maxCacheKb) {
+    private val maxPageCacheKb = (totalCacheBudgetKb * 60) / 100
+    private val maxTileCacheKb = (totalCacheBudgetKb * 28) / 100
+    private val maxThumbCacheKb = (totalCacheBudgetKb * 12) / 100
+
+    private val pageCache = object : LruCache<Int, Bitmap>(maxPageCacheKb) {
         override fun sizeOf(key: Int, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }
 
     private var decryptedTempFile: File? = null
-    private val thumbCache = LruCache<Int, Bitmap>(48)
-    private val tileCache = object : LruCache<String, Bitmap>(32 * 1024) {
+    private val thumbCache = object : LruCache<Int, Bitmap>(maxThumbCacheKb) {
+        override fun sizeOf(key: Int, value: Bitmap): Int =
+            (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
+    private val tileCache = object : LruCache<String, Bitmap>(maxTileCacheKb) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             (value.allocationByteCount / 1024).coerceAtLeast(1)
     }

@@ -13,12 +13,20 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.otium.lab.R
 import com.otium.lab.core.extensions.appContainer
@@ -38,6 +46,8 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @OptIn(FlowPreview::class)
 @Composable
@@ -144,8 +154,8 @@ fun PdfViewerScreen(
         }
     }
 
-    lateinit var ttsController: PdfTtsController
-    ttsController = remember(context) {
+    val ttsRef = remember { arrayOfNulls<PdfTtsController>(1) }
+    val ttsController = remember(context) {
         PdfTtsController(context) {
             scope.launch {
                 val nextIdx = currentPage
@@ -153,11 +163,11 @@ fun PdfViewerScreen(
                     scrollTo(nextIdx)
                     val nextText = state.textExtractor.extractPageText(state.effectiveUri, nextIdx)
                     if (nextText.isNotBlank()) {
-                        ttsController.speak(nextText)
+                        ttsRef[0]?.speak(nextText)
                     }
                 }
             }
-        }
+        }.also { ttsRef[0] = it }
     }
     DisposableEffect(ttsController) {
         onDispose { ttsController.close() }
@@ -208,6 +218,7 @@ fun PdfViewerScreen(
             state.renderer.prefetchPage(currentPage - 2, prefetchWidth)
         }
     }
+    val progressMutex = remember(state.activeUri) { Mutex() }
     LaunchedEffect(state.activeUri, state.isLoaded, state.hasRestoredPosition, state.isSavedToLibrary) {
         if (!state.isLoaded || !state.hasRestoredPosition || state.renderer.pageCount <= 0 || !state.isSavedToLibrary) return@LaunchedEffect
         snapshotFlow {
@@ -215,14 +226,21 @@ fun PdfViewerScreen(
             currentPage to offset
         }.distinctUntilChanged().debounce(350).collect { (page, offset) ->
             val total = state.renderer.pageCount
-            withContext(Dispatchers.IO) { state.documentStore.updateProgress(state.activeUri, page, total, offset) }
+            withContext(Dispatchers.IO) {
+                progressMutex.withLock {
+                    state.documentStore.updateProgress(state.activeUri, page, total, offset)
+                }
+            }
         }
     }
 
     val beamClient = remember(context) { context.appContainer().beamClient }
     val beamConnected by beamClient.connected.collectAsState()
+    var lastRemoteSyncedPage by remember { mutableIntStateOf(-1) }
     LaunchedEffect(beamConnected, currentPage, state.isLoaded) {
         if (beamConnected && state.isLoaded && state.renderer.pageCount > 0) {
+            if (currentPage == lastRemoteSyncedPage) return@LaunchedEffect
+            lastRemoteSyncedPage = -1
             kotlinx.coroutines.delay(150)
             beamClient.send(BeamMessage.PageSync(currentPage))
             beamClient.send(
@@ -239,6 +257,7 @@ fun PdfViewerScreen(
         if (!state.isLoaded) return@LaunchedEffect
         beamClient.incoming.collect { msg ->
             if (msg is BeamMessage.PageSync && msg.page != currentPage) {
+                lastRemoteSyncedPage = msg.page
                 scrollTo(msg.page - 1)
             }
         }
@@ -253,8 +272,13 @@ fun PdfViewerScreen(
         onDispose {
             if (latestIsLoaded && latestHasRestored && latestPageCount > 0 && latestIsSaved) {
                 val offset = if (state.readingLayout == ReadingLayout.VERTICAL) state.listState.firstVisibleItemScrollOffset else 0
+                val targetUri = state.activeUri
+                val pageToSave = latestPage
+                val totalToSave = latestPageCount
                 CoroutineScope(Dispatchers.IO + NonCancellable).launch {
-                    state.documentStore.updateProgress(state.activeUri, latestPage, latestPageCount, offset)
+                    progressMutex.withLock {
+                        state.documentStore.updateProgress(targetUri, pageToSave, totalToSave, offset)
+                    }
                 }
             }
         }
@@ -352,6 +376,36 @@ fun PdfViewerScreen(
             onRelinkFile = { relinkLauncher.launch(arrayOf("application/pdf")) },
             onClose = onClose
         )
+
+        Spacer(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .windowInsetsTopHeight(WindowInsets.statusBars)
+                .background(mode.containerBg.copy(alpha = 0.90f))
+        )
+
+        if (!state.showControls && state.renderer.pageCount > 1) {
+            val readingFraction by animateFloatAsState(
+                targetValue = (currentPage.toFloat() / state.renderer.pageCount.toFloat()).coerceIn(0f, 1f),
+                animationSpec = com.otium.shared.theme.OtiumMotion.progressTween(),
+                label = "reading_hairline"
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(mode.textColor.copy(alpha = 0.10f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(readingFraction)
+                        .height(2.dp)
+                        .background(mode.textColor.copy(alpha = 0.55f))
+                )
+            }
+        }
 
         PdfViewerOverlays(
             showControls = state.showControls, title = title, currentPage = currentPage, pageCount = state.renderer.pageCount,

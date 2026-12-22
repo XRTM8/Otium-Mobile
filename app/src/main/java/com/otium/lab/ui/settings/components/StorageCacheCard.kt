@@ -64,7 +64,9 @@ fun StorageCacheCard(
                     Text(
                         text = stringResource(R.string.storage_total_label, Formatter.formatShortFileSize(context, totalBytes)),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "${stringResource(R.string.cache_title)}: $formattedCache",

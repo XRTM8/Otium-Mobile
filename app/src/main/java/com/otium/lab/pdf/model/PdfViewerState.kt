@@ -87,7 +87,7 @@ class PdfViewerState(
     var isInkEraserActive by mutableStateOf(false)
     private var inkUndoStack by mutableStateOf<List<InkHistoryEntry>>(emptyList())
     private var inkRedoStack by mutableStateOf<List<InkHistoryEntry>>(emptyList())
-    val canUndoInk: Boolean get() = inkUndoStack.isNotEmpty() || allInkStrokes.isNotEmpty()
+    val canUndoInk: Boolean get() = inkUndoStack.isNotEmpty()
     val canRedoInk: Boolean get() = inkRedoStack.isNotEmpty()
     var isTwoPageSpread by mutableStateOf(false)
     var cropMargins by mutableStateOf(false)
@@ -299,6 +299,18 @@ class PdfViewerState(
                     annotationStore.getAllHighlights(targetUri)
                 }
                 documentStore.addOrUpdateDocument(targetUri, title)
+                val beamClient = context.appContainer().beamClient
+                if (beamClient.connected.value && toSave.text.isNotBlank()) {
+                    beamClient.send(
+                        com.otium.shared.protocol.BeamMessage.HighlightSync(
+                            title = title,
+                            page = toSave.pageIndex + 1,
+                            text = toSave.text,
+                            colorHex = String.format("#%06X", (0xFFFFFF and toSave.colorArgb.toInt())),
+                            note = toSave.note
+                        )
+                    )
+                }
                 if (existing == null) {
                     Toast.makeText(context, context.getString(R.string.highlight_saved), Toast.LENGTH_SHORT).show()
                 } else if (noteOverride != null) {

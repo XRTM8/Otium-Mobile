@@ -1,10 +1,13 @@
 package com.otium.lab.pdf.components
 
 import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -24,7 +27,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -32,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 import com.otium.lab.pdf.NativePdfRenderer
 import com.otium.lab.pdf.model.PdfOutlineItem
+import com.otium.shared.theme.OtiumMotion
 import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -54,8 +60,10 @@ fun PdfBottomScrubber(
     modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
+    val haptic = LocalHapticFeedback.current
+    val lastTickPage = remember { mutableIntStateOf(currentPage) }
 
-    AnimatedVisibility(visible = visible, enter = fadeIn(tween(160)), exit = fadeOut(tween(160)), modifier = modifier) {
+    AnimatedVisibility(visible = visible, enter = fadeIn(OtiumMotion.chromeTween()), exit = fadeOut(OtiumMotion.chromeTween()), modifier = modifier) {
         Column(
             modifier = Modifier
                 .widthIn(max = 580.dp)
@@ -114,7 +122,13 @@ fun PdfBottomScrubber(
                     ) {
                         Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             val displayNum = if (isDraggingSlider) sliderValue.toInt() else currentPage
-                            Text(text = "\u200E$displayNum / $pageCount\u200E", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = textColor)
+                            AnimatedContent(
+                                targetState = displayNum,
+                                transitionSpec = { fadeIn(tween(OtiumMotion.COUNTER_DURATION_MS)) togetherWith fadeOut(tween(OtiumMotion.COUNTER_DURATION_MS)) },
+                                label = "scrubber_page_num"
+                            ) { num ->
+                                Text(text = "\u200E$num / $pageCount\u200E", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, color = textColor)
+                            }
                             if (pageCount > 1) {
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Icon(Icons.Rounded.UnfoldMore, contentDescription = stringResource(R.string.quick_jump), tint = textColor.copy(alpha = 0.7f), modifier = Modifier.size(16.dp))
@@ -126,7 +140,14 @@ fun PdfBottomScrubber(
                         Spacer(modifier = Modifier.width(10.dp))
                         Slider(
                             value = sliderValue,
-                            onValueChange = onSliderValueChange,
+                            onValueChange = { next ->
+                                val nextInt = next.toInt().coerceIn(1, pageCount)
+                                if (nextInt != lastTickPage.intValue) {
+                                    lastTickPage.intValue = nextInt
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSliderValueChange(next)
+                            },
                             onValueChangeFinished = onSliderValueChangeFinished,
                             valueRange = 1f..pageCount.toFloat().coerceAtLeast(1f),
                             steps = 0,

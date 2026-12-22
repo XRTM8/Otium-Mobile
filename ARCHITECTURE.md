@@ -68,7 +68,7 @@ Otium/
 ├── :shared-design   # KMP UI tokens ONLY (Light/Cream/AMOLED palettes, OtiumShapes, Typography)
 ├── :shared-core     # KMP pure domain helpers (Arabic search fallback, Markdown export, jump history, sync merge)
 ├── :shared-protocol # KMP Beam protocol & strict zero-dependency JSON codec
-├── :desktop         # Desktop-only app (Compose Desktop, PDFBox, JSON store, EXE self-updater)
+├── :desktop         # Desktop-only app (Compose Desktop, PDFBox, SQLite+FTS5 store, EXE self-updater)
 ├── crates/          # Rust workspace (otium-core, otium-bridge for Android JNI & Desktop JNA)
 ├── scripts/         # Local helpers (e.g. install-desktop-local.ps1)
 └── .github/workflows/

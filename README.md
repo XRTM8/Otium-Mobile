@@ -14,7 +14,7 @@
 
 ---
 
-## المزايا الرئيسية (Android `v3.11.1` | Desktop `v5.1.1`)
+## المزايا الرئيسية (Android `v3.11.2` | Desktop `v5.1.2`)
 - **محرك قراءة PDF أصيل** مع كاش مقيد بالذاكرة (KB-bounded `LruCache`)، ريندر بالبلاطات (Tiled Rendering) للتكبير العالي على الهاتف والحاسب، وحفظ نسب أبعاد الصفحات مع توحيد `cropBox`، وتقليب عمودي أو أفقي (RTL/LTR).
 - **بحث صرفي عربي فائق السرعة في Rust (`otium-core`):** يدعم البحث بالجذر للكلمة الواحدة والعبارات متعددة الكلمات وتجاهل التشكيل والتطويل مع نتائج تدريجية (Streaming Search) وفهرسة SQLite FTS على الهاتف.
 - **تظليل النصوص والملاحظات والعلامات المرجعية في SQLite** مع تضمين التظليلات تلقائياً عند التصدير أو المشاركة (`DocumentExporter`) وتصدير Markdown مشترك عبر `:shared-core`.
@@ -31,9 +31,12 @@
 ## هيكلية المونوريبو (Monorepo: Mobile + Desktop)
 
 يضم المستودع موديولات معزولة تماماً بحيث لا يدخل كود منصة في الأخرى:
-- **`:app`**: تطبيق أندرويد الأصيل (Jetpack Compose + `otium-core` Rust).
+- **`:app`**: تطبيق أندرويد الأصيل (Jetpack Compose + `PdfRenderer` + SQLite+FTS + `otium-bridge`).
+- **`:desktop`**: تطبيق الحاسب لويندوز (Compose Desktop + PDFBox 3 + SQLite+FTS5 + التحديث الذاتي داخل التطبيق).
 - **`:shared-design`**: حزمة التصميم المشتركة (ثيمات **Light / Cream / AMOLED**، الأشكال، والخطوط).
-- **`:desktop`**: تطبيق الحاسب لويندوز (Compose Desktop + PDFBox + التحديث الذاتي داخل التطبيق).
+- **`:shared-core`**: منطق النطاق المشترك (KMP: مطابقة البحث العربي، دمج التقدم، سجل القفزات، تصدير Markdown).
+- **`:shared-protocol`**: بروتوكول Otium Beam والتحقق الأمني ومحوّل JSON بدون تبعيات.
+- **`crates/`**: مساحة عمل Rust (`otium-core` + `otium-bridge` لـ Android JNI وDesktop JNA).
 
 ### أوامر التشغيل وبناء نسخة الحاسب (Windows)
 - تشغيل مباشر للتطوير:

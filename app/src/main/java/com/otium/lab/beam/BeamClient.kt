@@ -60,6 +60,30 @@ class BeamClient {
     private var socket: WebSocket? = null
 
     private var activeFingerprint: String = ""
+    @Volatile private var pinnedClient: OkHttpClient? = null
+    @Volatile private var pinnedClientFingerprint: String = ""
+
+    private fun shutdownClient(target: OkHttpClient?) {
+        if (target == null || target === client) return
+        runCatching { target.dispatcher.executorService.shutdown() }
+        runCatching { target.connectionPool.evictAll() }
+    }
+
+    private fun getClientForFingerprint(fingerprintSha256: String): OkHttpClient {
+        if (fingerprintSha256.length != 64) return client
+        val existing = pinnedClient
+        if (existing != null && pinnedClientFingerprint.equals(fingerprintSha256, ignoreCase = true)) {
+            return existing
+        }
+        val created = buildClient(fingerprintSha256)
+        synchronized(this) {
+            val prev = pinnedClient
+            pinnedClient = created
+            pinnedClientFingerprint = fingerprintSha256
+            if (prev != null && prev !== created) shutdownClient(prev)
+        }
+        return created
+    }
 
     private fun buildClient(fingerprintSha256: String): OkHttpClient {
         val builder = OkHttpClient.Builder()
@@ -100,7 +124,7 @@ class BeamClient {
             .replace(Regex("^otium-beams://", RegexOption.IGNORE_CASE), "wss://")
             .replace(Regex("^otium-beam://", RegexOption.IGNORE_CASE), if (isTls) "wss://" else "ws://")
         val request = Request.Builder().url(wsUrl).build()
-        val wsClient = if (isTls && fp.length == 64) buildClient(fp) else client
+        val wsClient = if (isTls && fp.length == 64) getClientForFingerprint(fp) else client
         socket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 _connected.value = true
@@ -128,6 +152,12 @@ class BeamClient {
     fun disconnect() {
         socket?.close(1000, "Disconnected")
         socket = null
+        synchronized(this) {
+            val prev = pinnedClient
+            pinnedClient = null
+            pinnedClientFingerprint = ""
+            shutdownClient(prev)
+        }
         _connected.value = false
     }
 
@@ -226,7 +256,7 @@ class BeamClient {
 
             val fp = activeFingerprint
             val scheme = if (fp.length == 64) "https" else "http"
-            val httpClient = if (fp.length == 64) buildClient(fp) else client
+            val httpClient = if (fp.length == 64) getClientForFingerprint(fp) else client
             val req = Request.Builder()
                 .url("$scheme://$ip:$port/beam/upload")
                 .header("X-Beam-Pin", pin.trim())
@@ -262,38 +292,71 @@ class BeamClient {
         pin: String,
         offer: BeamMessage.FileOffer
     ): File? = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val encodedId = URLEncoder.encode(offer.docId, "UTF-8")
             val fp = activeFingerprint
             val scheme = if (fp.length == 64) "https" else "http"
-            val httpClient = if (fp.length == 64) buildClient(fp) else client
+            val httpClient = if (fp.length == 64) getClientForFingerprint(fp) else client
             val req = Request.Builder()
                 .url("$scheme://$ip:$port/beam/download?docId=$encodedId")
                 .header("X-Beam-Pin", pin.trim())
                 .get()
                 .build()
             httpClient.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return@withContext null
-                val body = resp.body ?: return@withContext null
+                if (!resp.isSuccessful) {
+                    val err = if (resp.code == 401) "Invalid PIN (401)" else "HTTP ${resp.code}"
+                    _transferState.value = BeamTransferState.Error(err)
+                    return@withContext null
+                }
+                val body = resp.body ?: run {
+                    _transferState.value = BeamTransferState.Error("Empty response body")
+                    return@withContext null
+                }
+                val expectedSha = resp.header("X-File-Sha256")?.trim()?.lowercase().orEmpty()
                 val outDir = File(context.filesDir, "imported").apply { mkdirs() }
-                val safeName = offer.title.replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { "document" }
+                val safeName = offer.title
+                    .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    .trim()
+                    .take(120)
+                    .ifBlank { "document" }
                 val stamp = System.currentTimeMillis()
                 val partialFile = File(outDir, "${safeName}_$stamp.pdf.partial")
                 val outFile = File(outDir, "${safeName}_$stamp.pdf")
+                val md = MessageDigest.getInstance("SHA-256")
                 try {
                     body.byteStream().use { src ->
-                        partialFile.outputStream().use { dst -> src.copyTo(dst) }
+                        partialFile.outputStream().use { dst ->
+                            val buf = ByteArray(65536)
+                            while (true) {
+                                val r = src.read(buf)
+                                if (r <= 0) break
+                                md.update(buf, 0, r)
+                                dst.write(buf, 0, r)
+                            }
+                        }
+                    }
+                    if (expectedSha.length == 64) {
+                        val actualSha = md.digest().joinToString("") { "%02x".format(it) }
+                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
+                            partialFile.delete()
+                            _transferState.value = BeamTransferState.Error("SHA-256 checksum mismatch")
+                            return@withContext null
+                        }
                     }
                     if (!partialFile.renameTo(outFile)) {
                         partialFile.copyTo(outFile, overwrite = true)
                         partialFile.delete()
                     }
+                    _transferState.value = BeamTransferState.Success("$safeName.pdf")
                     outFile
                 } catch (e: Exception) {
                     partialFile.delete()
                     throw e
                 }
             }
-        }.getOrNull()
+        } catch (e: Exception) {
+            _transferState.value = BeamTransferState.Error(e.localizedMessage ?: "Download failed")
+            null
+        }
     }
 }

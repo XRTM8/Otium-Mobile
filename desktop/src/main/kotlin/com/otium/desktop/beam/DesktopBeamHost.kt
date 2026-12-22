@@ -27,6 +27,7 @@ import java.net.URLDecoder
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -76,6 +77,32 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
     private val failedPinAttempts = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
 
+    private val secureRandom = SecureRandom()
+
+    private fun generatePin(): String = (100000 + secureRandom.nextInt(900000)).toString()
+
+    private fun pinMatches(candidate: String?, expected: String): Boolean {
+        if (expected.isBlank()) return true
+        if (candidate == null) return false
+        return MessageDigest.isEqual(
+            candidate.toByteArray(Charsets.UTF_8),
+            expected.toByteArray(Charsets.UTF_8)
+        )
+    }
+
+    private fun computeFileSha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { src ->
+            val buf = ByteArray(65536)
+            while (true) {
+                val r = src.read(buf)
+                if (r <= 0) break
+                md.update(buf, 0, r)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
     private fun isPinRateLimited(remoteAddr: String): Boolean {
         val entry = failedPinAttempts[remoteAddr] ?: return false
         val (count, untilMs) = entry
@@ -109,7 +136,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             starting.set(false)
             return
         }
-        val sessionPin = (100000..999999).random().toString()
+        val sessionPin = generatePin()
         acceptJob = scope.launch(Dispatchers.IO) {
             try {
                 val tlsSession = if (enableTls) BeamTlsFactory.createEphemeralSession() else null
@@ -213,7 +240,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                     return
                 }
                 val pinMatch = Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
-                if (pinMatch != expectedPin) {
+                if (!pinMatches(pinMatch, expectedPin)) {
                     recordPinFailure(remoteIp)
                     output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
                     output.flush()
@@ -244,7 +271,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                 val text = readTextFrame(input, output) ?: break
                 BeamCodec.decode(text)?.let { _incoming.emit(it) }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            System.err.println("DesktopBeamHost client error: ${e.message}")
         } finally {
             clientOut?.let { clients.remove(it) }
             clientSockets.remove(socket)
@@ -264,7 +292,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         val reqPin = Regex("""^X-Beam-Pin:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
             .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
             ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
-        if (expectedPin.isNotBlank() && reqPin != expectedPin) {
+        if (!pinMatches(reqPin, expectedPin)) {
             output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
             output.flush()
             return
@@ -277,7 +305,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             output.flush()
             return
         }
-        val hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: ${file.length()}\r\nConnection: close\r\n\r\n"
+        val sha256 = computeFileSha256(file)
+        val hdr = "HTTP/1.1 200 OK\r\nContent-Type: application/pdf\r\nContent-Length: ${file.length()}\r\nX-File-Sha256: $sha256\r\nConnection: close\r\n\r\n"
         output.write(hdr.toByteArray(Charsets.US_ASCII))
         file.inputStream().use { src ->
             val buf = ByteArray(65536)
@@ -311,7 +340,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
 
         val reqPin = headerVal("X-Beam-Pin")
             ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
-        if (expectedPin.isNotBlank() && reqPin != expectedPin) {
+        if (!pinMatches(reqPin, expectedPin)) {
             sendJson("401 Unauthorized", """{"ok":false,"error":"invalid_pin"}""")
             return
         }

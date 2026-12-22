@@ -10,6 +10,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.swing.Swing
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.*
@@ -69,6 +74,7 @@ private val DesktopTajawalFontFamily = FontFamily(
     Font("font/tajawal_bold.ttf", FontWeight.Bold)
 )
 
+@OptIn(FlowPreview::class)
 fun main(args: Array<String>) = application {
     val store = remember { DesktopLibraryStore() }
     val updateManager = remember { DesktopUpdateManager() }
@@ -148,8 +154,9 @@ fun main(args: Array<String>) = application {
     LaunchedEffect(prefsLoaded) {
         if (!prefsLoaded) return@LaunchedEffect
         snapshotFlow { Triple(windowState.size.width.value, windowState.size.height.value, windowState.placement == WindowPlacement.Maximized) }
+            .distinctUntilChanged()
+            .debounce(400)
             .collect { (w, h, max) ->
-                delay(400)
                 val next = prefs.copy(
                     windowWidthDp = if (!max) w.coerceIn(900f, 3840f) else prefs.windowWidthDp,
                     windowHeightDp = if (!max) h.coerceIn(600f, 2160f) else prefs.windowHeightDp,
@@ -266,16 +273,19 @@ fun main(args: Array<String>) = application {
     }
 
     fun openPdfPicker() {
-        scope.launch(Dispatchers.IO) {
-            val dialog = FileDialog(activeWindow, strings.openPdf, FileDialog.LOAD).apply {
-                file = "*.pdf"
-                setFilenameFilter { _, name -> name.endsWith(".pdf", ignoreCase = true) }
-                isVisible = true
+        scope.launch {
+            val chosenFile = withContext(Dispatchers.Swing) {
+                val dialog = FileDialog(activeWindow, strings.openPdf, FileDialog.LOAD).apply {
+                    file = "*.pdf"
+                    setFilenameFilter { _, name -> name.endsWith(".pdf", ignoreCase = true) }
+                    isVisible = true
+                }
+                val dir = dialog.directory
+                val chosen = dialog.file
+                if (dir != null && chosen != null) File(dir, chosen) else null
             }
-            val dir = dialog.directory
-            val chosen = dialog.file
-            if (dir != null && chosen != null) {
-                importFile(File(dir, chosen))
+            if (chosenFile != null) {
+                importFile(chosenFile)
             }
         }
     }
@@ -290,14 +300,14 @@ fun main(args: Array<String>) = application {
         saveDocsDebounced(nextDocs)
     }
 
-    fun updatePage(newPage: Int) {
+    fun updatePage(newPage: Int, broadcastSync: Boolean = true) {
         val doc = activeDoc ?: return
         val clamped = newPage.coerceIn(1, doc.totalPages.coerceAtLeast(1))
         val now = System.currentTimeMillis()
         val updated = doc.copy(lastPage = clamped, lastOpenedEpochMs = now)
-        val nextDocs = listOf(updated) + documents.filterNot { it.id == doc.id }
+        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
-        if (beamStatus.running) {
+        if (broadcastSync && beamStatus.running) {
             beamHost.broadcast(BeamMessage.PageSync(clamped))
             beamHost.broadcast(BeamMessage.DocumentProgressSync(doc.title, clamped, doc.bookmarks, now))
         }
@@ -313,7 +323,7 @@ fun main(args: Array<String>) = application {
     LaunchedEffect(beamHost) {
         beamHost.incoming.collect { msg ->
             when (msg) {
-                is BeamMessage.PageSync -> updatePage(msg.page)
+                is BeamMessage.PageSync -> updatePage(msg.page, broadcastSync = false)
                 is BeamMessage.LaserMove -> laserPoint = if (msg.active) BeamPoint(msg.x, msg.y) else null
                 is BeamMessage.DocumentProgressSync -> {
                     val target = documents.find { it.title.equals(msg.title, ignoreCase = true) }
@@ -343,7 +353,27 @@ fun main(args: Array<String>) = application {
                         scope.launch { store.saveDocuments(documents) }
                     }
                 }
-                is BeamMessage.SessionHello, is BeamMessage.FileOffer, is BeamMessage.HighlightSync -> {}
+                is BeamMessage.HighlightSync -> {
+                    val target = documents.find { it.title.equals(msg.title, ignoreCase = true) }
+                    if (target != null) {
+                        val cleanText = msg.text.trim()
+                        val cleanNote = msg.note.trim()
+                        val formatted = if (cleanNote.isNotEmpty()) "\"$cleanText\" — $cleanNote" else "\"$cleanText\""
+                        val alreadyExists = target.notes.any { it.page == msg.page && it.text == formatted }
+                        if (cleanText.isNotEmpty() && !alreadyExists) {
+                            val newNote = DesktopPageNote(
+                                id = java.util.UUID.randomUUID().toString(),
+                                page = msg.page.coerceIn(1, target.totalPages.coerceAtLeast(1)),
+                                text = formatted
+                            )
+                            val updated = target.copy(notes = target.notes + newNote)
+                            val nextDocs = documents.map { if (it.id == target.id) updated else it }
+                            documents = nextDocs
+                            scope.launch { store.upsertDocument(updated) }
+                        }
+                    }
+                }
+                is BeamMessage.SessionHello, is BeamMessage.FileOffer -> {}
                 is BeamMessage.StrokeAdd, is BeamMessage.StrokeUndo, BeamMessage.ClearStrokes -> {}
             }
         }
@@ -372,30 +402,33 @@ fun main(args: Array<String>) = application {
     }
 
     fun exportBackup() {
-        scope.launch(Dispatchers.IO) {
-            val dialog = FileDialog(activeWindow, strings.exportBackup, FileDialog.SAVE).apply {
-                file = "otium-backup.json"
-                isVisible = true
-            }
-            if (dialog.directory != null && dialog.file != null) {
-                if (DesktopBackupManager.exportToFile(File(dialog.directory, dialog.file), documents)) {
-                    backupNotice = strings.backupDone
-                } else {
-                    snackbarHostState.showSnackbar(strings.backupFailed)
+        scope.launch {
+            val target = withContext(Dispatchers.Swing) {
+                val dialog = FileDialog(activeWindow, strings.exportBackup, FileDialog.SAVE).apply {
+                    file = "otium-backup.json"
+                    isVisible = true
                 }
+                if (dialog.directory != null && dialog.file != null) File(dialog.directory, dialog.file) else null
+            }
+            if (target != null) {
+                val ok = withContext(Dispatchers.IO) { DesktopBackupManager.exportToFile(target, documents) }
+                if (ok) backupNotice = strings.backupDone else snackbarHostState.showSnackbar(strings.backupFailed)
             }
         }
     }
 
     fun importBackup() {
-        scope.launch(Dispatchers.IO) {
-            val dialog = FileDialog(activeWindow, strings.importBackup, FileDialog.LOAD).apply {
-                file = "*.json"
-                setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
-                isVisible = true
+        scope.launch {
+            val target = withContext(Dispatchers.Swing) {
+                val dialog = FileDialog(activeWindow, strings.importBackup, FileDialog.LOAD).apply {
+                    file = "*.json"
+                    setFilenameFilter { _, name -> name.endsWith(".json", ignoreCase = true) }
+                    isVisible = true
+                }
+                if (dialog.directory != null && dialog.file != null) File(dialog.directory, dialog.file) else null
             }
-            if (dialog.directory != null && dialog.file != null) {
-                val merged = DesktopBackupManager.importFromFile(File(dialog.directory, dialog.file), documents)
+            if (target != null) {
+                val merged = withContext(Dispatchers.IO) { DesktopBackupManager.importFromFile(target, documents) }
                 if (merged != null) {
                     documents = merged
                     store.saveDocuments(merged)
@@ -408,7 +441,6 @@ fun main(args: Array<String>) = application {
     }
 
     fun saveSingleDoc(updated: DesktopDocument, fallbackList: List<DesktopDocument>) {
-        docSaveJob?.cancel()
         scope.launch {
             if (!store.upsertDocument(updated)) {
                 store.saveDocuments(fallbackList)
@@ -443,6 +475,20 @@ fun main(args: Array<String>) = application {
         val nextDocs = documents.map { if (it.id == doc.id) updated else it }
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
+        if (beamStatus.running) {
+            newHighlights.forEach { hl ->
+                if (hl.textSnippet.isNotBlank()) {
+                    beamHost.broadcast(
+                        BeamMessage.HighlightSync(
+                            title = doc.title,
+                            page = hl.page,
+                            text = hl.textSnippet,
+                            colorHex = hl.colorHex
+                        )
+                    )
+                }
+            }
+        }
     }
 
     fun toggleBookmark(page: Int) {

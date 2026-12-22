@@ -1,0 +1,70 @@
+package com.otium.shared.protocol
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class BeamProtocolTests {
+
+    @Test
+    fun codecRoundTripsCoreMessages() {
+        val hello = BeamMessage.SessionHello("Otium Phone", BEAM_PROTOCOL_VERSION)
+        assertEquals(hello, BeamCodec.decode(BeamCodec.encode(hello)))
+
+        val page = BeamMessage.PageSync(17)
+        assertEquals(page, BeamCodec.decode(BeamCodec.encode(page)))
+
+        val docSync = BeamMessage.DocumentProgressSync(
+            title = "Arabic \"Book\"",
+            lastPage = 12,
+            bookmarks = listOf(1, 5, 12),
+            updatedAtEpochMs = 123456L
+        )
+        assertEquals(docSync, BeamCodec.decode(BeamCodec.encode(docSync)))
+
+        val offer = BeamMessage.FileOffer(docId = "id-1", title = "Sample.pdf", fileSize = 4096L, lastPage = 4)
+        assertEquals(offer, BeamCodec.decode(BeamCodec.encode(offer)))
+    }
+
+    @Test
+    fun codecRejectsMalformedJson() {
+        assertNull(BeamCodec.decode("not json"))
+        assertNull(BeamCodec.decode("""{"type":"page"}"""))
+        assertNull(BeamCodec.decode("""{"type":"unknown"}"""))
+    }
+
+    @Test
+    fun parseBeamUriAcceptsSecureAndPlainSchemes() {
+        val fp = "a".repeat(64)
+        val secure = BeamSecurity.parseBeamUri("otium-beams://192.168.1.10:8765?pin=123456&fp=$fp")
+        assertNotNull(secure)
+        assertEquals("192.168.1.10", secure.host)
+        assertEquals(8765, secure.port)
+        assertEquals("123456", secure.pin)
+        assertEquals(fp, secure.certFingerprintSha256)
+
+        val plain = BeamSecurity.parseBeamUri("otium-beam://10.0.0.2:9000?pin=654321")
+        assertNotNull(plain)
+        assertEquals(9000, plain.port)
+        assertEquals("", plain.certFingerprintSha256)
+    }
+
+    @Test
+    fun parseBeamUriRejectsInvalidSchemesAndPorts() {
+        assertNull(BeamSecurity.parseBeamUri("https://192.168.1.10:8765"))
+        assertNull(BeamSecurity.parseBeamUri("otium-beam://192.168.1.10:99999"))
+        assertNull(BeamSecurity.parseBeamUri("otium-beam://:8765"))
+    }
+
+    @Test
+    fun fingerprintVerificationIsNormalizedAndLengthChecked() {
+        val fp = "ab".repeat(32)
+        val formatted = fp.chunked(2).joinToString(":").uppercase()
+        assertTrue(BeamSecurity.matchesFingerprint(fp, formatted))
+        assertFalse(BeamSecurity.matchesFingerprint("abcd", "abcd"))
+        assertFalse(BeamSecurity.matchesFingerprint(fp, "cd".repeat(32)))
+    }
+}

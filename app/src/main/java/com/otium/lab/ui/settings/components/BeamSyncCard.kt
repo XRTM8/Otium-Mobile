@@ -11,6 +11,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.otium.lab.core.extensions.appContainer
 
@@ -55,14 +58,22 @@ fun BeamSyncCard() {
             }
 
             if (!connected) {
-                OutlinedTextField(
-                    value = uriInput,
-                    onValueChange = { uriInput = it },
-                    placeholder = { Text("otium-beam://192.168.x.x:8765?pin=...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    OutlinedTextField(
+                        value = uriInput,
+                        onValueChange = { uriInput = it },
+                        placeholder = {
+                            Text(
+                                text = "otium-beam://192.168.x.x:8765?pin=...",
+                                maxLines = 1
+                            )
+                        },
+                        textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Button(
                     onClick = {
                         val clean = uriInput.trim()

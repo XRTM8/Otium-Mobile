@@ -20,7 +20,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +75,8 @@ fun PdfDisplayOptionsSheet(
     onDismiss: () -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val haptic = LocalHapticFeedback.current
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -78,7 +84,13 @@ fun PdfDisplayOptionsSheet(
         contentColor = MaterialTheme.colorScheme.onSurface
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(bottom = 24.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(text = stringResource(R.string.display_options_title), style = MaterialTheme.typography.titleLarge)
@@ -141,22 +153,48 @@ fun PdfDisplayOptionsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.contrast_boost_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.contrast_boost_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = String.format(java.util.Locale.US, "%.1fx", contrastLevel.coerceIn(1.0f, 1.8f)),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (contrastLevel > 1.02f) {
                     TextButton(onClick = { onContrastChange(1.0f) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text(text = stringResource(R.string.contrast_reset), style = MaterialTheme.typography.labelMedium)
                     }
                 }
             }
+            val contrastStep = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(((contrastLevel - 1.0f) * 10f).toInt()) }
             Slider(
                 value = contrastLevel.coerceIn(1.0f, 1.8f),
-                onValueChange = onContrastChange,
+                onValueChange = { next ->
+                    val nextStep = ((next - 1.0f) * 10f).toInt()
+                    if (nextStep != contrastStep.intValue) {
+                        contrastStep.intValue = nextStep
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    }
+                    onContrastChange(next)
+                },
                 valueRange = 1.0f..1.8f,
-                steps = 7
+                steps = 7,
+                thumb = { Box(modifier = Modifier.size(16.dp).shadow(2.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)) },
+                track = { sliderState ->
+                    val fraction = ((sliderState.value - sliderState.valueRange.start) / (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                    Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))) {
+                        Box(modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
+                    }
+                }
             )
 
             Row(
@@ -164,11 +202,22 @@ fun PdfDisplayOptionsSheet(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.brightness_label),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.brightness_label),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (brightnessOverride != null) "${(brightnessOverride.coerceIn(0.05f, 1.0f) * 100).toInt()}%" else stringResource(R.string.brightness_auto),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 if (brightnessOverride != null) {
                     TextButton(onClick = { onBrightnessChange(null) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                         Text(text = stringResource(R.string.brightness_auto), style = MaterialTheme.typography.labelMedium)
@@ -178,7 +227,14 @@ fun PdfDisplayOptionsSheet(
             Slider(
                 value = (brightnessOverride ?: 0.5f).coerceIn(0.05f, 1.0f),
                 onValueChange = { onBrightnessChange(it) },
-                valueRange = 0.05f..1.0f
+                valueRange = 0.05f..1.0f,
+                thumb = { Box(modifier = Modifier.size(16.dp).shadow(2.dp, CircleShape).background(MaterialTheme.colorScheme.primary, CircleShape)) },
+                track = { sliderState ->
+                    val fraction = ((sliderState.value - sliderState.valueRange.start) / (sliderState.valueRange.endInclusive - sliderState.valueRange.start).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                    Box(modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f))) {
+                        Box(modifier = Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.primary))
+                    }
+                }
             )
 
             Text(text = stringResource(R.string.reading_layout_label), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)

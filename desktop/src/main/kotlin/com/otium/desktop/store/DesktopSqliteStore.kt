@@ -21,6 +21,8 @@ data class DesktopFtsHit(
  */
 class DesktopSqliteStore(private val dbFile: File) {
 
+    private val dbLock = Any()
+
     init {
         dbFile.parentFile?.mkdirs()
         withConnection { conn ->
@@ -90,9 +92,15 @@ class DesktopSqliteStore(private val dbFile: File) {
         }
     }
 
-    private fun <T> withConnection(block: (Connection) -> T): T {
+    private fun <T> withConnection(block: (Connection) -> T): T = synchronized(dbLock) {
         val url = "jdbc:sqlite:${dbFile.absolutePath}"
-        return DriverManager.getConnection(url).use(block)
+        DriverManager.getConnection(url).use { conn ->
+            conn.createStatement().use { st ->
+                st.execute("PRAGMA busy_timeout=5000;")
+                st.execute("PRAGMA foreign_keys=ON;")
+            }
+            block(conn)
+        }
     }
 
     fun loadAllDocuments(): List<DesktopDocument> = withConnection { conn ->

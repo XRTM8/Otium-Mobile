@@ -125,9 +125,9 @@
     <!-- Display Options -->
     <string name="display_options_title">خيارات العرض والقراءة</string>
     <string name="page_color_label">لون الصفحة</string>
-    <string name="page_color_original">أبيض طبيعي</string>
+    <string name="page_color_original">أبيض ناصع</string>
     <string name="page_color_amoled">أسود أموليد</string>
-    <string name="page_color_sepia">سيبيا ورقي</string>
+    <string name="page_color_sepia">كريمي ورقي</string>
     <string name="reading_layout_label">نمط التصفح</string>
     <string name="layout_vertical">تمرير عمودي</string>
     <string name="layout_horizontal">تقليب أفقي</string>

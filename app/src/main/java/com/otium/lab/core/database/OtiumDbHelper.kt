@@ -176,43 +176,43 @@ class OtiumDbHelper(private val context: Context) :
             }
         }
         if (oldVersion < 6) {
-            try {
+            execMigrationStep("v6_crop_margins") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_CROP_MARGINS INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
+            }
             createInkStrokesTable(db)
             createPageTextCacheTable(db)
         }
         if (oldVersion < 7) {
-            try {
+            execMigrationStep("v7_doc_hash") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_HASH TEXT NOT NULL DEFAULT ''")
-            } catch (_: Exception) {}
-            try {
+            }
+            execMigrationStep("v7_idx_docs_hash") {
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_docs_hash ON $TABLE_DOCUMENTS ($COL_DOC_HASH);")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 8) {
-            try {
+            execMigrationStep("v8_contrast") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_CONTRAST REAL NOT NULL DEFAULT 1.0")
-            } catch (_: Exception) {}
-            try {
+            }
+            execMigrationStep("v8_lock_pan") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_LOCK_PAN INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 9) {
-            try {
+            execMigrationStep("v9_favorite") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_FAVORITE INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
-            try {
+            }
+            execMigrationStep("v9_horizontal_rtl") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_HORIZONTAL_RTL INTEGER NOT NULL DEFAULT -1")
-            } catch (_: Exception) {}
-            try {
+            }
+            execMigrationStep("v9_two_page_spread") {
                 db.execSQL("ALTER TABLE $TABLE_DOCUMENTS ADD COLUMN $COL_DOC_TWO_PAGE_SPREAD INTEGER NOT NULL DEFAULT 0")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 10) {
-            try {
+            execMigrationStep("v10_highlight_style") {
                 db.execSQL("ALTER TABLE $TABLE_HIGHLIGHTS ADD COLUMN $COL_HL_STYLE TEXT NOT NULL DEFAULT 'HIGHLIGHT'")
-            } catch (_: Exception) {}
+            }
         }
         if (oldVersion < 11) {
             execMigrationStep("v11_page_text_fts") {
@@ -344,11 +344,13 @@ class OtiumDbHelper(private val context: Context) :
                     db.setTransactionSuccessful()
                     docPrefs.edit().remove("recent_docs").apply()
                 } finally {
-                    try { stmt?.close() } catch (_: Exception) {}
+                    try { stmt?.close() } catch (e: Exception) { android.util.Log.w("OtiumDbHelper", "stmt close failed", e) }
                     db.endTransaction()
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("OtiumDbHelper", "Legacy migration failed", e)
+        }
 
         try {
             val annoPrefs = context.getSharedPreferences("otium_pdf_annotations", Context.MODE_PRIVATE)
@@ -383,11 +385,13 @@ class OtiumDbHelper(private val context: Context) :
                     db.setTransactionSuccessful()
                     annoPrefs.edit().clear().apply()
                 } finally {
-                    try { stmt?.close() } catch (_: Exception) {}
+                    try { stmt?.close() } catch (e: Exception) { android.util.Log.w("OtiumDbHelper", "stmt close failed", e) }
                     db.endTransaction()
                 }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("OtiumDbHelper", "Legacy migration failed", e)
+        }
 
         if (!docPrefs.contains("recent_docs") && annoPrefs.all.isEmpty()) {
             statePrefs.edit().putBoolean(KEY_PREFS_MIGRATED, true).apply()

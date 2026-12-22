@@ -1,7 +1,7 @@
 package com.otium.lab.pdf.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -17,13 +17,18 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.shared.theme.OtiumMotion
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -46,10 +51,16 @@ fun PdfTopOverlay(
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
+    val bookmarkScale by animateFloatAsState(
+        targetValue = if (isBookmarked) 1.14f else 1f,
+        animationSpec = OtiumMotion.popSpring(),
+        label = "bookmark_pop"
+    )
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(160)),
-        exit = fadeOut(tween(160)),
+        enter = fadeIn(OtiumMotion.chromeTween()),
+        exit = fadeOut(OtiumMotion.chromeTween()),
         modifier = modifier
     ) {
         val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
@@ -107,11 +118,16 @@ fun PdfTopOverlay(
                             tint = textColor
                         )
                     }
-                    IconButton(onClick = { onInteraction(); onToggleBookmark() }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onInteraction()
+                        onToggleBookmark()
+                    }, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                             contentDescription = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add),
-                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor
+                            tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor,
+                            modifier = Modifier.graphicsLayer(scaleX = bookmarkScale, scaleY = bookmarkScale)
                         )
                     }
                     IconButton(onClick = { onInteraction(); onOpenToc() }, modifier = Modifier.size(44.dp)) {

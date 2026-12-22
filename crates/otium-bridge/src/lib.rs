@@ -14,6 +14,19 @@ pub fn bridge_arabic_stem(word: String) -> String {
     otium_core::search::arabic_light_stem(&word).to_string()
 }
 
+fn find_utf8_matches(text: &str, trimmed: &str) -> Vec<otium_core::search::SearchMatch> {
+    let stemmed = otium_core::search::find_arabic_stemmed_matches(text, trimmed);
+    if !stemmed.is_empty() {
+        return stemmed;
+    }
+    let exact = otium_core::search::find_arabic_matches(text, trimmed);
+    if !exact.is_empty() || trimmed.chars().any(char::is_whitespace) {
+        exact
+    } else {
+        otium_core::search::find_arabic_fuzzy_matches(text, trimmed, 1)
+    }
+}
+
 #[uniffi::export]
 pub fn bridge_find_arabic_matches(text: String, query: String) -> Vec<ArabicMatchRecord> {
     let trimmed = query.trim();
@@ -21,23 +34,13 @@ pub fn bridge_find_arabic_matches(text: String, query: String) -> Vec<ArabicMatc
         return Vec::new();
     }
 
-    let utf8_matches = {
-        let stemmed = otium_core::search::find_arabic_stemmed_matches(&text, trimmed);
-        if !stemmed.is_empty() {
-            stemmed
-        } else {
-            let exact = otium_core::search::find_arabic_matches(&text, trimmed);
-            if !exact.is_empty() || trimmed.chars().any(char::is_whitespace) {
-                exact
-            } else {
-                otium_core::search::find_arabic_fuzzy_matches(&text, trimmed, 1)
-            }
-        }
-    };
+    let mut utf8_matches = find_utf8_matches(&text, trimmed);
 
     if utf8_matches.is_empty() {
         return Vec::new();
     }
+
+    utf8_matches.sort_unstable_by_key(|m| (m.start_offset, m.end_offset));
 
     let mut utf16_pos = 0u32;
     let mut char_iter = text.char_indices().peekable();
@@ -70,9 +73,13 @@ pub extern "C" fn otium_count_arabic_matches(text_ptr: *const c_char, query_ptr:
         if text_ptr.is_null() || query_ptr.is_null() {
             return 0;
         }
-        let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy().into_owned();
-        let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy().into_owned();
-        let count = bridge_find_arabic_matches(text, query).len();
+        let text = unsafe { CStr::from_ptr(text_ptr) }.to_string_lossy();
+        let query = unsafe { CStr::from_ptr(query_ptr) }.to_string_lossy();
+        let trimmed = query.trim();
+        if trimmed.is_empty() || text.is_empty() {
+            return 0;
+        }
+        let count = find_utf8_matches(&text, trimmed).len();
         count.min(i32::MAX as usize) as i32
     })
     .unwrap_or(0)

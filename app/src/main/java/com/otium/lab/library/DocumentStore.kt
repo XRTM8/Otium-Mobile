@@ -41,7 +41,9 @@ class DocumentStore(private val context: Context) {
                 if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
             }
             total += getCacheUsageBytes()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "getStorageUsageBytes failed", e)
+        }
         return total
     }
 
@@ -50,7 +52,9 @@ class DocumentStore(private val context: Context) {
         try {
             val dir = File(context.filesDir, "scans")
             if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "getScansUsageBytes failed", e)
+        }
         return total
     }
 
@@ -59,7 +63,9 @@ class DocumentStore(private val context: Context) {
         try {
             val dir = File(context.filesDir, "imported")
             if (dir.exists()) dir.listFiles()?.forEach { total += it.length() }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "getImportedUsageBytes failed", e)
+        }
         return total
     }
 
@@ -70,7 +76,9 @@ class DocumentStore(private val context: Context) {
             if (cacheDir.exists()) {
                 cacheDir.walkTopDown().filter { it.isFile }.forEach { total += it.length() }
             }
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "getCacheUsageBytes failed", e)
+        }
         return total
     }
 
@@ -82,7 +90,40 @@ class DocumentStore(private val context: Context) {
                 }
             }
             PdfTextCacheStore(context).clearAll()
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "clearTemporaryCache failed", e)
+        }
+    }
+
+    /**
+     * Evicts oldest temporary cache files (excluding pending app updates) when cacheDir
+     * grows beyond [maxBytes], preventing unbounded cache growth.
+     */
+    fun pruneCacheIfOverLimit(maxBytes: Long = 64L * 1024L * 1024L): Long {
+        var reclaimed = 0L
+        try {
+            val cacheDir = context.cacheDir
+            if (!cacheDir.exists()) return 0L
+            val updatesDir = File(cacheDir, "updates").absolutePath
+            val files = cacheDir.walkTopDown()
+                .filter { it.isFile && !it.absolutePath.startsWith(updatesDir) }
+                .sortedBy { it.lastModified() }
+                .toList()
+            var total = files.sumOf { it.length() }
+            if (total <= maxBytes) return 0L
+            val target = (maxBytes * 3L) / 4L
+            for (file in files) {
+                if (total <= target) break
+                val size = file.length()
+                if (file.delete()) {
+                    total -= size
+                    reclaimed += size
+                }
+            }
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "pruneCacheIfOverLimit failed", e)
+        }
+        return reclaimed
     }
 
     private fun Cursor.toStoredDocument(): StoredDocument {
@@ -176,8 +217,10 @@ class DocumentStore(private val context: Context) {
             }
         }
 
+        val seenUris = HashSet<String>(list.size * 2)
+        list.forEach { seenUris.add(it.uriString) }
         for ((_, doc) in recentMap) {
-            if (list.none { it.uriString == doc.uriString }) {
+            if (seenUris.add(doc.uriString)) {
                 if (doc.uri.scheme == "file" && !File(doc.uri.path ?: "").exists()) continue
                 list.add(doc)
             }
@@ -260,10 +303,16 @@ class DocumentStore(private val context: Context) {
         val values = ContentValues().apply {
             put(OtiumDbHelper.COL_DOC_FOLDER, clean)
         }
-        val rows = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
-        if (rows == 0) {
-            addOrUpdateDocument(uri)
-            db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
+        db.beginTransaction()
+        try {
+            val rows = db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
+            if (rows == 0) {
+                addOrUpdateDocument(uri)
+                db.update(OtiumDbHelper.TABLE_DOCUMENTS, values, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(uri.toString()))
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
         }
         notifyChanged()
     }
