@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  gradle-tests:
+  android-and-shared-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -17,8 +17,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
-      - name: Run shared, desktop and android unit tests
-        run: ./gradlew :shared-core:desktopTest :shared-protocol:desktopTest :desktop:test :app:testDebugUnitTest --no-daemon
+      - name: Run shared and android unit tests
+        run: ./gradlew :shared-core:desktopTest :shared-protocol:desktopTest :app:testDebugUnitTest --no-daemon
+
+  desktop-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build native otium_bridge.dll
+        run: |
+          cargo build --release -p otium-bridge
+          New-Item -ItemType Directory -Force -Path desktop\src\main\resources\win32-x86-64 | Out-Null
+          Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\win32-x86-64\otium_bridge.dll -Force
+      - name: Run desktop unit tests
+        run: .\gradlew.bat :desktop:test --no-daemon
 
   rust-tests:
     runs-on: ubuntu-latest
