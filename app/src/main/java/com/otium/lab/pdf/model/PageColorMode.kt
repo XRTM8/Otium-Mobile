@@ -13,16 +13,16 @@ enum class PageColorMode(
 ) {
     ORIGINAL(
         labelResId = R.string.page_color_original,
-        containerBg = Color(0xFFF1F5F9),
-        barBg = Color(0xFFF8FAFC),
-        textColor = Color(0xFF0F172A),
+        containerBg = Color(0xFFFFFFFF),
+        barBg = Color(0xFFF7F7F8),
+        textColor = Color(0xFF0A0A0A),
         cardBg = Color.White
     ),
     AMOLED_BLACK(
         labelResId = R.string.page_color_amoled,
-        containerBg = Color(0xFF0A0B0E),
-        barBg = Color(0xFF14151B),
-        textColor = Color(0xFFF5F6F8),
+        containerBg = Color(0xFF000000),
+        barBg = Color(0xFF0A0A0A),
+        textColor = Color(0xFFF5F5F5),
         cardBg = Color.Black
     ),
     SEPIA(

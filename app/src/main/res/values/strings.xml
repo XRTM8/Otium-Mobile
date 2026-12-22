@@ -382,4 +382,6 @@
     <string name="merge_open_failed">Could not open one of the PDFs to merge</string>
     <string name="merge_save_failed">Could not save the merged PDF</string>
     <string name="merge_default_prefix">Merged_%1$s</string>
+    <string name="beam_send_to_pc_title">Send to PC (Beam)</string>
+    <string name="beam_send_to_pc_subtitle">Stream this PDF to Otium Desktop over Wi-Fi</string>
 </resources>

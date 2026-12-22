@@ -3,6 +3,6 @@
     <color name="ic_launcher_background">#070204</color>
     <color name="splash_background">#070204</color>
     <color name="splash_primary">#9E1B42</color>
-    <color name="splash_ruby">#E02447</color>
-    <color name="splash_deep">#72142B</color>
+    <color name="splash_ruby">#FFFFFF</color>
+    <color name="splash_deep">#161616</color>
 </resources>

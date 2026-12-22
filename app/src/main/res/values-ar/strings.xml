@@ -398,4 +398,6 @@
     <string name="merge_open_failed">تعذر فتح أحد الملفات للدمج</string>
     <string name="merge_save_failed">تعذر حفظ الملف المدمج</string>
     <string name="merge_default_prefix">مستند_مدمج_%1$s</string>
+    <string name="beam_send_to_pc_title">إرسال إلى الحاسب (Beam)</string>
+    <string name="beam_send_to_pc_subtitle">بث هذا الملف إلى Otium Desktop عبر Wi-Fi</string>
 </resources>

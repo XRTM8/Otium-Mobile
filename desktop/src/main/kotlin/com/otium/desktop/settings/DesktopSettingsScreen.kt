@@ -74,7 +74,7 @@ fun DesktopSettingsScreen(
                             label = strings.themeLight,
                             bgPreview = Color(0xFFFFFFFF),
                             surfacePreview = Color(0xFFF6F7F9),
-                            accentPreview = Color(0xFF72142B),
+                            accentPreview = Color(0xFF0A0A0A),
                             selected = themeMode == OtiumThemeMode.LIGHT,
                             onClick = { onThemeSelected(OtiumThemeMode.LIGHT) },
                             modifier = Modifier.weight(1f)
@@ -83,7 +83,7 @@ fun DesktopSettingsScreen(
                             label = strings.themeCream,
                             bgPreview = Color(0xFFFBF7EE),
                             surfacePreview = Color(0xFFF4ECE0),
-                            accentPreview = Color(0xFF72142B),
+                            accentPreview = Color(0xFF0A0A0A),
                             selected = themeMode == OtiumThemeMode.CREAM,
                             onClick = { onThemeSelected(OtiumThemeMode.CREAM) },
                             modifier = Modifier.weight(1f)
@@ -92,7 +92,7 @@ fun DesktopSettingsScreen(
                             label = strings.themeAmoled,
                             bgPreview = Color(0xFF000000),
                             surfacePreview = Color(0xFF0E0F14),
-                            accentPreview = Color(0xFFB91C47),
+                            accentPreview = Color(0xFFFFFFFF),
                             selected = themeMode == OtiumThemeMode.AMOLED,
                             onClick = { onThemeSelected(OtiumThemeMode.AMOLED) },
                             modifier = Modifier.weight(1f)

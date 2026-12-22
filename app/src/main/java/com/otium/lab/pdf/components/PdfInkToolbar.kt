@@ -90,7 +90,7 @@ fun PdfInkToolbar(
                                 .background(Color(colorArgb))
                                 .then(
                                     if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.inverseOnSurface, CircleShape)
-                                    else Modifier.border(1.dp, Color.White.copy(alpha = 0.3f), CircleShape)
+                                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                                 )
                         )
                     }

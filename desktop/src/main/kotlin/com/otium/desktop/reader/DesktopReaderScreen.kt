@@ -333,7 +333,7 @@ fun DesktopReaderScreen(
                     filePath = document.filePath,
                     peekPage = activePeek,
                     totalPages = document.totalPages,
-                    colorFilter = null,
+                    colorFilter = remember(pageColorMode) { pageColorFilterFor(pageColorMode) },
                     strings = strings,
                     onStepPage = { peekPage = it.coerceIn(1, document.totalPages.coerceAtLeast(1)) },
                     onJumpToPeekPage = { target ->

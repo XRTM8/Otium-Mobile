@@ -54,6 +54,13 @@ private val CreamTintMatrix = ColorMatrix(
 )
 
 @OptIn(ExperimentalComposeUiApi::class)
+internal fun pageColorFilterFor(pageColorMode: PageColorMode): ColorFilter? = when (pageColorMode) {
+    PageColorMode.NORMAL -> null
+    PageColorMode.CREAM -> ColorFilter.colorMatrix(CreamTintMatrix)
+    PageColorMode.DARK -> ColorFilter.colorMatrix(DarkInversionMatrix)
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun PdfPageCanvas(
     filePath: String,
@@ -79,13 +86,7 @@ fun PdfPageCanvas(
     onToggleFocusMode: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val colorFilter = remember(pageColorMode) {
-        when (pageColorMode) {
-            PageColorMode.NORMAL -> null
-            PageColorMode.CREAM -> ColorFilter.colorMatrix(CreamTintMatrix)
-            PageColorMode.DARK -> ColorFilter.colorMatrix(DarkInversionMatrix)
-        }
-    }
+    val colorFilter = remember(pageColorMode) { pageColorFilterFor(pageColorMode) }
 
     var aspectRatio by remember(filePath, currentPage) { mutableStateOf(1.414f) }
     LaunchedEffect(filePath, currentPage) {

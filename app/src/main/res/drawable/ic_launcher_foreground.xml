@@ -4,59 +4,22 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-
-    <!-- Subtle Crimson Under-glow Behind Emblem -->
+    <!-- Subtle outer ring (ZOETX-inspired minimal OLED signature) -->
     <path
-        android:fillColor="#22FF3366"
-        android:pathData="M54,55m-24,0a24,24 0,1 1,48 0a24,24 0,1 1,-48 0" />
-
-    <!-- Platinum Crown Diamond (Unified 5.2dp Nuqta) -->
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M54,24.3 L59.2,29.5 L54,34.7 L48.8,29.5 Z" />
-    <path
-        android:fillColor="#FFB3C1"
-        android:pathData="M54,26.8 L56.7,29.5 L54,32.2 L51.3,29.5 Z" />
-
-    <!-- Left Folio Wing (Vibrant Crimson) -->
-    <path
-        android:fillColor="#E02447"
-        android:pathData="M52,41 C41,38 30,41 25,46 L25,75 C31,70 41,68 52,71 Z" />
-
-    <!-- Left Wing Inner Velvet Fold -->
-    <path
-        android:fillColor="#9C1030"
-        android:pathData="M52,44 C43,41.5 34,43.5 28,47.5 L28,72 C34,68 43,66.5 52,69 Z" />
-
-    <!-- Right Folio Wing (Deep Velvet Burgundy) -->
-    <path
-        android:fillColor="#9C1030"
-        android:pathData="M56,41 C67,38 78,41 83,46 L83,75 C77,70 67,68 56,71 Z" />
-
-    <!-- Right Wing Highlight Fold -->
-    <path
-        android:fillColor="#E02447"
-        android:pathData="M56,41 C66,38.5 75,40.5 80,44.5 L80,55 C74,51 65,49.5 56,52 Z" />
-
-    <!-- Crisp Text Line Accents on Right Page -->
-    <path
-        android:fillColor="#4DFFFFFF"
-        android:pathData="M62,56 L76,54.5 L76,57 L62,58.5 Z" />
-    <path
-        android:fillColor="#38FFFFFF"
-        android:pathData="M62,62 L74,60.8 L74,63.2 L62,64.4 Z" />
-
-    <!-- Platinum Center Spine & Flowing Bookmark Ribbon -->
+        android:fillColor="#00000000"
+        android:strokeColor="#2A2A2A"
+        android:strokeWidth="2.2"
+        android:pathData="M54,22 A32,32 0 1,1 53.99,22 Z" />
+    <!-- Left minimal folio page -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M52.4,39.5 L55.6,39.5 L55.6,73.5 L52.4,73.5 Z" />
+        android:pathData="M34,42 L51,42 C52,42 52.5,42.5 52.5,43.5 L52.5,69 C46,66.5 39.5,66.5 34,68.5 Z" />
+    <!-- Right minimal folio page -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M37,43 L44,41.5 L44,58 L40.5,54.5 L37,58 Z" />
-
-    <!-- Flowing Bottom Calligraphy Tail Ribbon -->
+        android:fillColor="#E0E0E0"
+        android:pathData="M74,42 L57,42 C56,42 55.5,42.5 55.5,43.5 L55.5,69 C62,66.5 68.5,66.5 74,68.5 Z" />
+    <!-- Minimal bookmark notch on right page -->
     <path
-        android:fillColor="#E02447"
-        android:pathData="M34,76 C44,72.5 56,72.5 67,77 C73,79.5 77,77.5 77,77.5 C77,77.5 72,82 64,79.5 C54,76.5 44,77.5 34,76 Z" />
-
+        android:fillColor="#000000"
+        android:pathData="M62,42 L68,42 L68,54 L65,51 L62,54 Z" />
 </vector>

@@ -52,7 +52,7 @@ fun PdfHighlightBanner(
                 Text(text = stringResource(R.string.highlight_banner_prompt), color = MaterialTheme.colorScheme.inverseOnSurface, style = MaterialTheme.typography.labelLarge)
                 Text(
                     text = stringResource(R.string.cancel),
-                    color = Color(0xFFFDA4AF),
+                    color = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.clickable(onClick = onCancel).padding(horizontal = 4.dp, vertical = 2.dp)

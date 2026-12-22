@@ -32,8 +32,8 @@ private data class ThemePreviewSpec(
 )
 
 private val themePreviewSpecs = listOf(
-    ThemePreviewSpec(AppThemeMode.LIGHT, Color(0xFFFFFFFF), Color(0xFFF6F7F9), Color(0x1F000000), Color(0xFF0F1014), Color(0xFF72142B)),
-    ThemePreviewSpec(AppThemeMode.CREAM, Color(0xFFFBF7EE), Color(0xFFF4ECE0), Color(0x1F000000), Color(0xFF231815), Color(0xFF72142B)),
+    ThemePreviewSpec(AppThemeMode.LIGHT, Color(0xFFFFFFFF), Color(0xFFF7F7F8), Color(0xFFEBEBEF), Color(0xFF0A0A0A), Color(0xFF0A0A0A)),
+    ThemePreviewSpec(AppThemeMode.CREAM, Color(0xFFFBF7EE), Color(0xFFF4ECE0), Color(0xFFE6DCC8), Color(0xFF231815), Color(0xFF231815)),
     ThemePreviewSpec(AppThemeMode.AMOLED, Color(0xFF000000), Color(0xFF14151B), Color(0x24FFFFFF), Color(0xFFF5F6F8), Color(0xFF9E1B42))
 )
 

@@ -11,7 +11,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -223,7 +225,7 @@ fun PdfDisplayOptionsSheet(
                 onToggle = onToggleCropMargins
             )
             SheetActionRow(
-                icon = Icons.Rounded.RotateRight,
+                icon = Icons.AutoMirrored.Rounded.RotateRight,
                 title = stringResource(R.string.rotate_page_title),
                 subtitle = stringResource(R.string.rotate_page_subtitle),
                 active = false,
@@ -273,8 +275,8 @@ fun PdfDisplayOptionsSheet(
             )
             SheetActionRow(
                 icon = Icons.Rounded.Cast,
-                title = "Send to PC (Beam)",
-                subtitle = "Stream this PDF to Otium Desktop over Wi-Fi",
+                title = stringResource(R.string.beam_send_to_pc_title),
+                subtitle = stringResource(R.string.beam_send_to_pc_subtitle),
                 active = false,
                 onClick = { onDismiss(); onSendToPc() }
             )
@@ -294,7 +296,7 @@ fun PdfDisplayOptionsSheet(
             )
             if (onOpenInLibrary != null) {
                 SheetActionRow(
-                    icon = Icons.Rounded.LibraryBooks,
+                    icon = Icons.AutoMirrored.Rounded.LibraryBooks,
                     title = stringResource(R.string.open_in_library),
                     subtitle = stringResource(R.string.library),
                     active = false,
