@@ -43,6 +43,7 @@ data class BeamHostStatus(
     val hostIp: String = "127.0.0.1",
     val port: Int = 8765,
     val connectedClients: Int = 0,
+    val trustedDeviceCount: Int = 0,
     val pin: String = "",
     val certFingerprintSha256: String = ""
 ) {
@@ -125,6 +126,13 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         failedPinAttempts.remove(remoteAddr)
     }
 
+    fun revokeAllTrustedDevices() {
+        trustStore.clearAll()
+        if (_status.value.running) {
+            _status.value = _status.value.copy(trustedDeviceCount = 0)
+        }
+    }
+
     fun offerFile(docId: String, file: File, title: String, lastPage: Int) {
         if (!file.exists()) return
         offeredFiles[docId] = file
@@ -154,6 +162,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                     hostIp = ip,
                     port = server.localPort,
                     connectedClients = 0,
+                    trustedDeviceCount = trustStore.count(),
                     pin = sessionPin,
                     certFingerprintSha256 = tlsSession?.fingerprintSha256.orEmpty()
                 )
@@ -305,7 +314,11 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
         if (pinMatches(reqPin, expectedPin)) {
             val issuedToken = if (!deviceId.isNullOrBlank()) {
-                trustStore.issueToken(deviceId, headerVal("X-Beam-Device-Name").orEmpty())
+                trustStore.issueToken(deviceId, headerVal("X-Beam-Device-Name").orEmpty()).also {
+                    if (_status.value.running) {
+                        _status.value = _status.value.copy(trustedDeviceCount = trustStore.count())
+                    }
+                }
             } else null
             return true to issuedToken
         }

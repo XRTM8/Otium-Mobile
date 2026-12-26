@@ -830,6 +830,7 @@ fun main(args: Array<String>) = application {
                         status = beamStatus,
                         strings = strings,
                         onStopBeam = { beamHost.stop(); laserPoint = null },
+                        onRevokeTrustedDevices = { beamHost.revokeAllTrustedDevices() },
                         onDismiss = { showBeamDialog = false }
                     )
                 }

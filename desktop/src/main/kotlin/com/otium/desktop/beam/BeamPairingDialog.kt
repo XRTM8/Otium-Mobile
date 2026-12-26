@@ -24,6 +24,7 @@ fun BeamPairingDialog(
     status: BeamHostStatus,
     strings: DesktopStrings,
     onStopBeam: () -> Unit,
+    onRevokeTrustedDevices: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val clipboard = LocalClipboardManager.current
@@ -112,6 +113,29 @@ fun BeamPairingDialog(
                     strings.beamConnectedLabel(status.connectedClients),
                     style = MaterialTheme.typography.labelMedium
                 )
+                if (status.trustedDeviceCount > 0) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (strings.isArabic) "الأجهزة الموثوقة: ${status.trustedDeviceCount}" else "Trusted devices: ${status.trustedDeviceCount}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        TextButton(
+                            onClick = onRevokeTrustedDevices,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "إلغاء التوثيق" else "Revoke all",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
                 Text(
                     strings.lanPortsHint.replace("8765", status.port.toString()),
                     style = MaterialTheme.typography.bodySmall,
