@@ -74,6 +74,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
     private val clientSockets = CopyOnWriteArrayList<Socket>()
     private val offeredFiles = java.util.concurrent.ConcurrentHashMap<String, File>()
     private val inboxDir = File(System.getProperty("user.home"), ".otium-desktop/beam-inbox").apply { mkdirs() }
+    private val trustStore = BeamTrustStore()
     private val starting = java.util.concurrent.atomic.AtomicBoolean(false)
     private val failedPinAttempts = java.util.concurrent.ConcurrentHashMap<String, Pair<Int, Long>>()
 
@@ -169,7 +170,10 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                 starting.set(false)
             }
         }
-        discoveryService.start(preferredPortSupplier = { serverSocket?.localPort ?: preferredPort })
+        discoveryService.start(
+            preferredPortSupplier = { serverSocket?.localPort ?: preferredPort },
+            fingerprintSupplier = { _status.value.certFingerprintSha256 }
+        )
     }
 
     fun stop() {
@@ -287,6 +291,27 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         }
     }
 
+    private fun isAuthorized(
+        headerVal: (String) -> String?,
+        requestLine: String,
+        expectedPin: String
+    ): Pair<Boolean, String?> {
+        val deviceId = headerVal("X-Beam-Device-Id")?.trim()
+        val token = headerVal("X-Beam-Token")?.trim()
+        if (!deviceId.isNullOrBlank() && !token.isNullOrBlank() && trustStore.verifyToken(deviceId, token)) {
+            return true to null
+        }
+        val reqPin = headerVal("X-Beam-Pin")
+            ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
+        if (pinMatches(reqPin, expectedPin)) {
+            val issuedToken = if (!deviceId.isNullOrBlank()) {
+                trustStore.issueToken(deviceId, headerVal("X-Beam-Device-Name").orEmpty())
+            } else null
+            return true to issuedToken
+        }
+        return false to null
+    }
+
     private fun handleHttpDownload(
         requestLine: String,
         headerRaw: String,
@@ -299,10 +324,11 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             output.flush()
             return
         }
-        val reqPin = Regex("""^X-Beam-Pin:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
-            .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
-            ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
-        if (!pinMatches(reqPin, expectedPin)) {
+        fun headerVal(name: String): String? =
+            Regex("""^$name:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+                .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
+        val (ok, _) = isAuthorized(::headerVal, requestLine, expectedPin)
+        if (!ok) {
             recordPinFailure(remoteIp)
             output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
             output.flush()
@@ -339,9 +365,9 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         expectedPin: String,
         remoteIp: String
     ) {
-        fun sendJson(statusLine: String, body: String) {
+        fun sendJson(statusLine: String, body: String, extraHeaders: String = "") {
             val bytes = body.toByteArray(Charsets.UTF_8)
-            val resp = "HTTP/1.1 $statusLine\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+            val resp = "HTTP/1.1 $statusLine\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\n${extraHeaders}Connection: close\r\n\r\n"
             output.write(resp.toByteArray(Charsets.US_ASCII))
             output.write(bytes)
             output.flush()
@@ -355,14 +381,14 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             sendJson("429 Too Many Requests", """{"ok":false,"error":"rate_limited"}""")
             return
         }
-        val reqPin = headerVal("X-Beam-Pin")
-            ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
-        if (!pinMatches(reqPin, expectedPin)) {
+        val (authorized, issuedToken) = isAuthorized(::headerVal, requestLine, expectedPin)
+        if (!authorized) {
             recordPinFailure(remoteIp)
             sendJson("401 Unauthorized", """{"ok":false,"error":"invalid_pin"}""")
             return
         }
         clearPinFailures(remoteIp)
+        val tokenHeader = if (!issuedToken.isNullOrBlank()) "X-Beam-Token: $issuedToken\r\n" else ""
 
         val contentLength = headerVal("Content-Length")?.toLongOrNull() ?: -1L
         if (contentLength <= 0L || contentLength > 512L * 1024L * 1024L) {
@@ -433,7 +459,7 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                     }
                 }
             }
-            sendJson("200 OK", """{"ok":true,"fileName":"$escapedName"}""")
+            sendJson("200 OK", """{"ok":true,"fileName":"$escapedName"}""", tokenHeader)
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
             sendJson("500 Internal Server Error", """{"ok":false,"error":"write_failed"}""")

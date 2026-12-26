@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -38,8 +39,17 @@ fun BeamSendDialog(
     var isScanning by remember { mutableStateOf(true) }
     var ipInput by remember { mutableStateOf(prefs.getString("last_ip", "") ?: "") }
     var portInput by remember { mutableStateOf(prefs.getString("last_port", "8765") ?: "8765") }
-    var pinInput by remember { mutableStateOf(prefs.getString("last_pin", "") ?: "") }
+    var selectedFingerprint by remember { mutableStateOf("") }
+    var showManualFields by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
     var includeAnnotations by remember { mutableStateOf(true) }
+    val deviceId = remember(prefs) {
+        prefs.getString("device_id", null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("device_id", it).apply()
+        }
+    }
+    var savedToken by remember { mutableStateOf(prefs.getString("trusted_token", "") ?: "") }
+    val hasTrustedToken = savedToken.isNotBlank() && ipInput.isNotBlank()
 
     val allDocs = remember(uri, title, lastPage, extraDocs) {
         if (extraDocs.isNotEmpty()) extraDocs else listOf(Triple(uri, title, lastPage))
@@ -51,9 +61,14 @@ fun BeamSendDialog(
         beamClient.resetTransferState()
         isScanning = true
         discovered = BeamLanDiscovery.discover()
-        if (ipInput.isBlank() && discovered.isNotEmpty()) {
-            ipInput = discovered.first().ip
-            portInput = discovered.first().port.toString()
+        val matched = discovered.firstOrNull { it.ip == ipInput && it.port.toString() == portInput }
+            ?: discovered.firstOrNull()
+        if (matched != null) {
+            ipInput = matched.ip
+            portInput = matched.port.toString()
+            selectedFingerprint = matched.certFingerprintSha256
+        } else {
+            showManualFields = true
         }
         isScanning = false
     }
@@ -84,20 +99,73 @@ fun BeamSendDialog(
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                         border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
-                            ipInput = pc.ip; portInput = pc.port.toString()
+                            ipInput = pc.ip
+                            portInput = pc.port.toString()
+                            selectedFingerprint = pc.certFingerprintSha256
                         }
                     ) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("${pc.deviceName} (${pc.ip}:${pc.port})", style = MaterialTheme.typography.bodySmall)
+                            Text(
+                                "${pc.deviceName} (${pc.ip}:${pc.port})",
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (pc.tlsEnabled) {
+                                Icon(
+                                    Icons.Rounded.Lock,
+                                    contentDescription = "TLS",
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = ipInput, onValueChange = { ipInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_ip_label)) }, singleLine = true, modifier = Modifier.weight(2f))
-                    OutlinedTextField(value = portInput, onValueChange = { portInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_port_label)) }, singleLine = true, modifier = Modifier.weight(1f))
+                if (discovered.isNotEmpty()) {
+                    TextButton(
+                        onClick = { showManualFields = !showManualFields },
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                    ) {
+                        Text(
+                            if (showManualFields) "إخفاء الإعدادات اليدوية" else "إدخال IP يدويًا",
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
                 }
-                OutlinedTextField(value = pinInput, onValueChange = { pinInput = it }, label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_pin_label)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                if (showManualFields || discovered.isEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = ipInput,
+                            onValueChange = {
+                                ipInput = it
+                                selectedFingerprint = discovered.firstOrNull { pc -> pc.ip == it.trim() }?.certFingerprintSha256.orEmpty()
+                            },
+                            label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_ip_label)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f)
+                        )
+                        OutlinedTextField(
+                            value = portInput,
+                            onValueChange = { portInput = it },
+                            label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_port_label)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { pinInput = it },
+                    label = {
+                        Text(
+                            if (hasTrustedToken) "PIN (اختياري - الجهاز موثوق)"
+                            else androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_pin_label)
+                        )
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_include_annotations), style = MaterialTheme.typography.bodySmall)
                     Switch(checked = includeAnnotations, onCheckedChange = { includeAnnotations = it })
@@ -120,18 +188,46 @@ fun BeamSendDialog(
                     val ip = ipInput.trim()
                     val port = portInput.trim().toIntOrNull() ?: 8765
                     val pin = pinInput.trim()
-                    prefs.edit().putString("last_ip", ip).putString("last_port", port.toString()).putString("last_pin", pin).apply()
+                    prefs.edit().putString("last_ip", ip).putString("last_port", port.toString()).remove("last_pin").apply()
+                    val fpToUse = selectedFingerprint.ifEmpty {
+                        discovered.firstOrNull { it.ip == ip && it.port == port }?.certFingerprintSha256.orEmpty()
+                    }
                     scope.launch {
                         batchRunning = true
                         for ((idx, item) in allDocs.withIndex()) {
                             batchIndex = idx
-                            val ok = beamClient.uploadPdf(context, ip, port, pin, item.first, item.second, item.third, includeAnnotations)
-                            if (!ok) break
+                            val ok = beamClient.uploadPdf(
+                                context = context,
+                                ip = ip,
+                                port = port,
+                                pin = pin,
+                                uri = item.first,
+                                title = item.second,
+                                lastPage = item.third,
+                                includeAnnotations = includeAnnotations,
+                                certFingerprintSha256 = fpToUse,
+                                deviceId = deviceId,
+                                deviceToken = savedToken,
+                                deviceName = android.os.Build.MODEL ?: "Otium Android",
+                                onTokenIssued = { newToken ->
+                                    savedToken = newToken
+                                    prefs.edit().putString("trusted_token", newToken).apply()
+                                }
+                            )
+                            if (!ok) {
+                                if (beamClient.transferState.value is BeamTransferState.Error &&
+                                    (beamClient.transferState.value as BeamTransferState.Error).message.contains("401")
+                                ) {
+                                    savedToken = ""
+                                    prefs.edit().remove("trusted_token").apply()
+                                }
+                                break
+                            }
                         }
                         batchRunning = false
                     }
                 },
-                enabled = !isUploading && ipInput.isNotBlank() && pinInput.isNotBlank()
+                enabled = !isUploading && ipInput.isNotBlank() && (pinInput.isNotBlank() || hasTrustedToken)
             ) { Text(androidx.compose.ui.res.stringResource(if (transferState is BeamTransferState.Success) com.otium.lab.R.string.beam_send_again else com.otium.lab.R.string.beam_send)) }
         },
         dismissButton = {

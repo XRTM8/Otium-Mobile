@@ -6,14 +6,22 @@ import java.io.OutputStream
 internal object BeamWebSocketFraming {
 
     fun readHttpHeader(input: InputStream): String? {
-        val sb = StringBuilder()
-        var curr: Int
-        while (input.read().also { curr = it } != -1) {
-            sb.append(curr.toChar())
-            if (sb.length > 16384) return null
-            if (sb.endsWith("\r\n\r\n")) break
+        val out = java.io.ByteArrayOutputStream(512)
+        var state = 0
+        while (true) {
+            val curr = input.read()
+            if (curr == -1) break
+            out.write(curr)
+            if (out.size() > 16384) return null
+            state = when {
+                curr == '\r'.code && (state == 0 || state == 2) -> state + 1
+                curr == '\n'.code && (state == 1 || state == 3) -> state + 1
+                curr == '\r'.code -> 1
+                else -> 0
+            }
+            if (state == 4) break
         }
-        return if (sb.isEmpty()) null else sb.toString()
+        return if (out.size() == 0) null else out.toString(Charsets.ISO_8859_1.name())
     }
 
     fun readTextFrame(input: InputStream, output: OutputStream): String? {

@@ -173,7 +173,12 @@ class BeamClient {
         uri: Uri,
         title: String,
         lastPage: Int = 1,
-        includeAnnotations: Boolean = true
+        includeAnnotations: Boolean = true,
+        certFingerprintSha256: String = "",
+        deviceId: String = "",
+        deviceToken: String = "",
+        deviceName: String = "Otium Android",
+        onTokenIssued: (String) -> Unit = {}
     ): Boolean = withContext(Dispatchers.IO) {
         val annotatedTemp: File? = if (includeAnnotations) {
             runCatching { DocumentExporter.createAnnotatedCopyIfNeeded(context, uri, title) }.getOrNull()
@@ -254,20 +259,24 @@ class BeamClient {
                 }
             }
 
-            val fp = activeFingerprint
+            val fp = certFingerprintSha256.trim().lowercase().ifEmpty { activeFingerprint }
             val scheme = if (fp.length == 64) "https" else "http"
             val httpClient = if (fp.length == 64) getClientForFingerprint(fp) else client
-            val req = Request.Builder()
+            val reqBuilder = Request.Builder()
                 .url("$scheme://$ip:$port/beam/upload")
-                .header("X-Beam-Pin", pin.trim())
                 .header("X-File-Name", encodedName)
                 .header("X-File-Sha256", sha256)
                 .header("X-Last-Page", lastPage.coerceAtLeast(1).toString())
                 .post(body)
-                .build()
+            if (pin.isNotBlank()) reqBuilder.header("X-Beam-Pin", pin.trim())
+            if (deviceId.isNotBlank()) reqBuilder.header("X-Beam-Device-Id", deviceId.trim())
+            if (deviceToken.isNotBlank()) reqBuilder.header("X-Beam-Token", deviceToken.trim())
+            if (deviceName.isNotBlank()) reqBuilder.header("X-Beam-Device-Name", deviceName.trim())
+            val req = reqBuilder.build()
 
             httpClient.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
+                    resp.header("X-Beam-Token")?.trim()?.takeIf { it.isNotBlank() }?.let(onTokenIssued)
                     _transferState.value = BeamTransferState.Success(safeName)
                     true
                 } else {

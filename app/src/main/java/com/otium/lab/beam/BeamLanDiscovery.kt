@@ -12,7 +12,9 @@ import java.net.NetworkInterface
 data class DiscoveredDesktop(
     val deviceName: String,
     val ip: String,
-    val port: Int
+    val port: Int,
+    val tlsEnabled: Boolean = false,
+    val certFingerprintSha256: String = ""
 )
 
 object BeamLanDiscovery {
@@ -46,8 +48,16 @@ object BeamLanDiscovery {
                         val name = obj.optString("deviceName", "Otium Desktop")
                         val ip = obj.optString("ip", packet.address.hostAddress ?: "").trim()
                         val port = obj.optInt("port", 8765)
-                        if (ip.isNotBlank() && port > 0) {
-                            found["$ip:$port"] = DiscoveredDesktop(name, ip, port)
+                        val fp = obj.optString("fp", "").trim().lowercase()
+                        val tls = obj.optBoolean("tls", fp.length == 64)
+                        if (ip.isNotBlank() && port in 1..65535) {
+                            found["$ip:$port"] = DiscoveredDesktop(
+                                deviceName = name,
+                                ip = ip,
+                                port = port,
+                                tlsEnabled = tls && fp.length == 64,
+                                certFingerprintSha256 = fp
+                            )
                         }
                     }
                 }
