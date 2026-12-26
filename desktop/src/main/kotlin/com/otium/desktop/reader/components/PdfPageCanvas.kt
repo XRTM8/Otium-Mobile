@@ -23,7 +23,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
@@ -396,36 +398,40 @@ private fun ProgressivePdfPageCard(
             .background(MaterialTheme.colorScheme.surfaceContainerLowest),
         contentAlignment = Alignment.Center
     ) {
-        val img = bitmap
-        if (img != null) {
-            Image(
-                bitmap = img,
-                contentDescription = strings.pageShort(pageNumber),
-                contentScale = ContentScale.FillWidth,
-                colorFilter = colorFilter,
-                modifier = Modifier.fillMaxWidth()
-            )
-            if (effectiveScale > 1.75f) {
-                HighZoomTileOverlay(
-                    filePath = filePath,
-                    pageIndex = pageIndex,
-                    effectiveScale = effectiveScale,
+    val img = bitmap
+    if (img != null) {
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Image(
+                    bitmap = img,
+                    contentDescription = strings.pageShort(pageNumber),
+                    contentScale = ContentScale.FillWidth,
                     colorFilter = colorFilter,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (effectiveScale > 1.75f) {
+                    HighZoomTileOverlay(
+                        filePath = filePath,
+                        pageIndex = pageIndex,
+                        effectiveScale = effectiveScale,
+                        colorFilter = colorFilter,
+                        modifier = Modifier.matchParentSize()
+                    )
+                }
+                PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
+                PdfPageSelectionOverlay(
+                    filePath = filePath,
+                    pageNumber = pageNumber,
+                    strings = strings,
+                    onAddHighlights = onAddHighlights,
+                    onAddNoteWithText = onAddNoteWithText,
                     modifier = Modifier.matchParentSize()
                 )
             }
-            PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
-            PdfPageSelectionOverlay(
-                filePath = filePath,
-                pageNumber = pageNumber,
-                strings = strings,
-                onAddHighlights = onAddHighlights,
-                onAddNoteWithText = onAddNoteWithText,
-                modifier = Modifier.matchParentSize()
-            )
-        } else {
-            Text("$pageNumber", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    } else {
+        Text("$pageNumber", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
     }
 }
 
@@ -443,7 +449,7 @@ private fun SinglePdfPageView(
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit
 ) {
-    var pageBitmap by remember(filePath) { mutableStateOf<ImageBitmap?>(null) }
+    var pageBitmap by remember(filePath, currentPage) { mutableStateOf<ImageBitmap?>(null) }
     var isLoading by remember(filePath, currentPage) { mutableStateOf(true) }
 
     LaunchedEffect(filePath, currentPage, effectiveScale, autoCropMargins) {
@@ -476,26 +482,28 @@ private fun SinglePdfPageView(
         ) {
             val img = pageBitmap
             if (img != null) {
-                Box(modifier = Modifier.width(pageWidth).shadow(8.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
-                    Image(bitmap = img, contentDescription = strings.pageShort(currentPage), contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
-                    if (effectiveScale > 1.75f) {
-                        HighZoomTileOverlay(
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(modifier = Modifier.width(pageWidth).shadow(8.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp))) {
+                        Image(bitmap = img, contentDescription = strings.pageShort(currentPage), contentScale = ContentScale.FillWidth, colorFilter = colorFilter, modifier = Modifier.fillMaxWidth())
+                        if (effectiveScale > 1.75f) {
+                            HighZoomTileOverlay(
+                                filePath = filePath,
+                                pageIndex = currentPage - 1,
+                                effectiveScale = effectiveScale,
+                                colorFilter = colorFilter,
+                                modifier = Modifier.matchParentSize()
+                            )
+                        }
+                        PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
+                        PdfPageSelectionOverlay(
                             filePath = filePath,
-                            pageIndex = currentPage - 1,
-                            effectiveScale = effectiveScale,
-                            colorFilter = colorFilter,
+                            pageNumber = currentPage,
+                            strings = strings,
+                            onAddHighlights = onAddHighlights,
+                            onAddNoteWithText = onAddNoteWithText,
                             modifier = Modifier.matchParentSize()
                         )
                     }
-                    PageAnnotationsOverlay(highlights = highlights, laserPoint = laserPoint, modifier = Modifier.matchParentSize())
-                    PdfPageSelectionOverlay(
-                        filePath = filePath,
-                        pageNumber = currentPage,
-                        strings = strings,
-                        onAddHighlights = onAddHighlights,
-                        onAddNoteWithText = onAddNoteWithText,
-                        modifier = Modifier.matchParentSize()
-                    )
                 }
             } else if (isLoading) {
                 CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -529,21 +537,23 @@ private fun HighZoomTileOverlay(
     }
 
     if (tl != null || tr != null || bl != null || br != null) {
-        Column(modifier = modifier) {
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    tl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Column(modifier = modifier) {
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        tl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        tr?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                    }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    tr?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
-                }
-            }
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    bl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
-                }
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    br?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        bl?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                    }
+                    Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                        br?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.FillBounds, colorFilter = colorFilter, modifier = Modifier.fillMaxSize()) }
+                    }
                 }
             }
         }

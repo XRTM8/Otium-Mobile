@@ -85,6 +85,10 @@ class UpdateManager(private val context: Context) {
     }.flowOn(Dispatchers.IO)
 
     fun downloadUpdate(update: UpdateInfo): Flow<UpdateState> = flow {
+        if (!isTrustedDownloadUrl(update.downloadUrl)) {
+            emit(UpdateState.Error(context.getString(R.string.update_download_error)))
+            return@flow
+        }
         if (update.sha256.isBlank()) {
             emit(UpdateState.Error(context.getString(R.string.update_hash_missing)))
             return@flow
@@ -318,6 +322,19 @@ class UpdateManager(private val context: Context) {
     }
 
     companion object {
+        private val allowedDownloadHosts = setOf(
+            "github.com",
+            "objects.githubusercontent.com",
+            "release-assets.githubusercontent.com"
+        )
+
+        internal fun isTrustedDownloadUrl(url: String): Boolean {
+            val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+            if (!"https".equals(uri.scheme, ignoreCase = true)) return false
+            val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+            return host in allowedDownloadHosts
+        }
+
         internal fun parseLatestJson(rawJson: String, preferArm64: Boolean): UpdateInfo? {
             return try {
                 val json = JSONObject(rawJson)

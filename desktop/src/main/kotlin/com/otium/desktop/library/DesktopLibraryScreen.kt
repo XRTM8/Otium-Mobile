@@ -161,12 +161,12 @@ fun DesktopLibraryScreen(
                 val mostRecent = documents.maxByOrNull { it.lastOpenedEpochMs }
                 val showHero = mostRecent != null && query.isBlank() && filter == LibraryFilter.ALL
                 if (showHero) {
-                    ContinueReadingHero(document = mostRecent!!, strings = strings, onOpen = onOpenDocument)
+                    ContinueReadingHero(document = mostRecent, strings = strings, onOpen = onOpenDocument)
                 }
 
                 val listDocs = if (showHero && filtered.size > 1) {
-                    filtered.filterNot { it.id == mostRecent!!.id }
-                } else if (showHero && filtered.size == 1 && filtered.first().id == mostRecent!!.id) {
+                    filtered.filterNot { it.id == mostRecent.id }
+                } else if (showHero && filtered.size == 1 && filtered.first().id == mostRecent.id) {
                     emptyList()
                 } else {
                     filtered

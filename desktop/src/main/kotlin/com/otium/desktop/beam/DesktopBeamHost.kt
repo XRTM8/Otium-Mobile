@@ -159,6 +159,10 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
 
                 while (isActive && !server.isClosed) {
                     val socket = runCatching { server.accept() }.getOrNull() ?: break
+                    if (clientSockets.size >= 32) {
+                        runCatching { socket.close() }
+                        continue
+                    }
                     launch { handleClient(socket, sessionPin) }
                 }
             } finally {
@@ -216,12 +220,13 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             val headerRaw = readHttpHeader(input) ?: return
             val requestLine = headerRaw.lineSequence().firstOrNull().orEmpty()
 
+            val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
             if (requestLine.startsWith("POST /beam/upload", ignoreCase = true)) {
-                handleHttpUpload(requestLine, headerRaw, input, output, expectedPin)
+                handleHttpUpload(requestLine, headerRaw, input, output, expectedPin, remoteIp)
                 return
             }
             if (requestLine.startsWith("GET /beam/download", ignoreCase = true)) {
-                handleHttpDownload(requestLine, headerRaw, output, expectedPin)
+                handleHttpDownload(requestLine, headerRaw, output, expectedPin, remoteIp)
                 return
             }
 
@@ -232,7 +237,6 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
                 output.flush()
                 return
             }
-            val remoteIp = socket.inetAddress?.hostAddress ?: "unknown"
             if (expectedPin.isNotBlank()) {
                 if (isPinRateLimited(remoteIp)) {
                     output.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
@@ -287,16 +291,24 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         requestLine: String,
         headerRaw: String,
         output: OutputStream,
-        expectedPin: String
+        expectedPin: String,
+        remoteIp: String
     ) {
+        if (expectedPin.isNotBlank() && isPinRateLimited(remoteIp)) {
+            output.write("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            output.flush()
+            return
+        }
         val reqPin = Regex("""^X-Beam-Pin:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
             .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
             ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
         if (!pinMatches(reqPin, expectedPin)) {
+            recordPinFailure(remoteIp)
             output.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
             output.flush()
             return
         }
+        clearPinFailures(remoteIp)
         val docId = Regex("""[?&]docId=([^&\s]+)""").find(requestLine)?.groupValues?.getOrNull(1)
             ?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrDefault(it) }
         val file = docId?.let { offeredFiles[it] }?.takeIf { it.exists() }
@@ -324,7 +336,8 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
         headerRaw: String,
         input: InputStream,
         output: OutputStream,
-        expectedPin: String
+        expectedPin: String,
+        remoteIp: String
     ) {
         fun sendJson(statusLine: String, body: String) {
             val bytes = body.toByteArray(Charsets.UTF_8)
@@ -338,12 +351,18 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             Regex("""^$name:\s*(.+)$""", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
                 .find(headerRaw)?.groupValues?.getOrNull(1)?.trim()
 
+        if (expectedPin.isNotBlank() && isPinRateLimited(remoteIp)) {
+            sendJson("429 Too Many Requests", """{"ok":false,"error":"rate_limited"}""")
+            return
+        }
         val reqPin = headerVal("X-Beam-Pin")
             ?: Regex("""[?&]pin=(\d+)""").find(requestLine)?.groupValues?.getOrNull(1)
         if (!pinMatches(reqPin, expectedPin)) {
+            recordPinFailure(remoteIp)
             sendJson("401 Unauthorized", """{"ok":false,"error":"invalid_pin"}""")
             return
         }
+        clearPinFailures(remoteIp)
 
         val contentLength = headerVal("Content-Length")?.toLongOrNull() ?: -1L
         if (contentLength <= 0L || contentLength > 512L * 1024L * 1024L) {
@@ -384,7 +403,11 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             }
 
             val actualSha = md.digest().joinToString("") { "%02x".format(it) }
-            if (expectedSha.isNotBlank() && expectedSha != actualSha) {
+            if (expectedSha.length != 64 || !MessageDigest.isEqual(
+                    expectedSha.toByteArray(Charsets.UTF_8),
+                    actualSha.toByteArray(Charsets.UTF_8)
+                )
+            ) {
                 runCatching { partFile.delete() }
                 sendJson("422 Unprocessable Entity", """{"ok":false,"error":"sha256_mismatch"}""")
                 return
@@ -398,7 +421,19 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
             }
             Files.move(partFile.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             _incomingFiles.emit(BeamReceivedFile(file = target, title = baseTitle, lastPage = lastPage))
-            sendJson("200 OK", """{"ok":true,"fileName":"${target.name.replace("\"", "")}"}""")
+            val escapedName = buildString {
+                target.name.forEach { ch ->
+                    when (ch) {
+                        '\\' -> append("\\\\")
+                        '"' -> append("\\\"")
+                        '\n' -> append("\\n")
+                        '\r' -> append("\\r")
+                        '\t' -> append("\\t")
+                        else -> if (ch.code >= 0x20) append(ch)
+                    }
+                }
+            }
+            sendJson("200 OK", """{"ok":true,"fileName":"$escapedName"}""")
         } catch (t: Throwable) {
             runCatching { partFile.delete() }
             sendJson("500 Internal Server Error", """{"ok":false,"error":"write_failed"}""")

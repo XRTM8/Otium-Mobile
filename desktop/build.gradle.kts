@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.compose.multiplatform)
 }
 
-val desktopVersion = "5.1.2"
+val desktopVersion = "5.1.3"
 
 kotlin {
     jvmToolchain(17)

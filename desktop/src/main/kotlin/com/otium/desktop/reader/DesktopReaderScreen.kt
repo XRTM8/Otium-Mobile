@@ -278,9 +278,17 @@ fun DesktopReaderScreen(
                     onVisiblePageChange = onPageChange,
                     onZoomChange = onZoomChange,
                     onFitModeChange = onFitModeChange,
-                    onOpenPageText = { showPageTextDialog = true },
+                    onOpenPageText = {
+                        pageTextTargetDoc = document
+                        pageTextTargetPage = document.lastPage
+                        showPageTextDialog = true
+                    },
                     onToggleBookmark = { onToggleBookmark(document.lastPage) },
-                    onOpenNoteDialog = { showNoteDialog = true },
+                    onOpenNoteDialog = {
+                        noteTargetDocId = document.id
+                        noteTargetPage = document.lastPage
+                        showNoteDialog = true
+                    },
                     onAddHighlights = onAddHighlights,
                     onAddNoteWithText = onAddNote,
                     onPrintDocument = onPrintDocument,

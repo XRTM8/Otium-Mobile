@@ -177,7 +177,8 @@ fun main(args: Array<String>) = application {
     val openDocuments = remember(documents, openDocIds) { openDocIds.mapNotNull { id -> documents.find { it.id == id } } }
     val activeDoc = remember(documents, activeDocId) { documents.find { it.id == activeDocId } }
     val strings = remember(prefs.languageMode) { stringsFor(prefs.languageMode) }
-    val layoutDirection = if (prefs.languageMode == OtiumLanguageMode.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
+    // Keep the desktop shell consistently LTR (Acrobat / VS Code style) even when UI text is Arabic.
+    val layoutDirection = LayoutDirection.Ltr
     val snackbarHostState = remember { SnackbarHostState() }
 
     fun persistTabs(ids: List<String>, active: String?) {
@@ -610,12 +611,11 @@ fun main(args: Array<String>) = application {
                         .onKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             if (activeTab != DesktopNavTab.READER || activeDoc == null) return@onKeyEvent false
-                            val isRtl = layoutDirection == LayoutDirection.Rtl
                             when (event.key) {
                                 Key.PageDown -> { updatePage(activeDoc.lastPage + 1); true }
                                 Key.PageUp -> { updatePage(activeDoc.lastPage - 1); true }
-                                Key.DirectionRight -> { updatePage(activeDoc.lastPage + if (isRtl) -1 else 1); true }
-                                Key.DirectionLeft -> { updatePage(activeDoc.lastPage + if (isRtl) 1 else -1); true }
+                                Key.DirectionRight -> { updatePage(activeDoc.lastPage + 1); true }
+                                Key.DirectionLeft -> { updatePage(activeDoc.lastPage - 1); true }
                                 Key.MoveHome -> { updatePage(1); true }
                                 Key.MoveEnd -> { updatePage(activeDoc.totalPages); true }
                                 else -> false

@@ -49,7 +49,7 @@ fun ReaderStatusBar(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "${strings.pageOf(document.lastPage, document.totalPages)}  •  $pct%",
+                        text = "${strings.pageOf(document.lastPage, document.totalPages)}  •  \u2066$pct%\u2069",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier

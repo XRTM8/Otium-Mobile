@@ -315,8 +315,9 @@ class BeamClient {
                 val expectedSha = resp.header("X-File-Sha256")?.trim()?.lowercase().orEmpty()
                 val outDir = File(context.filesDir, "imported").apply { mkdirs() }
                 val safeName = offer.title
-                    .replace(Regex("""[\\/:*?"<>|]"""), "_")
+                    .replace(Regex("""[\\/:*?"<>|\u0000-\u001F]"""), "_")
                     .trim()
+                    .trim('.')
                     .take(120)
                     .ifBlank { "document" }
                 val stamp = System.currentTimeMillis()
@@ -335,13 +336,16 @@ class BeamClient {
                             }
                         }
                     }
-                    if (expectedSha.length == 64) {
-                        val actualSha = md.digest().joinToString("") { "%02x".format(it) }
-                        if (!actualSha.equals(expectedSha, ignoreCase = true)) {
-                            partialFile.delete()
-                            _transferState.value = BeamTransferState.Error("SHA-256 checksum mismatch")
-                            return@withContext null
-                        }
+                    if (expectedSha.length != 64) {
+                        partialFile.delete()
+                        _transferState.value = BeamTransferState.Error("Missing SHA-256 checksum header")
+                        return@withContext null
+                    }
+                    val actualSha = md.digest().joinToString("") { "%02x".format(it) }
+                    if (!BeamSecurity.constantTimeEquals(actualSha.lowercase(), expectedSha)) {
+                        partialFile.delete()
+                        _transferState.value = BeamTransferState.Error("SHA-256 checksum mismatch")
+                        return@withContext null
                     }
                     if (!partialFile.renameTo(outFile)) {
                         partialFile.copyTo(outFile, overwrite = true)

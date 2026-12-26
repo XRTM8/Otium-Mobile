@@ -56,13 +56,16 @@ class DesktopLibraryStore {
         if (sql != null) {
             val existing = runCatching { sql.loadAllDocuments() }.getOrNull()
             if (existing != null && existing.isNotEmpty()) {
+                runCatching { sql.markLegacyJsonMigrated() }
                 return@withContext existing
             }
-            if (libraryFile.exists()) {
+            val alreadyMigrated = runCatching { sql.isLegacyJsonMigrated() }.getOrDefault(false)
+            if (!alreadyMigrated && libraryFile.exists()) {
                 val migrated = parseDocumentsJson(libraryFile.readText())
                 if (migrated.isNotEmpty()) {
                     runCatching {
                         sql.replaceAllDocuments(migrated)
+                        sql.markLegacyJsonMigrated()
                         if (!libraryBackupFile.exists()) {
                             libraryFile.copyTo(libraryBackupFile, overwrite = false)
                         }

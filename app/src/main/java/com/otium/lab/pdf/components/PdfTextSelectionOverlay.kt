@@ -89,9 +89,9 @@ fun PdfTextSelectionOverlay(
                             }
                             val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                             if (change == null || !change.pressed) {
-                                upOffset = change?.position ?: startOffset
+                                val tapPos = change?.position ?: startOffset
+                                upOffset = tapPos
                                 // Only consume the tap if it actually hits a highlight or selection UI is active
-                                val tapPos = upOffset!!
                                 if ((tapPos - startOffset).getDistance() < touchSlop) {
                                     val normX = tapPos.x / size.width
                                     val normY = tapPos.y / size.height

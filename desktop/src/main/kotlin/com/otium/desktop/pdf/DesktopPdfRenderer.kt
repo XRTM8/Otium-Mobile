@@ -364,13 +364,19 @@ object DesktopPdfRenderer {
                 val pageH = if (rot == 90 || rot == 270) box.width else box.height
                 if (pageW <= 0f || pageH <= 0f) return@withLock null
 
-                val scale = outW / (pageW * (ri - l)).coerceAtLeast(1f)
-                val outH = (pageH * (b - t) * scale).toInt().coerceIn(256, 2560)
-                val image = BufferedImage(outW, outH, BufferedImage.TYPE_INT_RGB)
+                val regionW = (pageW * (ri - l)).coerceAtLeast(1f)
+                val regionH = (pageH * (b - t)).coerceAtLeast(1f)
+                val rawScale = outW / regionW
+                val maxScaleForHeight = 2560f / regionH
+                val scale = minOf(rawScale, maxScaleForHeight)
+                val finalW = (regionW * scale).toInt().coerceIn(256, 2560)
+                val finalH = (regionH * scale).toInt().coerceIn(256, 2560)
+                val image = BufferedImage(finalW, finalH, BufferedImage.TYPE_INT_RGB)
                 val g = image.createGraphics()
                 try {
                     g.color = java.awt.Color.WHITE
-                    g.fillRect(0, 0, outW, outH)
+                    g.fillRect(0, 0, finalW, finalH)
+                    g.clipRect(0, 0, finalW, finalH)
                     g.translate((-l * pageW * scale).toDouble(), (-t * pageH * scale).toDouble())
                     entry.renderer.renderPageToGraphics(pageIndexZeroBased, g, scale)
                 } finally {

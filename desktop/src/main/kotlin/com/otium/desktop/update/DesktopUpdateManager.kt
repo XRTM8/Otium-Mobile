@@ -72,9 +72,27 @@ class DesktopUpdateManager {
         }
     }.flowOn(Dispatchers.IO)
 
+    private val allowedDownloadHosts = setOf(
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com"
+    )
+
+    private fun isTrustedDownloadUrl(url: String): Boolean {
+        val uri = runCatching { java.net.URI(url.trim()) }.getOrNull() ?: return false
+        if (!"https".equals(uri.scheme, ignoreCase = true)) return false
+        val host = uri.host?.lowercase(Locale.ROOT) ?: return false
+        return host in allowedDownloadHosts
+    }
+
     fun downloadUpdate(update: DesktopUpdateInfo): Flow<DesktopUpdateState> = flow {
+        if (!isTrustedDownloadUrl(update.downloadUrl)) {
+            emit(DesktopUpdateState.Error("Untrusted update download URL"))
+            return@flow
+        }
+        val safeVersion = update.version.replace(Regex("[^0-9A-Za-z._-]"), "").take(40).ifBlank { "latest" }
         val ext = if (update.downloadUrl.endsWith(".msi", ignoreCase = true)) ".msi" else ".exe"
-        val targetFile = File(updatesDir, "Otium-Desktop-${update.version}$ext")
+        val targetFile = File(updatesDir, "Otium-Desktop-$safeVersion$ext")
         if (targetFile.exists()) targetFile.delete()
 
         val totalMb = String.format(Locale.US, "%.1f", update.sizeBytes.coerceAtLeast(1L) / (1024f * 1024f))
@@ -117,7 +135,11 @@ class DesktopUpdateManager {
                     return@flow
                 }
                 val actualHash = digest.digest().joinToString("") { "%02x".format(it) }
-                if (!actualHash.equals(update.sha256, ignoreCase = true)) {
+                if (!com.otium.shared.protocol.BeamSecurity.constantTimeEquals(
+                        actualHash.lowercase(Locale.ROOT),
+                        update.sha256.trim().lowercase(Locale.ROOT)
+                    )
+                ) {
                     targetFile.delete()
                     emit(DesktopUpdateState.Error("SHA-256 verification failed"))
                     return@flow
@@ -152,11 +174,13 @@ class DesktopUpdateManager {
             ""
         }
 
+        val safeScriptPath = scriptFile.absolutePath.replace("'", "''")
         scriptFile.writeText(
             """
             |while (Get-Process -Id $pid -ErrorAction SilentlyContinue) { Start-Sleep -Milliseconds 300 }
             |$installCommand
             |$relaunchBlock
+            |Remove-Item -LiteralPath '$safeScriptPath' -Force -ErrorAction SilentlyContinue
             |""".trimMargin()
         )
 

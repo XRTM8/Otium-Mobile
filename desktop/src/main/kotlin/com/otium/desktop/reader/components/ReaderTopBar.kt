@@ -19,7 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
@@ -96,12 +98,14 @@ fun ReaderTopBar(
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onOpenJumpDialog)
                     ) {
-                        Text(
-                            text = "$currentPage / ${document.totalPages}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            Text(
+                                text = "$currentPage / ${document.totalPages}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                            )
+                        }
                     }
                     ToolbarTipButton(Icons.AutoMirrored.Rounded.NavigateNext, strings.nextPage, enabled = currentPage < document.totalPages, onClick = onNextPage)
                     if (canJumpBack || canJumpForward) {

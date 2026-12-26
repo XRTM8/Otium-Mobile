@@ -82,11 +82,11 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
         val tag = appLanguage.languageTag
         if (tag != null) Locale(tag) else Resources.getSystem().configuration.locales[0]
     }
-    val isRtl = TextUtils.getLayoutDirectionFromLocale(effectiveLocale) == View.LAYOUT_DIRECTION_RTL
+    // Keep the app shell consistently LTR (modern reader style) while preserving localized Arabic text.
     val localizedConfig = remember(baseConfig, effectiveLocale) {
         Configuration(baseConfig).apply {
             setLocale(effectiveLocale)
-            setLayoutDirection(effectiveLocale)
+            setLayoutDirection(Locale.ENGLISH)
         }
     }
     val localizedContext = remember(baseContext, localizedConfig) {
@@ -184,7 +184,7 @@ fun OtiumApp(incomingRequest: IncomingPdfRequest? = null) {
     CompositionLocalProvider(
         LocalContext provides localizedContext,
         LocalConfiguration provides localizedConfig,
-        LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        LocalLayoutDirection provides LayoutDirection.Ltr
     ) {
         val libraryViewModel: LibraryViewModel = viewModel(
             factory = LibraryViewModel.Factory(documentStore, themePreferences)

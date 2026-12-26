@@ -83,8 +83,9 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
         closeDocument(deleteTempFile = cachedUri != null && cachedUri != uri)
         return try {
             val pwd = documentPassword ?: ""
-            val doc = if (uri.scheme == "file" && uri.path != null) {
-                val f = File(uri.path!!)
+            val docPath = uri.path
+            val doc = if (uri.scheme == "file" && docPath != null) {
+                val f = File(docPath)
                 if (f.exists()) PDDocument.load(f, pwd, MemoryUsageSetting.setupTempFileOnly()) else loadFromResolver(uri, pwd)
             } else {
                 loadFromResolver(uri, pwd)

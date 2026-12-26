@@ -318,6 +318,9 @@ pub fn find_arabic_fuzzy_matches(haystack: &str, query: &str, max_distance: usiz
 
     let mut matches = Vec::new();
     for (start, end, word) in tokenize_words(haystack) {
+        if word.len() > 128 {
+            continue;
+        }
         let w_stem = arabic_light_stem(word);
         if bounded_levenshtein(&w_stem, &q_stem, allowed).is_some() {
             matches.push(SearchMatch {

@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.pdf.DesktopPdfRenderer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.awt.Desktop
 import java.io.File
 
@@ -84,11 +86,15 @@ fun DocumentGridCard(
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                val fileMissing = remember(document.filePath) { !java.io.File(document.filePath).exists() }
+                var fileMissing by remember(document.filePath) { mutableStateOf(false) }
+                LaunchedEffect(document.filePath) {
+                    fileMissing = withContext(Dispatchers.IO) { !File(document.filePath).exists() }
+                }
                 Text(document.title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Spacer(modifier = Modifier.height(4.dp))
+                val pct = (document.progressFraction * 100).toInt()
                 Text(
-                    text = if (fileMissing) strings.fileMissingLabel else "${strings.pageOf(document.lastPage, document.totalPages)} • ${(document.progressFraction * 100).toInt()}%",
+                    text = if (fileMissing) strings.fileMissingLabel else "${strings.pageOf(document.lastPage, document.totalPages)} • \u2066$pct%\u2069",
                     style = MaterialTheme.typography.bodySmall,
                     color = if (fileMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -121,7 +127,12 @@ fun DocumentActionMenu(
     onDelete: (DesktopDocument) -> Unit,
     onRelink: (DesktopDocument) -> Unit = {}
 ) {
-    val fileMissing = remember(document.filePath) { !File(document.filePath).exists() }
+    var fileMissing by remember(document.filePath) { mutableStateOf(false) }
+    LaunchedEffect(expanded, document.filePath) {
+        if (expanded) {
+            fileMissing = withContext(Dispatchers.IO) { !File(document.filePath).exists() }
+        }
+    }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (fileMissing) {
             DropdownMenuItem(

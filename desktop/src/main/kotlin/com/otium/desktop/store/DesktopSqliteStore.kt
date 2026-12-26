@@ -80,6 +80,14 @@ class DesktopSqliteStore(private val dbFile: File) {
                 )
                 st.execute(
                     """
+                    CREATE TABLE IF NOT EXISTS metadata (
+                        key TEXT PRIMARY KEY,
+                        value TEXT NOT NULL
+                    );
+                    """.trimIndent()
+                )
+                st.execute(
+                    """
                     CREATE VIRTUAL TABLE IF NOT EXISTS page_text_fts USING fts5(
                         doc_id UNINDEXED,
                         page UNINDEXED,
@@ -367,12 +375,25 @@ class DesktopSqliteStore(private val dbFile: File) {
         }
     }
 
+    fun isLegacyJsonMigrated(): Boolean = withConnection { conn ->
+        conn.prepareStatement("SELECT value FROM metadata WHERE key = 'legacy_json_migrated'").use { ps ->
+            ps.executeQuery().use { rs -> rs.next() && rs.getString(1) == "1" }
+        }
+    }
+
+    fun markLegacyJsonMigrated() = withConnection { conn ->
+        conn.prepareStatement("INSERT OR REPLACE INTO metadata (key, value) VALUES ('legacy_json_migrated', '1')").use { ps ->
+            ps.executeUpdate()
+        }
+    }
+
     fun searchFts(query: String, docId: String? = null, limit: Int = 100): List<DesktopFtsHit> {
         val normQuery = SharedArabicSearchMatcher.normalizeArabicText(query).trim()
         if (normQuery.isEmpty()) return emptyList()
         val expr = normQuery.split(Regex("\\s+"))
-            .map { it.replace("\"", "").trim() }
-            .filter { it.isNotEmpty() }
+            .map { it.replace(Regex("""["*^():\-\\]"""), " ").trim() }
+            .flatMap { it.split(Regex("\\s+")) }
+            .filter { it.isNotEmpty() && it.uppercase() !in setOf("AND", "OR", "NOT", "NEAR") }
             .joinToString(" ") { "\"$it\"*" }
         if (expr.isEmpty()) return emptyList()
 
