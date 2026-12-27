@@ -1,6 +1,10 @@
 package com.otium.desktop.update
 
-import com.google.gson.JsonParser
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -204,13 +208,13 @@ class DesktopUpdateManager {
                 .build()
             client.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) {
-                    val json = JsonParser.parseString(resp.body?.string() ?: "").asJsonObject
+                    val json = Json.parseToJsonElement(resp.body?.string() ?: "").jsonObject
                     return DesktopUpdateInfo(
-                        version = json.get("version").asString,
-                        notes = json.get("notes")?.asString ?: "",
-                        downloadUrl = json.get("downloadUrl").asString,
-                        sha256 = json.get("sha256")?.asString ?: "",
-                        sizeBytes = json.get("sizeBytes")?.asLong ?: 0L
+                        version = json["version"]?.jsonPrimitive?.content ?: return null,
+                        notes = json["notes"]?.jsonPrimitive?.content ?: "",
+                        downloadUrl = json["downloadUrl"]?.jsonPrimitive?.content ?: return null,
+                        sha256 = json["sha256"]?.jsonPrimitive?.content ?: "",
+                        sizeBytes = json["sizeBytes"]?.jsonPrimitive?.longOrNull ?: 0L
                     )
                 }
             }
@@ -222,30 +226,30 @@ class DesktopUpdateManager {
             .build()
         client.newCall(req).execute().use { resp ->
             if (!resp.isSuccessful) return null
-            val releases = JsonParser.parseString(resp.body?.string() ?: "").asJsonArray
+            val releases = Json.parseToJsonElement(resp.body?.string() ?: "").jsonArray
             for (relElem in releases) {
-                val json = relElem.asJsonObject
-                val rawTag = json.get("tag_name")?.asString ?: continue
+                val json = relElem.jsonObject
+                val rawTag = json["tag_name"]?.jsonPrimitive?.content ?: continue
                 if (!rawTag.startsWith("desktop-v") && rawTag != "desktop-latest") continue
                 val tag = rawTag.removePrefix("desktop-v").removePrefix("v")
                 if (tag == "desktop-latest") continue
-                val notes = json.get("body")?.asString ?: ""
-                val assets = json.getAsJsonArray("assets") ?: continue
+                val notes = json["body"]?.jsonPrimitive?.content ?: ""
+                val assets = json["assets"]?.jsonArray ?: continue
                 for (elem in assets) {
-                    val asset = elem.asJsonObject
-                    val name = asset.get("name")?.asString ?: continue
+                    val asset = elem.jsonObject
+                    val name = asset["name"]?.jsonPrimitive?.content ?: continue
                     if (name.endsWith(".exe", ignoreCase = true) || name.endsWith(".msi", ignoreCase = true)) {
                         val shaAssetUrl = assets.firstOrNull {
-                            it.asJsonObject.get("name")?.asString == "$name.sha256"
-                        }?.asJsonObject?.get("browser_download_url")?.asString
+                            it.jsonObject["name"]?.jsonPrimitive?.content == "$name.sha256"
+                        }?.jsonObject?.get("browser_download_url")?.jsonPrimitive?.content
                         val sha = if (!shaAssetUrl.isNullOrBlank()) fetchSha256Text(shaAssetUrl) else ""
                         if (sha.isNotBlank()) {
                             return DesktopUpdateInfo(
                                 version = tag,
                                 notes = notes,
-                                downloadUrl = asset.get("browser_download_url").asString,
+                                downloadUrl = asset["browser_download_url"]?.jsonPrimitive?.content ?: continue,
                                 sha256 = sha,
-                                sizeBytes = asset.get("size")?.asLong ?: 0L
+                                sizeBytes = asset["size"]?.jsonPrimitive?.longOrNull ?: 0L
                             )
                         }
                     }

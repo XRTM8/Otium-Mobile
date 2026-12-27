@@ -3,10 +3,11 @@ import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.compose.multiplatform)
 }
 
-val desktopVersion = "5.1.5"
+val desktopVersion = "5.1.6"
 
 kotlin {
     jvmToolchain(17)
@@ -21,7 +22,8 @@ dependencies {
     implementation(compose.materialIconsExtended)
     implementation(libs.kotlinx.coroutines.swing)
     implementation(libs.pdfbox.jvm)
-    implementation(libs.gson)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.zxing.core)
     implementation(libs.sqlite.jdbc)
     implementation(libs.bcpkix)
     implementation(libs.okhttp)

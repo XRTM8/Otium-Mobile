@@ -1,6 +1,7 @@
 package com.otium.lab.ui.settings.components
 
 import android.content.Context
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -10,7 +11,10 @@ import androidx.compose.material.icons.rounded.Cast
 import androidx.compose.material.icons.rounded.CastConnected
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Refresh
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,6 +44,16 @@ fun BeamSyncCard() {
     var pinInput by remember { mutableStateOf("") }
     var uriInput by remember { mutableStateOf("") }
     var showManualUri by remember { mutableStateOf(false) }
+
+    val qrLauncher = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val scanned = result.contents?.trim().orEmpty()
+        if (scanned.startsWith("otium-beams://", ignoreCase = true) ||
+            scanned.startsWith("otium-beam://", ignoreCase = true)
+        ) {
+            uriInput = scanned
+            beamClient.connect(scanned)
+        }
+    }
 
     fun scanLan() {
         scope.launch {
@@ -93,11 +107,27 @@ fun BeamSyncCard() {
                     )
                 }
                 if (!connected) {
-                    IconButton(onClick = { scanLan() }, enabled = !isScanning, modifier = Modifier.size(32.dp)) {
-                        if (isScanning) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = {
+                                val options = ScanOptions().apply {
+                                    setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                                    setPrompt("امسح رمز QR من Otium Desktop")
+                                    setBeepEnabled(false)
+                                    setOrientationLocked(true)
+                                }
+                                qrLauncher.launch(options)
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR", modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = { scanLan() }, enabled = !isScanning, modifier = Modifier.size(32.dp)) {
+                            if (isScanning) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
                 }

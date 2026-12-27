@@ -37,10 +37,16 @@ class DesktopSqliteStore(private val dbFile: File) {
                         title TEXT NOT NULL,
                         total_pages INTEGER NOT NULL DEFAULT 0,
                         last_page INTEGER NOT NULL DEFAULT 1,
-                        last_opened_ms INTEGER NOT NULL DEFAULT 0
+                        last_opened_ms INTEGER NOT NULL DEFAULT 0,
+                        folder TEXT NOT NULL DEFAULT '',
+                        is_favorite INTEGER NOT NULL DEFAULT 0,
+                        is_rtl_reading INTEGER NOT NULL DEFAULT 0
                     );
                     """.trimIndent()
                 )
+                ensureColumn(conn, "documents", "folder", "TEXT NOT NULL DEFAULT ''")
+                ensureColumn(conn, "documents", "is_favorite", "INTEGER NOT NULL DEFAULT 0")
+                ensureColumn(conn, "documents", "is_rtl_reading", "INTEGER NOT NULL DEFAULT 0")
                 st.execute(
                     """
                     CREATE TABLE IF NOT EXISTS bookmarks (
@@ -88,6 +94,16 @@ class DesktopSqliteStore(private val dbFile: File) {
                 )
                 st.execute(
                     """
+                    CREATE TABLE IF NOT EXISTS sync_tombstones (
+                        entity_type TEXT NOT NULL,
+                        entity_id TEXT NOT NULL,
+                        deleted_at_ms INTEGER NOT NULL,
+                        PRIMARY KEY (entity_type, entity_id)
+                    );
+                    """.trimIndent()
+                )
+                st.execute(
+                    """
                     CREATE VIRTUAL TABLE IF NOT EXISTS page_text_fts USING fts5(
                         doc_id UNINDEXED,
                         page UNINDEXED,
@@ -96,6 +112,26 @@ class DesktopSqliteStore(private val dbFile: File) {
                     );
                     """.trimIndent()
                 )
+            }
+        }
+    }
+
+    private fun ensureColumn(conn: Connection, table: String, column: String, definition: String) {
+        val exists = conn.createStatement().use { st ->
+            st.executeQuery("PRAGMA table_info($table);").use { rs ->
+                var found = false
+                while (rs.next()) {
+                    if (column.equals(rs.getString("name"), ignoreCase = true)) {
+                        found = true
+                        break
+                    }
+                }
+                found
+            }
+        }
+        if (!exists) {
+            conn.createStatement().use { st ->
+                st.execute("ALTER TABLE $table ADD COLUMN $column $definition;")
             }
         }
     }
@@ -114,7 +150,7 @@ class DesktopSqliteStore(private val dbFile: File) {
     fun loadAllDocuments(): List<DesktopDocument> = withConnection { conn ->
         val docs = LinkedHashMap<String, DesktopDocument>()
         conn.createStatement().use { st ->
-            st.executeQuery("SELECT id, file_path, title, total_pages, last_page, last_opened_ms FROM documents ORDER BY last_opened_ms DESC").use { rs ->
+            st.executeQuery("SELECT id, file_path, title, total_pages, last_page, last_opened_ms, folder, is_favorite, is_rtl_reading FROM documents ORDER BY last_opened_ms DESC").use { rs ->
                 while (rs.next()) {
                     val id = rs.getString(1)
                     docs[id] = DesktopDocument(
@@ -123,7 +159,10 @@ class DesktopSqliteStore(private val dbFile: File) {
                         title = rs.getString(3),
                         totalPages = rs.getInt(4),
                         lastPage = rs.getInt(5),
-                        lastOpenedEpochMs = rs.getLong(6)
+                        lastOpenedEpochMs = rs.getLong(6),
+                        folder = rs.getString(7) ?: "",
+                        isFavorite = rs.getInt(8) != 0,
+                        isRtlReading = rs.getInt(9) != 0
                     )
                 }
             }
@@ -193,14 +232,17 @@ class DesktopSqliteStore(private val dbFile: File) {
             }
             conn.prepareStatement(
                 """
-                INSERT INTO documents (id, file_path, title, total_pages, last_page, last_opened_ms)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (id, file_path, title, total_pages, last_page, last_opened_ms, folder, is_favorite, is_rtl_reading)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     file_path = excluded.file_path,
                     title = excluded.title,
                     total_pages = excluded.total_pages,
                     last_page = excluded.last_page,
-                    last_opened_ms = excluded.last_opened_ms
+                    last_opened_ms = excluded.last_opened_ms,
+                    folder = excluded.folder,
+                    is_favorite = excluded.is_favorite,
+                    is_rtl_reading = excluded.is_rtl_reading
                 """.trimIndent()
             ).use { psDoc ->
                 conn.prepareStatement("DELETE FROM bookmarks WHERE doc_id = ?").use { delBm ->
@@ -216,6 +258,9 @@ class DesktopSqliteStore(private val dbFile: File) {
                                             psDoc.setInt(4, doc.totalPages)
                                             psDoc.setInt(5, doc.lastPage)
                                             psDoc.setLong(6, doc.lastOpenedEpochMs)
+                                            psDoc.setString(7, doc.folder)
+                                            psDoc.setInt(8, if (doc.isFavorite) 1 else 0)
+                                            psDoc.setInt(9, if (doc.isRtlReading) 1 else 0)
                                             psDoc.executeUpdate()
 
                                             delBm.setString(1, doc.id); delBm.executeUpdate()
@@ -258,14 +303,17 @@ class DesktopSqliteStore(private val dbFile: File) {
         try {
             conn.prepareStatement(
                 """
-                INSERT INTO documents (id, file_path, title, total_pages, last_page, last_opened_ms)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO documents (id, file_path, title, total_pages, last_page, last_opened_ms, folder, is_favorite, is_rtl_reading)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT(id) DO UPDATE SET
                     file_path = excluded.file_path,
                     title = excluded.title,
                     total_pages = excluded.total_pages,
                     last_page = excluded.last_page,
-                    last_opened_ms = excluded.last_opened_ms
+                    last_opened_ms = excluded.last_opened_ms,
+                    folder = excluded.folder,
+                    is_favorite = excluded.is_favorite,
+                    is_rtl_reading = excluded.is_rtl_reading
                 """.trimIndent()
             ).use { psDoc ->
                 psDoc.setString(1, doc.id)
@@ -274,6 +322,9 @@ class DesktopSqliteStore(private val dbFile: File) {
                 psDoc.setInt(4, doc.totalPages)
                 psDoc.setInt(5, doc.lastPage)
                 psDoc.setLong(6, doc.lastOpenedEpochMs)
+                psDoc.setString(7, doc.folder)
+                psDoc.setInt(8, if (doc.isFavorite) 1 else 0)
+                psDoc.setInt(9, if (doc.isRtlReading) 1 else 0)
                 psDoc.executeUpdate()
             }
             conn.prepareStatement("DELETE FROM bookmarks WHERE doc_id = ?").use { del ->
@@ -386,6 +437,40 @@ class DesktopSqliteStore(private val dbFile: File) {
             ps.executeUpdate()
         }
     }
+
+    fun recordTombstone(entityType: String, entityId: String, deletedAtEpochMs: Long = System.currentTimeMillis()) =
+        withConnection { conn ->
+            conn.prepareStatement(
+                "INSERT OR REPLACE INTO sync_tombstones (entity_type, entity_id, deleted_at_ms) VALUES (?, ?, ?)"
+            ).use { ps ->
+                ps.setString(1, entityType)
+                ps.setString(2, entityId)
+                ps.setLong(3, deletedAtEpochMs)
+                ps.executeUpdate()
+            }
+        }
+
+    fun getTombstonesSince(sinceEpochMs: Long = 0L): List<com.otium.shared.core.SyncTombstone> =
+        withConnection { conn ->
+            conn.prepareStatement(
+                "SELECT entity_type, entity_id, deleted_at_ms FROM sync_tombstones WHERE deleted_at_ms >= ?"
+            ).use { ps ->
+                ps.setLong(1, sinceEpochMs)
+                val out = mutableListOf<com.otium.shared.core.SyncTombstone>()
+                ps.executeQuery().use { rs ->
+                    while (rs.next()) {
+                        out.add(
+                            com.otium.shared.core.SyncTombstone(
+                                entityType = rs.getString(1),
+                                entityId = rs.getString(2),
+                                deletedAtEpochMs = rs.getLong(3)
+                            )
+                        )
+                    }
+                }
+                out
+            }
+        }
 
     fun searchFts(query: String, docId: String? = null, limit: Int = 100): List<DesktopFtsHit> {
         val normQuery = SharedArabicSearchMatcher.normalizeArabicText(query).trim()

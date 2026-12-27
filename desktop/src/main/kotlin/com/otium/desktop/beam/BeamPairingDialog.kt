@@ -1,6 +1,8 @@
 package com.otium.desktop.beam
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -11,6 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.AnnotatedString
@@ -41,6 +45,27 @@ fun BeamPairingDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                val qrBitmap = remember(status.beamUri) {
+                    if (status.running && status.beamUri.isNotBlank()) BeamQrCodeGenerator.generate(status.beamUri, 280) else null
+                }
+                if (qrBitmap != null) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .size(156.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color.White)
+                                .padding(8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                bitmap = qrBitmap,
+                                contentDescription = "Beam Pairing QR Code",
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
                 if (status.pin.isNotBlank()) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),

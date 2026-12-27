@@ -47,6 +47,8 @@ import com.otium.desktop.store.PdfImportResult
 import com.otium.desktop.ui.CommandPaletteDialog
 import com.otium.desktop.ui.DesktopAppShell
 import com.otium.desktop.ui.DesktopTitleBar
+import com.otium.desktop.ui.DesktopDocumentActions
+import com.otium.desktop.ui.DesktopDragDropHelper
 import com.otium.desktop.ui.DropTargetOverlay
 import com.otium.desktop.update.DesktopUpdateBanner
 import com.otium.desktop.update.DesktopUpdateManager
@@ -450,30 +452,19 @@ fun main(args: Array<String>) = application {
     }
 
     fun toggleBookmarkForDoc(docId: String, page: Int) {
-        val doc = documents.find { it.id == docId } ?: return
-        val updatedMarks = if (page in doc.bookmarks) doc.bookmarks - page else doc.bookmarks + page
-        val updated = doc.copy(bookmarks = updatedMarks.sorted())
-        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+        val (updated, nextDocs) = DesktopDocumentActions.toggleBookmark(documents, docId, page) ?: return
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
     }
 
     fun addNoteForDoc(docId: String, page: Int, text: String) {
-        val doc = documents.find { it.id == docId } ?: return
-        val clean = text.trim()
-        if (clean.isEmpty()) return
-        val newNote = DesktopPageNote(id = java.util.UUID.randomUUID().toString(), page = page, text = clean)
-        val updated = doc.copy(notes = doc.notes + newNote)
-        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+        val (updated, nextDocs) = DesktopDocumentActions.addNote(documents, docId, page, text) ?: return
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
     }
 
     fun addHighlightsForDoc(docId: String, newHighlights: List<DesktopHighlight>) {
-        if (newHighlights.isEmpty()) return
-        val doc = documents.find { it.id == docId } ?: return
-        val updated = doc.copy(highlights = doc.highlights + newHighlights)
-        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+        val (updated, nextDocs) = DesktopDocumentActions.addHighlights(documents, docId, newHighlights) ?: return
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
         if (beamStatus.running) {
@@ -481,7 +472,7 @@ fun main(args: Array<String>) = application {
                 if (hl.textSnippet.isNotBlank()) {
                     beamHost.broadcast(
                         BeamMessage.HighlightSync(
-                            title = doc.title,
+                            title = updated.title,
                             page = hl.page,
                             text = hl.textSnippet,
                             colorHex = hl.colorHex
@@ -509,22 +500,14 @@ fun main(args: Array<String>) = application {
 
     fun deleteNote(noteId: String) {
         val doc = activeDoc ?: return
-        val updated = doc.copy(notes = doc.notes.filterNot { n -> n.id == noteId })
-        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+        val (updated, nextDocs) = DesktopDocumentActions.deleteNote(documents, doc.id, noteId) ?: return
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
     }
 
     fun deleteHighlight(highlightId: String) {
         val doc = activeDoc ?: return
-        val target = doc.highlights.find { it.id == highlightId }
-        val remaining = if (target != null && target.textSnippet.isNotBlank()) {
-            doc.highlights.filterNot { it.page == target.page && it.textSnippet == target.textSnippet }
-        } else {
-            doc.highlights.filterNot { it.id == highlightId }
-        }
-        val updated = doc.copy(highlights = remaining)
-        val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+        val (updated, nextDocs) = DesktopDocumentActions.deleteHighlight(documents, doc.id, highlightId) ?: return
         documents = nextDocs
         saveSingleDoc(updated, nextDocs)
     }
@@ -571,36 +554,12 @@ fun main(args: Array<String>) = application {
     ) {
         LaunchedEffect(window) { activeWindow = window }
         DisposableEffect(window) {
-            val dropTarget = object : DropTarget() {
-                override fun dragEnter(dtde: DropTargetDragEvent) {
-                    if (dtde.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
-                        dtde.acceptDrag(DnDConstants.ACTION_COPY)
-                        isDraggingFile = true
-                    } else {
-                        dtde.rejectDrag()
-                    }
-                }
-                override fun dragExit(dte: DropTargetEvent) { isDraggingFile = false }
-                @Synchronized
-                override fun drop(evt: DropTargetDropEvent) {
-                    isDraggingFile = false
-                    var success = false
-                    try {
-                        evt.acceptDrop(DnDConstants.ACTION_COPY)
-                        @Suppress("UNCHECKED_CAST")
-                        val dropped = evt.transferable.getTransferData(DataFlavor.javaFileListFlavor) as? List<File>
-                        val pdfs = dropped?.filter { it.name.endsWith(".pdf", ignoreCase = true) }.orEmpty()
-                        pdfs.forEach { importFile(it) }
-                        success = pdfs.isNotEmpty()
-                    } catch (_: Exception) {
-                        success = false
-                    } finally {
-                        runCatching { evt.dropComplete(success) }
-                    }
-                }
-            }
-            window.dropTarget = dropTarget
-            onDispose { window.dropTarget = null }
+            DesktopDragDropHelper.install(
+                window = window,
+                onDraggingChanged = { isDraggingFile = it },
+                onPdfFilesDropped = { pdfs -> pdfs.forEach { importFile(it) } }
+            )
+            onDispose { DesktopDragDropHelper.uninstall(window) }
         }
 
         CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
@@ -611,11 +570,12 @@ fun main(args: Array<String>) = application {
                         .onKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
                             if (activeTab != DesktopNavTab.READER || activeDoc == null) return@onKeyEvent false
+                            val isDocRtl = activeDoc.isRtlReading
                             when (event.key) {
                                 Key.PageDown -> { updatePage(activeDoc.lastPage + 1); true }
                                 Key.PageUp -> { updatePage(activeDoc.lastPage - 1); true }
-                                Key.DirectionRight -> { updatePage(activeDoc.lastPage + 1); true }
-                                Key.DirectionLeft -> { updatePage(activeDoc.lastPage - 1); true }
+                                Key.DirectionRight -> { updatePage(activeDoc.lastPage + if (isDocRtl) -1 else 1); true }
+                                Key.DirectionLeft -> { updatePage(activeDoc.lastPage + if (isDocRtl) 1 else -1); true }
                                 Key.MoveHome -> { updatePage(1); true }
                                 Key.MoveEnd -> { updatePage(activeDoc.totalPages); true }
                                 else -> false
@@ -689,6 +649,12 @@ fun main(args: Array<String>) = application {
                                                     store.saveDocuments(nextDocs)
                                                 }
                                             }
+                                        },
+                                        onToggleFavorite = { doc ->
+                                            val updated = doc.copy(isFavorite = !doc.isFavorite)
+                                            val nextDocs = documents.map { if (it.id == doc.id) updated else it }
+                                            documents = nextDocs
+                                            saveSingleDoc(updated, nextDocs)
                                         },
                                         onSearchLibraryFts = { q -> store.searchLibraryFts(q) },
                                         onOpenDocumentAtPage = { doc, page ->
@@ -771,6 +737,13 @@ fun main(args: Array<String>) = application {
                                         onSecondaryAddHighlights = ::addHighlightsForDoc,
                                         autoCropMargins = prefs.autoCropMargins,
                                         onToggleAutoCrop = { savePrefs(prefs.copy(autoCropMargins = !prefs.autoCropMargins)) },
+                                        onToggleReadingDirection = {
+                                            activeDoc?.let { target ->
+                                                val (updated, nextDocs) = DesktopDocumentActions.toggleReadingDirection(documents, target.id) ?: return@let
+                                                documents = nextDocs
+                                                saveSingleDoc(updated, nextDocs)
+                                            }
+                                        },
                                         modifier = Modifier.weight(1f)
                                     )
 

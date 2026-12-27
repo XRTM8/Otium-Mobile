@@ -1,13 +1,14 @@
 package com.otium.desktop.beam
 
-import com.google.gson.GsonBuilder
-import com.google.gson.reflect.TypeToken
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 
+@Serializable
 internal data class TrustedBeamDevice(
     val deviceId: String,
     val deviceName: String,
@@ -22,7 +23,12 @@ internal data class TrustedBeamDevice(
 internal class BeamTrustStore(
     private val file: File = File(System.getProperty("user.home"), ".otium-desktop/beam-trusted.json")
 ) {
-    private val gson = GsonBuilder().setPrettyPrinting().create()
+    private val json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        encodeDefaults = true
+    }
     private val secureRandom = SecureRandom()
     private val devices = ConcurrentHashMap<String, TrustedBeamDevice>()
 
@@ -33,8 +39,7 @@ internal class BeamTrustStore(
     private fun load() {
         if (!file.exists()) return
         runCatching {
-            val type = object : TypeToken<List<TrustedBeamDevice>>() {}.type
-            val list: List<TrustedBeamDevice> = gson.fromJson(file.readText(Charsets.UTF_8), type) ?: emptyList()
+            val list: List<TrustedBeamDevice> = json.decodeFromString(file.readText(Charsets.UTF_8))
             devices.clear()
             list.forEach { d ->
                 if (d.deviceId.isNotBlank() && d.tokenSha256.length == 64) {
@@ -49,7 +54,7 @@ internal class BeamTrustStore(
         runCatching {
             file.parentFile?.mkdirs()
             val tmp = File(file.parentFile, "${file.name}.tmp")
-            tmp.writeText(gson.toJson(devices.values.toList()), Charsets.UTF_8)
+            tmp.writeText(json.encodeToString(devices.values.toList()), Charsets.UTF_8)
             if (!tmp.renameTo(file)) {
                 tmp.copyTo(file, overwrite = true)
                 tmp.delete()

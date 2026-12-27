@@ -39,6 +39,7 @@ fun DocumentGridCard(
     onRename: (DesktopDocument) -> Unit,
     onDelete: (DesktopDocument) -> Unit,
     onRelink: (DesktopDocument) -> Unit = {},
+    onToggleFavorite: (DesktopDocument) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var thumbnail by remember(document.filePath) { mutableStateOf<ImageBitmap?>(null) }
@@ -114,11 +115,21 @@ fun DocumentGridCard(
                 )
             }
 
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = { onToggleFavorite(document) }, modifier = Modifier.size(34.dp)) {
+                    Icon(
+                        imageVector = if (document.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        contentDescription = if (strings.isArabic) "مفضلة" else "Favorite",
+                        tint = if (document.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
-                DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
+                }
             }
         }
     }

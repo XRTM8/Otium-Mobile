@@ -204,7 +204,9 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
                         entry.delete()
                     }
                 }
-            } catch (_: Exception) {}
+            } catch (t: Throwable) {
+                android.util.Log.w("PdfTextExtractor", "cleanupStaleStreamCache failed: ${t.message}")
+            }
         }
     }
 
@@ -233,11 +235,20 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
                     val pHeight = if (isRotated) cropBox.width else cropBox.height
                     if (pWidth <= 0f || pHeight <= 0f) return@withLock
 
-                    // Adjust top-origin Y when CropBox is inset inside MediaBox
-                    val topCropOffset = if (!isRotated && mediaBox != null) {
-                        (mediaBox.upperRightY - cropBox.upperRightY).coerceAtLeast(0f)
-                    } else 0f
-                    val leftCropOffset = if (!isRotated) cropBox.lowerLeftX else 0f
+                    val leftCropOffset = when (rotation) {
+                        0 -> cropBox.lowerLeftX - (mediaBox?.lowerLeftX ?: 0f)
+                        90 -> cropBox.lowerLeftY - (mediaBox?.lowerLeftY ?: 0f)
+                        180 -> (mediaBox?.upperRightX ?: cropBox.upperRightX) - cropBox.upperRightX
+                        270 -> (mediaBox?.upperRightY ?: cropBox.upperRightY) - cropBox.upperRightY
+                        else -> 0f
+                    }.coerceAtLeast(0f)
+                    val topCropOffset = when (rotation) {
+                        0 -> (mediaBox?.upperRightY ?: cropBox.upperRightY) - cropBox.upperRightY
+                        90 -> cropBox.lowerLeftX - (mediaBox?.lowerLeftX ?: 0f)
+                        180 -> cropBox.lowerLeftY - (mediaBox?.lowerLeftY ?: 0f)
+                        270 -> (mediaBox?.upperRightX ?: cropBox.upperRightX) - cropBox.upperRightX
+                        else -> 0f
+                    }.coerceAtLeast(0f)
 
                     val sw = StringWriter()
                     var currentLine = 0
@@ -307,7 +318,9 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
                     pageTextCache.put(pageIndex, sw.toString())
                     success = true
                 }
-            } catch (_: Exception) {}
+            } catch (t: Throwable) {
+                android.util.Log.w("PdfTextExtractor", "extractPageSpans failed page=$pageIndex: ${t.message}")
+            }
         }
         if (success) {
             pageSpanCache.put(pageIndex, spans)

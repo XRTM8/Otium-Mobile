@@ -81,6 +81,7 @@ fun DesktopReaderScreen(
     onSecondaryAddHighlights: (String, List<DesktopHighlight>) -> Unit = { _, _ -> },
     autoCropMargins: Boolean = false,
     onToggleAutoCrop: () -> Unit = {},
+    onToggleReadingDirection: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (document == null) {
@@ -99,6 +100,7 @@ fun DesktopReaderScreen(
     }
 
     var showInspector by remember { mutableStateOf(false) }
+    var isSelectionModeActive by remember { mutableStateOf(false) }
     var showPageTextDialog by remember { mutableStateOf(false) }
     var pageTextTargetDoc by remember(document.id) { mutableStateOf(document) }
     var pageTextTargetPage by remember(document.id) { mutableStateOf(document.lastPage) }
@@ -162,6 +164,23 @@ fun DesktopReaderScreen(
         }
     }
 
+    fun exportAnnotatedPdfDialog() {
+        val dialog = FileDialog(null as Frame?, if (strings.isArabic) "تصدير PDF بالهايلايت المدمج" else "Export Annotated PDF", FileDialog.SAVE)
+        dialog.file = "${document.title.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_")}_annotated.pdf"
+        dialog.isVisible = true
+        val dir = dialog.directory ?: return
+        val fileName = dialog.file ?: return
+        val target = File(dir, if (fileName.endsWith(".pdf", ignoreCase = true)) fileName else "$fileName.pdf")
+        scope.launch {
+            com.otium.desktop.pdf.DesktopPdfAnnotationExporter.exportAnnotatedCopy(
+                sourceFile = File(document.filePath),
+                targetFile = target,
+                highlights = document.highlights,
+                password = com.otium.desktop.pdf.DesktopPdfRenderer.getPassword(document.filePath)
+            )
+        }
+    }
+
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
     val currentInspectorWidth by rememberUpdatedState(inspectorWidthDp)
@@ -208,7 +227,13 @@ fun DesktopReaderScreen(
                 onJumpBack = ::jumpBack,
                 onJumpForward = ::jumpForward,
                 autoCropMargins = autoCropMargins,
-                onToggleAutoCrop = onToggleAutoCrop
+                onToggleAutoCrop = onToggleAutoCrop,
+                isRtlReading = document.isRtlReading,
+                onToggleReadingDirection = onToggleReadingDirection,
+                isSelectionModeActive = isSelectionModeActive,
+                onToggleSelectionMode = { isSelectionModeActive = !isSelectionModeActive },
+                onExportAnnotatedPdf = ::exportAnnotatedPdfDialog,
+                hasHighlights = document.highlights.isNotEmpty()
             )
         }
 
@@ -275,6 +300,8 @@ fun DesktopReaderScreen(
                     laserPoint = laserPoint,
                     strings = strings,
                     autoCropMargins = autoCropMargins,
+                    isRtlReading = document.isRtlReading,
+                    isSelectionModeActive = isSelectionModeActive,
                     onVisiblePageChange = onPageChange,
                     onZoomChange = onZoomChange,
                     onFitModeChange = onFitModeChange,

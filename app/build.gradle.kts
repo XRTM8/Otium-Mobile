@@ -8,7 +8,7 @@ plugins {
 
 val versionMajor = 3
 val versionMinor = 11
-val versionPatch = 5
+val versionPatch = 6
 val baseVersionCode = (versionMajor * 1_000_000) + (versionMinor * 10_000) + (versionPatch * 100)
 val appVersionName = "$versionMajor.$versionMinor.$versionPatch"
 
@@ -139,6 +139,7 @@ dependencies {
 
     // Network & In-App Updater
     implementation(libs.okhttp)
+    implementation(libs.zxing.android.embedded)
     implementation(libs.kotlinx.coroutines.android)
 
     // Performance & Ahead-of-Time (AOT) Baseline Profile Execution

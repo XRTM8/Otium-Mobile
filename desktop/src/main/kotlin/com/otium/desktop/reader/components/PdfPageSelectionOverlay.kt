@@ -19,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -30,11 +29,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
+import com.otium.desktop.pdf.PdfHighlightGeometry
 import com.otium.desktop.pdf.PdfTextPositionExtractor
 import com.otium.desktop.pdf.PdfWordBox
+import com.otium.shared.core.NormalizedCropRect
 import com.otium.shared.core.OtiumHighlightColor
 import java.awt.Cursor
-import java.util.UUID
 import kotlin.math.max
 import kotlin.math.min
 
@@ -43,6 +43,8 @@ fun PdfPageSelectionOverlay(
     filePath: String,
     pageNumber: Int,
     strings: DesktopStrings,
+    isSelectionModeActive: Boolean = false,
+    cropRect: NormalizedCropRect? = null,
     onAddHighlights: (List<DesktopHighlight>) -> Unit,
     onAddNoteWithText: (Int, String) -> Unit,
     modifier: Modifier = Modifier
@@ -52,11 +54,21 @@ fun PdfPageSelectionOverlay(
     var dragStart by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
     var dragEnd by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
 
-    LaunchedEffect(filePath, pageNumber) {
-        words = PdfTextPositionExtractor.extractWords(filePath, pageNumber)
+    // Only extract word boxes when selection mode is explicitly active so scrolling/zooming stays fast.
+    LaunchedEffect(filePath, pageNumber, isSelectionModeActive) {
+        if (!isSelectionModeActive) {
+            dragStart = null
+            dragEnd = null
+            return@LaunchedEffect
+        }
+        if (words.isEmpty()) {
+            words = PdfTextPositionExtractor.extractWords(filePath, pageNumber)
+        }
     }
 
-    val selectedWords = remember(words, dragStart, dragEnd) {
+    if (!isSelectionModeActive) return
+
+    val selectedWords = remember(words, dragStart, dragEnd, cropRect) {
         val s = dragStart
         val e = dragEnd
         if (s == null || e == null || words.isEmpty()) emptyList()
@@ -64,14 +76,16 @@ fun PdfPageSelectionOverlay(
             val dist = kotlin.math.hypot((e.x - s.x).toDouble(), (e.y - s.y).toDouble())
             if (dist < 0.008) emptyList()
             else {
-                fun nearestIdx(pt: Offset): Int {
+                val (fullSx, fullSy) = PdfHighlightGeometry.displayToFullPoint(s.x, s.y, cropRect)
+                val (fullEx, fullEy) = PdfHighlightGeometry.displayToFullPoint(e.x, e.y, cropRect)
+                fun nearestIdx(px: Float, py: Float): Int {
                     var bestIdx = 0
                     var bestDist = Float.MAX_VALUE
                     words.forEachIndexed { idx, w ->
                         val cx = w.xFraction + w.wFraction * 0.5f
                         val cy = w.yFraction + w.hFraction * 0.5f
-                        val dx = cx - pt.x
-                        val dy = (cy - pt.y) * 2.2f
+                        val dx = cx - px
+                        val dy = (cy - py) * 2.2f
                         val d = dx * dx + dy * dy
                         if (d < bestDist) {
                             bestDist = d
@@ -80,8 +94,8 @@ fun PdfPageSelectionOverlay(
                     }
                     return bestIdx
                 }
-                val i1 = nearestIdx(s)
-                val i2 = nearestIdx(e)
+                val i1 = nearestIdx(fullSx, fullSy)
+                val i2 = nearestIdx(fullEx, fullEy)
                 words.subList(min(i1, i2), max(i1, i2) + 1)
             }
         }
@@ -90,7 +104,7 @@ fun PdfPageSelectionOverlay(
     Box(
         modifier = modifier
             .pointerHoverIcon(PointerIcon(Cursor(Cursor.TEXT_CURSOR)))
-            .pointerInput(filePath, pageNumber) {
+            .pointerInput(filePath, pageNumber, isSelectionModeActive) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         val norm = Offset(
@@ -111,12 +125,20 @@ fun PdfPageSelectionOverlay(
             }
     ) {
         if (selectedWords.isNotEmpty()) {
+            val previewRects = remember(selectedWords, cropRect) {
+                PdfHighlightGeometry.mergeWordsIntoLineHighlights(
+                    words = selectedWords,
+                    pageNumber = pageNumber,
+                    colorHex = "#3B82F6"
+                ).map { PdfHighlightGeometry.mapHighlightToCrop(it, cropRect) }
+            }
+
             Canvas(modifier = Modifier.fillMaxSize()) {
-                selectedWords.forEach { w ->
+                previewRects.forEach { r ->
                     drawRect(
                         color = Color(0x503B82F6),
-                        topLeft = Offset(w.xFraction * size.width, w.yFraction * size.height),
-                        size = Size(w.wFraction * size.width, w.hFraction * size.height)
+                        topLeft = Offset(r.xFraction * size.width, r.yFraction * size.height),
+                        size = Size(r.wFraction * size.width, r.hFraction * size.height)
                     )
                 }
             }
@@ -150,20 +172,13 @@ fun PdfPageSelectionOverlay(
                                 .background(Color(hlColor.badgeArgb))
                                 .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
                                 .clickable {
-                                    val snippet = selectedWords.joinToString(" ") { it.text }.take(180)
-                                    val newHighlights = selectedWords.map { w ->
-                                        DesktopHighlight(
-                                            id = UUID.randomUUID().toString(),
-                                            page = pageNumber,
-                                            xFraction = w.xFraction,
-                                            yFraction = w.yFraction,
-                                            wFraction = w.wFraction,
-                                            hFraction = w.hFraction,
-                                            colorHex = hlColor.hex,
-                                            textSnippet = snippet
-                                        )
-                                    }
-                                    onAddHighlights(newHighlights)
+                                    // Emit ONE merged highlight per visual line (not 1 per word).
+                                    val mergedHighlights = PdfHighlightGeometry.mergeWordsIntoLineHighlights(
+                                        words = selectedWords,
+                                        pageNumber = pageNumber,
+                                        colorHex = hlColor.hex
+                                    )
+                                    onAddHighlights(mergedHighlights)
                                     dragStart = null; dragEnd = null
                                 }
                         )

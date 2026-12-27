@@ -62,6 +62,12 @@ fun ReaderTopBar(
     onJumpForward: () -> Unit = {},
     autoCropMargins: Boolean = false,
     onToggleAutoCrop: () -> Unit = {},
+    isRtlReading: Boolean = false,
+    onToggleReadingDirection: () -> Unit = {},
+    isSelectionModeActive: Boolean = false,
+    onToggleSelectionMode: () -> Unit = {},
+    onExportAnnotatedPdf: () -> Unit = {},
+    hasHighlights: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var layoutMenuOpen by remember { mutableStateOf(false) }
@@ -168,12 +174,39 @@ fun ReaderTopBar(
 
                     ToolbarTipButton(Icons.Rounded.Search, strings.searchAction, active = showSearchBar, onClick = onToggleSearch)
                     ToolbarTipButton(
+                        icon = Icons.Rounded.BorderColor,
+                        tooltip = if (isSelectionModeActive) {
+                            if (strings.isArabic) "إيقاف وضع التحديد والتظليل" else "Exit highlight/select mode"
+                        } else {
+                            if (strings.isArabic) "وضع التحديد والتظليل" else "Highlight & select text"
+                        },
+                        active = isSelectionModeActive,
+                        onClick = onToggleSelectionMode
+                    )
+                    ToolbarTipButton(
                         icon = Icons.Rounded.Crop,
                         tooltip = if (strings.isArabic) "قص الهوامش التلقائي" else "Auto-crop margins",
                         active = autoCropMargins,
                         onClick = onToggleAutoCrop
                     )
+                    ToolbarTipButton(
+                        icon = Icons.Rounded.SwapHoriz,
+                        tooltip = if (isRtlReading) {
+                            if (strings.isArabic) "اتجاه القراءة: من اليمين لليسار (RTL)" else "Reading direction: RTL"
+                        } else {
+                            if (strings.isArabic) "اتجاه القراءة: من اليسار لليمين (LTR)" else "Reading direction: LTR"
+                        },
+                        active = isRtlReading,
+                        onClick = onToggleReadingDirection
+                    )
                     ToolbarTipButton(Icons.Rounded.ContentCopy, strings.copyPageText, onClick = onOpenPageText)
+                    if (hasHighlights) {
+                        ToolbarTipButton(
+                            icon = Icons.Rounded.SaveAs,
+                            tooltip = if (strings.isArabic) "تصدير PDF بالهايلايت المدمج" else "Export PDF with embedded highlights",
+                            onClick = onExportAnnotatedPdf
+                        )
+                    }
                     ToolbarTipButton(
                         icon = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         tooltip = if (isBookmarked) strings.removeBookmark else strings.addBookmark,

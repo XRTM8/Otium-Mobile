@@ -34,7 +34,8 @@ sealed interface PdfOpenStatus {
     data object Failed : PdfOpenStatus
 }
 
-object DesktopPdfRenderer {
+object DesktopPdfRenderer : DesktopPdfBackend {
+    override val name: String = "PDFBox"
 
     private val poolMutex = Mutex()
     private val cacheMutex = Mutex()
@@ -135,7 +136,7 @@ object DesktopPdfRenderer {
         }
     }
 
-    suspend fun probeDocument(filePath: String, password: String? = null): PdfOpenStatus = withContext(Dispatchers.IO) {
+    override suspend fun probeDocument(filePath: String, password: String?): PdfOpenStatus = withContext(Dispatchers.IO) {
         docMutex(filePath).withLock {
             poolMutex.withLock {
                 docPool[filePath]?.let { return@withContext PdfOpenStatus.Ready(it.doc.numberOfPages) }
@@ -156,7 +157,7 @@ object DesktopPdfRenderer {
         }
     }
 
-    suspend fun evictDocument(filePath: String) = withContext(Dispatchers.IO) {
+    override suspend fun evictDocument(filePath: String): Unit = withContext(Dispatchers.IO) {
         docMutex(filePath).withLock {
             poolMutex.withLock {
                 docPool.remove(filePath)?.let { runCatching { it.doc.close() } }
@@ -192,13 +193,13 @@ object DesktopPdfRenderer {
         }
     }
 
-    suspend fun getPageCount(filePath: String): Int = withContext(Dispatchers.IO) {
+    override suspend fun getPageCount(filePath: String): Int = withContext(Dispatchers.IO) {
         docMutex(filePath).withLock {
             obtainEntry(filePath)?.doc?.numberOfPages ?: 0
         }
     }
 
-    suspend fun getPageAspectRatio(filePath: String, pageIndexZeroBased: Int): Float = withContext(Dispatchers.IO) {
+    override suspend fun getPageAspectRatio(filePath: String, pageIndexZeroBased: Int): Float = withContext(Dispatchers.IO) {
         val key = "$filePath#$pageIndexZeroBased"
         aspectRatioCache[key]?.let { return@withContext it }
         docMutex(filePath).withLock {
@@ -219,10 +220,10 @@ object DesktopPdfRenderer {
     suspend fun renderThumbnail(filePath: String, dpi: Float = 52f): ImageBitmap? =
         renderThumbnailForPage(filePath, 0, dpi)
 
-    suspend fun renderThumbnailForPage(
+    override suspend fun renderThumbnailForPage(
         filePath: String,
         pageIndexZeroBased: Int,
-        dpi: Float = 40f
+        dpi: Float
     ): ImageBitmap? = withContext(Dispatchers.IO) {
         val key = "$filePath#thumb#$pageIndexZeroBased@${dpi.toInt()}"
         cacheMutex.withLock { thumbCache[key] }?.let { return@withContext it }
@@ -317,25 +318,29 @@ object DesktopPdfRenderer {
         }
     }
 
-    suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float = 150f): ImageBitmap? =
+    override suspend fun renderPage(filePath: String, pageIndexZeroBased: Int, dpi: Float): ImageBitmap? =
         withContext(Dispatchers.IO) {
             val bucket = bucketDpi(dpi)
             val key = "$filePath#$pageIndexZeroBased@$bucket"
             cacheMutex.withLock { pageCache[key] }?.let { return@withContext it }
             docMutex(filePath).withLock {
                 cacheMutex.withLock { pageCache[key] }?.let { return@withLock it }
-                runCatching {
+                try {
                     val entry = obtainEntry(filePath) ?: return@withLock null
                     if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock null
                     val buffered = entry.renderer.renderImageWithDPI(pageIndexZeroBased, bucket.toFloat(), ImageType.RGB)
+                    if (buffered.width <= 0 || buffered.height <= 0) return@withLock null
                     buffered.toComposeImageBitmap().also { bmp ->
                         cacheMutex.withLock { putPageCache(key, bmp) }
                     }
-                }.getOrNull()
+                } catch (t: Throwable) {
+                    System.err.println("DesktopPdfRenderer.renderPage failed for $filePath page=$pageIndexZeroBased dpi=$bucket: ${t.message}")
+                    null
+                }
             }
         }
 
-    suspend fun renderRegion(
+    override suspend fun renderRegion(
         filePath: String,
         pageIndexZeroBased: Int,
         normLeft: Float,
@@ -354,7 +359,7 @@ object DesktopPdfRenderer {
 
         docMutex(filePath).withLock {
             cacheMutex.withLock { tileCache[key] }?.let { return@withLock it }
-            runCatching {
+            try {
                 val entry = obtainEntry(filePath) ?: return@withLock null
                 if (pageIndexZeroBased !in 0 until entry.doc.numberOfPages) return@withLock null
                 val page = entry.doc.getPage(pageIndexZeroBased)
@@ -364,32 +369,40 @@ object DesktopPdfRenderer {
                 val pageH = if (rot == 90 || rot == 270) box.width else box.height
                 if (pageW <= 0f || pageH <= 0f) return@withLock null
 
-                val regionW = (pageW * (ri - l)).coerceAtLeast(1f)
-                val regionH = (pageH * (b - t)).coerceAtLeast(1f)
-                val rawScale = outW / regionW
-                val maxScaleForHeight = 2560f / regionH
-                val scale = minOf(rawScale, maxScaleForHeight)
-                val finalW = (regionW * scale).toInt().coerceIn(256, 2560)
-                val finalH = (regionH * scale).toInt().coerceIn(256, 2560)
-                val image = BufferedImage(finalW, finalH, BufferedImage.TYPE_INT_RGB)
-                val g = image.createGraphics()
+                // Render with PDFBox's rock-solid renderImageWithDPI and crop via getSubimage
+                // instead of manual Graphics2D translate/clipRect + renderPageToGraphics, which can
+                // produce blank white regions on zoomed/translated/rotated pages.
+                val regionFracW = (ri - l).coerceIn(0.05f, 1f)
+                val desiredFullWidthPx = (outW / regionFracW).coerceIn(512f, 3200f)
+                val renderDpi = ((desiredFullWidthPx / pageW) * 72f).coerceIn(72f, 300f)
+                val fullImage = entry.renderer.renderImageWithDPI(pageIndexZeroBased, renderDpi, ImageType.RGB)
+                val imgW = fullImage.width
+                val imgH = fullImage.height
+                if (imgW <= 0 || imgH <= 0) return@withLock null
+
+                val cropX = (l * imgW).toInt().coerceIn(0, (imgW - 1).coerceAtLeast(0))
+                val cropY = (t * imgH).toInt().coerceIn(0, (imgH - 1).coerceAtLeast(0))
+                val cropW = ((ri - l) * imgW).toInt().coerceIn(1, imgW - cropX)
+                val cropH = ((b - t) * imgH).toInt().coerceIn(1, imgH - cropY)
+                val sub = fullImage.getSubimage(cropX, cropY, cropW, cropH)
+                val croppedCopy = BufferedImage(sub.width, sub.height, BufferedImage.TYPE_INT_RGB)
+                val g = croppedCopy.createGraphics()
                 try {
-                    g.color = java.awt.Color.WHITE
-                    g.fillRect(0, 0, finalW, finalH)
-                    g.clipRect(0, 0, finalW, finalH)
-                    g.translate((-l * pageW * scale).toDouble(), (-t * pageH * scale).toDouble())
-                    entry.renderer.renderPageToGraphics(pageIndexZeroBased, g, scale)
+                    g.drawImage(sub, 0, 0, null)
                 } finally {
                     g.dispose()
                 }
-                image.toComposeImageBitmap().also { bmp ->
+                croppedCopy.toComposeImageBitmap().also { bmp ->
                     cacheMutex.withLock { putTileCache(key, bmp) }
                 }
-            }.getOrNull()
+            } catch (t: Throwable) {
+                System.err.println("DesktopPdfRenderer.renderRegion failed for $filePath page=$pageIndexZeroBased: ${t.message}")
+                null
+            }
         }
     }
 
-    suspend fun detectPageCrop(filePath: String, pageIndexZeroBased: Int): NormalizedCropRect =
+    override suspend fun detectPageCrop(filePath: String, pageIndexZeroBased: Int): NormalizedCropRect =
         withContext(Dispatchers.IO) {
             docMutex(filePath).withLock {
                 runCatching {

@@ -2,6 +2,7 @@ package com.otium.desktop.model
 
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumThemeMode
+import kotlinx.serialization.Serializable
 
 enum class DesktopNavTab {
     LIBRARY,
@@ -44,12 +45,14 @@ enum class ZoomFitMode {
     CUSTOM
 }
 
+@Serializable
 data class DesktopPageNote(
     val id: String,
     val page: Int,
     val text: String
 )
 
+@Serializable
 data class DesktopHighlight(
     val id: String,
     val page: Int,
@@ -61,6 +64,7 @@ data class DesktopHighlight(
     val textSnippet: String = ""
 )
 
+@Serializable
 data class DesktopDocument(
     val id: String,
     val filePath: String,
@@ -70,7 +74,10 @@ data class DesktopDocument(
     val lastOpenedEpochMs: Long = System.currentTimeMillis(),
     val bookmarks: List<Int> = emptyList(),
     val notes: List<DesktopPageNote> = emptyList(),
-    val highlights: List<DesktopHighlight> = emptyList()
+    val highlights: List<DesktopHighlight> = emptyList(),
+    val folder: String = "",
+    val isFavorite: Boolean = false,
+    val isRtlReading: Boolean = false
 ) {
     val progressFraction: Float
         get() = if (totalPages > 0) (lastPage.toFloat() / totalPages.toFloat()).coerceIn(0f, 1f) else 0f
@@ -79,6 +86,7 @@ data class DesktopDocument(
         get() = totalPages > 0 && lastPage >= totalPages
 }
 
+@Serializable
 data class DesktopPreferences(
     val themeMode: OtiumThemeMode = OtiumThemeMode.AMOLED,
     val languageMode: OtiumLanguageMode = OtiumLanguageMode.ARABIC,

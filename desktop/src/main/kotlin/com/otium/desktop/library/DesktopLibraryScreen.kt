@@ -46,6 +46,7 @@ fun DesktopLibraryScreen(
     onRenameDocument: (DesktopDocument, String) -> Unit,
     onDeleteDocument: (DesktopDocument) -> Unit,
     onRelinkDocument: (DesktopDocument) -> Unit = {},
+    onToggleFavorite: (DesktopDocument) -> Unit = {},
     onSearchLibraryFts: (suspend (String) -> List<DesktopFtsHit>)? = null,
     onOpenDocumentAtPage: (DesktopDocument, Int) -> Unit = { doc, _ -> onOpenDocument(doc) },
     modifier: Modifier = Modifier
@@ -190,7 +191,15 @@ fun DesktopLibraryScreen(
                                 modifier = Modifier.fillMaxSize().padding(end = 10.dp)
                             ) {
                                 items(listDocs, key = { it.id }) { doc ->
-                                    DocumentGridCard(document = doc, strings = strings, onOpen = onOpenDocument, onRename = { renamingDoc = it }, onDelete = onDeleteDocument, onRelink = onRelinkDocument)
+                                    DocumentGridCard(
+                                        document = doc,
+                                        strings = strings,
+                                        onOpen = onOpenDocument,
+                                        onRename = { renamingDoc = it },
+                                        onDelete = onDeleteDocument,
+                                        onRelink = onRelinkDocument,
+                                        onToggleFavorite = onToggleFavorite
+                                    )
                                 }
                             }
                             VerticalScrollbar(adapter = rememberScrollbarAdapter(gridState), modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight())

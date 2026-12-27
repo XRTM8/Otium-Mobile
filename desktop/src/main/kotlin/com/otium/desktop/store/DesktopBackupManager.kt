@@ -1,6 +1,5 @@
 package com.otium.desktop.store
 
-import com.google.gson.GsonBuilder
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopPageNote
@@ -9,8 +8,11 @@ import com.otium.shared.core.ExportableNote
 import com.otium.shared.core.SharedAnnotationsMarkdownExporter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import java.io.File
 
+@Serializable
 data class OtiumBackupDocument(
     val title: String,
     val lastPage: Int,
@@ -21,6 +23,7 @@ data class OtiumBackupDocument(
     val filePath: String = ""
 )
 
+@Serializable
 data class OtiumBackupPayload(
     val formatVersion: Int = 1,
     val exportedAtEpochMs: Long = System.currentTimeMillis(),
@@ -28,7 +31,12 @@ data class OtiumBackupPayload(
 )
 
 object DesktopBackupManager {
-    private val gson = GsonBuilder().setPrettyPrinting().create()
+    private val json = Json {
+        prettyPrint = true
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        encodeDefaults = true
+    }
 
     suspend fun exportToFile(targetFile: File, documents: List<DesktopDocument>): Boolean = withContext(Dispatchers.IO) {
         runCatching {
@@ -45,7 +53,7 @@ object DesktopBackupManager {
                     )
                 }
             )
-            targetFile.writeText(gson.toJson(payload))
+            targetFile.writeText(json.encodeToString(payload))
             true
         }.getOrDefault(false)
     }
@@ -56,25 +64,22 @@ object DesktopBackupManager {
     ): List<DesktopDocument>? = withContext(Dispatchers.IO) {
         if (!sourceFile.exists()) return@withContext null
         runCatching {
-            val payload = gson.fromJson(sourceFile.readText(), OtiumBackupPayload::class.java)
-                ?: return@withContext null
-            val byId = payload.documents.filter { !it.id.isNullOrBlank() }.associateBy { it.id }
+            val payload = json.decodeFromString<OtiumBackupPayload>(sourceFile.readText())
+            val byId = payload.documents.filter { it.id.isNotBlank() }.associateBy { it.id }
             val byTitle = payload.documents.groupBy { it.title.lowercase() }
             val matchedKeys = mutableSetOf<OtiumBackupDocument>()
-            @Suppress("USELESS_ELVIS")
             val mergedExisting = existing.map { doc ->
                 val backup = byId[doc.id] ?: byTitle[doc.title.lowercase()]?.firstOrNull() ?: return@map doc
                 matchedKeys.add(backup)
                 doc.copy(
                     lastPage = backup.lastPage.coerceIn(1, doc.totalPages.coerceAtLeast(1)),
-                    bookmarks = ((doc.bookmarks ?: emptyList()) + (backup.bookmarks ?: emptyList())).distinct().sorted(),
-                    notes = ((doc.notes ?: emptyList()) + (backup.notes ?: emptyList())).distinctBy { it.id },
-                    highlights = ((doc.highlights ?: emptyList()) + (backup.highlights ?: emptyList())).distinctBy { it.id }
+                    bookmarks = (doc.bookmarks + backup.bookmarks).distinct().sorted(),
+                    notes = (doc.notes + backup.notes).distinctBy { it.id },
+                    highlights = (doc.highlights + backup.highlights).distinctBy { it.id }
                 )
             }
-            @Suppress("USELESS_ELVIS")
             val restoredNew = payload.documents
-                .filter { it !in matchedKeys && !it.filePath.isNullOrBlank() && File(it.filePath).exists() }
+                .filter { it !in matchedKeys && it.filePath.isNotBlank() && File(it.filePath).exists() }
                 .map { b ->
                     DesktopDocument(
                         id = b.id.ifBlank { java.util.UUID.randomUUID().toString() },
@@ -82,9 +87,9 @@ object DesktopBackupManager {
                         filePath = b.filePath,
                         lastPage = b.lastPage.coerceAtLeast(1),
                         totalPages = b.lastPage.coerceAtLeast(1),
-                        bookmarks = b.bookmarks ?: emptyList(),
-                        notes = b.notes ?: emptyList(),
-                        highlights = b.highlights ?: emptyList()
+                        bookmarks = b.bookmarks,
+                        notes = b.notes,
+                        highlights = b.highlights
                     )
                 }
             mergedExisting + restoredNew
