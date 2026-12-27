@@ -20,7 +20,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
-import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.DesktopPdfBackendRegistry
 
 /**
  * Sioyek-inspired floating Page Peek / Portal preview card.
@@ -43,7 +43,7 @@ fun PdfPagePeekCard(
     var bitmap by remember(filePath, pageIndex) { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(filePath, pageIndex) {
-        bitmap = DesktopPdfRenderer.renderPage(filePath, pageIndex, dpi = 120f)
+        bitmap = DesktopPdfBackendRegistry.activeBackend.renderPage(filePath, pageIndex, dpi = 120f)
     }
 
     Surface(

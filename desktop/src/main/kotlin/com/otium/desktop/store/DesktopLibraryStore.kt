@@ -1,7 +1,7 @@
 package com.otium.desktop.store
 
 import com.otium.desktop.model.*
-import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.DesktopPdfBackendRegistry
 import com.otium.desktop.pdf.PdfOpenStatus
 import com.otium.shared.theme.OtiumLanguageMode
 import com.otium.shared.theme.OtiumThemeMode
@@ -186,7 +186,7 @@ class DesktopLibraryStore {
     ): PdfImportResult {
         if (!file.exists() || !file.name.endsWith(".pdf", ignoreCase = true)) return PdfImportResult.Failed
         val canonical = file.canonicalPath
-        val status = DesktopPdfRenderer.probeDocument(canonical, password)
+        val status = DesktopPdfBackendRegistry.activeBackend.probeDocument(canonical, password)
         if (status is PdfOpenStatus.PasswordRequired) return PdfImportResult.PasswordRequired(file)
         if (status !is PdfOpenStatus.Ready || status.pageCount <= 0) return PdfImportResult.Failed
 

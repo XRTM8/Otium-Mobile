@@ -34,7 +34,7 @@ import com.otium.desktop.beam.DesktopBeamHost
 import com.otium.desktop.i18n.stringsFor
 import com.otium.desktop.library.DesktopLibraryScreen
 import com.otium.desktop.model.*
-import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.DesktopPdfBackendRegistry
 import com.otium.desktop.pdf.DesktopPrintHelper
 import com.otium.desktop.pdf.PdfOpenStatus
 import com.otium.desktop.reader.DesktopReaderScreen
@@ -141,7 +141,7 @@ fun main(args: Array<String>) = application {
                 val restoredActiveId = loadedPrefs.activeDocId?.takeIf { it in restoredOpen } ?: restoredOpen.last()
                 activeDocId = restoredActiveId
                 loadedDocs.find { it.id == restoredActiveId }?.let { active ->
-                    if (DesktopPdfRenderer.probeDocument(active.filePath) == PdfOpenStatus.PasswordRequired) {
+                    if (DesktopPdfBackendRegistry.activeBackend.probeDocument(active.filePath) == PdfOpenStatus.PasswordRequired) {
                         passwordPromptFile = File(active.filePath)
                     }
                 }
@@ -189,7 +189,7 @@ fun main(args: Array<String>) = application {
 
     fun openDocumentInTab(doc: DesktopDocument) {
         scope.launch {
-            when (DesktopPdfRenderer.probeDocument(doc.filePath)) {
+            when (DesktopPdfBackendRegistry.activeBackend.probeDocument(doc.filePath)) {
                 PdfOpenStatus.PasswordRequired -> {
                     passwordPromptFile = File(doc.filePath)
                     return@launch
@@ -212,7 +212,7 @@ fun main(args: Array<String>) = application {
     fun closeDocumentTab(doc: DesktopDocument) {
         val remaining = openDocIds - doc.id
         openDocIds = remaining
-        scope.launch { DesktopPdfRenderer.evictDocument(doc.filePath) }
+        scope.launch { DesktopPdfBackendRegistry.activeBackend.evictDocument(doc.filePath) }
         if (activeDocId == doc.id) {
             activeDocId = remaining.lastOrNull()
             if (activeDocId == null) activeTab = DesktopNavTab.LIBRARY
@@ -222,7 +222,7 @@ fun main(args: Array<String>) = application {
 
     fun closeOtherTabs(keep: DesktopDocument) {
         openDocIds.filter { it != keep.id }.forEach { id ->
-            documents.find { it.id == id }?.let { d -> scope.launch { DesktopPdfRenderer.evictDocument(d.filePath) } }
+            documents.find { it.id == id }?.let { d -> scope.launch { DesktopPdfBackendRegistry.activeBackend.evictDocument(d.filePath) } }
         }
         openDocIds = listOf(keep.id)
         activeDocId = keep.id
@@ -230,7 +230,7 @@ fun main(args: Array<String>) = application {
     }
 
     fun closeAllTabs() {
-        openDocuments.forEach { d -> scope.launch { DesktopPdfRenderer.evictDocument(d.filePath) } }
+        openDocuments.forEach { d -> scope.launch { DesktopPdfBackendRegistry.activeBackend.evictDocument(d.filePath) } }
         openDocIds = emptyList()
         activeDocId = null
         activeTab = DesktopNavTab.LIBRARY
@@ -675,7 +675,7 @@ fun main(args: Array<String>) = application {
                                                 val chosen = dialog.file
                                                 if (dir != null && chosen != null) {
                                                     val targetFile = File(dir, chosen)
-                                                    when (val st = DesktopPdfRenderer.probeDocument(targetFile.canonicalPath)) {
+                                                    when (val st = DesktopPdfBackendRegistry.activeBackend.probeDocument(targetFile.canonicalPath)) {
                                                         is PdfOpenStatus.Ready -> {
                                                             val nextDocs = documents.map {
                                                                 if (it.id == doc.id) it.copy(filePath = targetFile.canonicalPath, totalPages = st.pageCount.coerceAtLeast(1)) else it

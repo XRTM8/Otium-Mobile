@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.DesktopPageNote
+import com.otium.desktop.pdf.DesktopPdfBackendRegistry
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import com.otium.desktop.pdf.PdfTocItem
 import com.otium.shared.core.OtiumHighlightColor
@@ -88,7 +89,7 @@ fun PdfInspectorSidebar(
                         val pageNum = index + 1
                         val selected = pageNum == currentPage
                         var thumb by remember(filePath, index) { mutableStateOf<ImageBitmap?>(null) }
-                        LaunchedEffect(filePath, index) { thumb = DesktopPdfRenderer.renderThumbnailForPage(filePath, index) }
+                        LaunchedEffect(filePath, index) { thumb = DesktopPdfBackendRegistry.activeBackend.renderThumbnailForPage(filePath, index, 40f) }
                         Surface(
                             shape = RoundedCornerShape(10.dp),
                             color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,

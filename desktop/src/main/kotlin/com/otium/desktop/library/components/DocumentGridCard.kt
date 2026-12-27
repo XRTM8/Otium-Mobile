@@ -24,7 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
-import com.otium.desktop.pdf.DesktopPdfRenderer
+import com.otium.desktop.pdf.DesktopPdfBackendRegistry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.awt.Desktop
@@ -51,7 +51,7 @@ fun DocumentGridCard(
     val bgColor by animateColorAsState(if (hovered) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow)
 
     LaunchedEffect(document.filePath) {
-        thumbnail = DesktopPdfRenderer.renderThumbnail(document.filePath)
+        thumbnail = DesktopPdfBackendRegistry.activeBackend.renderThumbnailForPage(document.filePath, 0, 52f)
     }
 
     Surface(
