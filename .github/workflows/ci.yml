@@ -35,6 +35,18 @@ jobs:
           cargo build --release -p otium-bridge
           New-Item -ItemType Directory -Force -Path desktop\src\main\resources\win32-x86-64 | Out-Null
           Copy-Item target\release\otium_bridge.dll desktop\src\main\resources\win32-x86-64\otium_bridge.dll -Force
+      - name: Bundle native pdfium.dll (Windows x64)
+        shell: pwsh
+        run: |
+          $tmpDir = Join-Path $env:RUNNER_TEMP "pdfium"
+          New-Item -ItemType Directory -Force -Path $tmpDir | Out-Null
+          $tgz = Join-Path $tmpDir "pdfium-win-x64.tgz"
+          Invoke-WebRequest -Uri "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium/8230/pdfium-win-x64.tgz" -OutFile $tgz -UseBasicParsing
+          tar -xzf $tgz -C $tmpDir
+          $dll = Get-ChildItem -Path $tmpDir -Recurse -Filter "pdfium.dll" | Select-Object -First 1
+          if (-not $dll) { throw "pdfium.dll not found in archive" }
+          New-Item -ItemType Directory -Force -Path desktop\src\main\resources\win32-x86-64 | Out-Null
+          Copy-Item $dll.FullName desktop\src\main\resources\win32-x86-64\pdfium.dll -Force
       - name: Run desktop unit tests
         run: .\gradlew.bat :desktop:test --no-daemon
 
