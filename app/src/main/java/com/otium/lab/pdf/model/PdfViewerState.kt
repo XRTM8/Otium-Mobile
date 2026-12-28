@@ -657,9 +657,7 @@ fun rememberPdfViewerState(
         val callbacks = object : android.content.ComponentCallbacks2 {
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onTrimMemory(level: Int) {
-                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
-                    level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
-                ) {
+                if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
                     val keepIdx = (listState.firstVisibleItemIndex).coerceAtLeast(0)
                     renderer.trimMemory(keepPageIndex = keepIdx)
                     com.otium.lab.library.util.PdfThumbnailLoader.trimMemory()

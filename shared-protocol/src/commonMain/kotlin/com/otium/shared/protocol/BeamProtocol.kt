@@ -2,6 +2,31 @@ package com.otium.shared.protocol
 
 const val BEAM_PROTOCOL_VERSION = 1
 
+/**
+ * Compatibility result for a Beam handshake between two Otium devices.
+ */
+enum class BeamCompatibility {
+    COMPATIBLE,
+    PEER_OUTDATED,
+    LOCAL_OUTDATED
+}
+
+object BeamProtocolCompatibility {
+    fun check(
+        remoteVersion: Int,
+        localVersion: Int = BEAM_PROTOCOL_VERSION
+    ): BeamCompatibility = when {
+        remoteVersion == localVersion -> BeamCompatibility.COMPATIBLE
+        remoteVersion < localVersion -> BeamCompatibility.PEER_OUTDATED
+        else -> BeamCompatibility.LOCAL_OUTDATED
+    }
+
+    fun isCompatible(
+        remoteVersion: Int,
+        localVersion: Int = BEAM_PROTOCOL_VERSION
+    ): Boolean = check(remoteVersion, localVersion) == BeamCompatibility.COMPATIBLE
+}
+
 data class BeamPoint(val x: Float, val y: Float)
 
 sealed interface BeamMessage {

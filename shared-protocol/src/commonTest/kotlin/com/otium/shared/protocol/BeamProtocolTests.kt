@@ -95,4 +95,16 @@ class BeamProtocolTests {
         assertNull(BeamCodec.decode(deep))
         assertNull(BeamCodec.decode("""{"type":"hello","deviceName":"\u+001","protocolVersion":1}"""))
     }
+
+    @Test
+    fun protocolCompatibilityDetectsMatchingOlderAndNewerPeers() {
+        assertEquals(BeamCompatibility.COMPATIBLE, BeamProtocolCompatibility.check(BEAM_PROTOCOL_VERSION))
+        assertTrue(BeamProtocolCompatibility.isCompatible(BEAM_PROTOCOL_VERSION))
+
+        assertEquals(BeamCompatibility.PEER_OUTDATED, BeamProtocolCompatibility.check(localVersion = 2, remoteVersion = 1))
+        assertFalse(BeamProtocolCompatibility.isCompatible(localVersion = 2, remoteVersion = 1))
+
+        assertEquals(BeamCompatibility.LOCAL_OUTDATED, BeamProtocolCompatibility.check(localVersion = 1, remoteVersion = 2))
+        assertFalse(BeamProtocolCompatibility.isCompatible(localVersion = 1, remoteVersion = 2))
+    }
 }
