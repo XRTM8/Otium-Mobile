@@ -72,10 +72,9 @@ class PdfTextCacheStore(context: Context) {
             )
             runCatching {
                 val normText = SharedArabicSearchMatcher.normalizeArabicText(text)
-                db.delete(
-                    OtiumDbHelper.TABLE_PAGE_TEXT_FTS,
-                    "${OtiumDbHelper.COL_FTS_URI} = ? AND ${OtiumDbHelper.COL_FTS_PAGE} = ?",
-                    arrayOf(uriStr, pageIndex.toString())
+                db.execSQL(
+                    "DELETE FROM ${OtiumDbHelper.TABLE_PAGE_TEXT_FTS} WHERE ${OtiumDbHelper.COL_FTS_URI} = ? AND CAST(${OtiumDbHelper.COL_FTS_PAGE} AS INTEGER) = ?",
+                    arrayOf<Any>(uriStr, pageIndex)
                 )
                 val ftsValues = ContentValues().apply {
                     put(OtiumDbHelper.COL_FTS_URI, uriStr)
