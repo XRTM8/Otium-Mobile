@@ -6,8 +6,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -129,17 +133,29 @@ fun DesktopReaderScreen(
         else (if (strings.isArabic) "تعذر تصدير ملف PDF بالتظليلات" else "Failed to export annotated PDF")
     }
 
+    val readerFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(showSearchBar, showJumpDialog, showPageTextDialog, showNoteDialog) {
+        if (!showSearchBar && !showJumpDialog && !showPageTextDialog && !showNoteDialog) {
+            runCatching { readerFocusRequester.requestFocus() }
+        }
+    }
+
     Column(
-        modifier = modifier.fillMaxSize().onPreviewKeyEvent { event ->
-            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
-                when {
+        modifier = modifier.fillMaxSize().focusRequester(readerFocusRequester).focusable().onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when {
+                event.isCtrlPressed && (event.key == Key.Zero || event.key == Key.NumPad0) -> {
+                    onFitModeChange(ZoomFitMode.FIT_WIDTH); true
+                }
+                event.key == Key.Escape -> when {
                     showJumpDialog || showPageTextDialog || showNoteDialog -> false
                     showSearchBar -> { onShowSearchBar(false); true }
                     peekPage != null -> { peekPage = null; true }
                     isSelectionModeActive -> { isSelectionModeActive = false; true }
                     else -> false
                 }
-            } else false
+                else -> false
+            }
         }
     ) {
         if (!isFocusMode) {

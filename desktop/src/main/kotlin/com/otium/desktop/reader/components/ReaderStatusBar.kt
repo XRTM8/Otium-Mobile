@@ -18,6 +18,7 @@ import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.model.ZoomFitMode
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReaderStatusBar(
     document: DesktopDocument,
@@ -48,15 +49,21 @@ fun ReaderStatusBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = "${strings.pageOf(document.lastPage, document.totalPages)}  •  \u2066$pct%\u2069",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onJumpDialog)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                        tooltip = { PlainTooltip { Text("${strings.jumpToPage} (\u2066Ctrl+G\u2069)", style = MaterialTheme.typography.labelSmall) } },
+                        state = rememberTooltipState()
+                    ) {
+                        Text(
+                            text = "${strings.pageOf(document.lastPage, document.totalPages)}  •  \u2066$pct%\u2069",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onJumpDialog)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
                     LinearProgressIndicator(
                         progress = { document.progressFraction },
                         modifier = Modifier.width(120.dp).height(4.dp).clip(RoundedCornerShape(2.dp)),
@@ -91,32 +98,50 @@ fun ReaderStatusBar(
 
                     VerticalDivider(modifier = Modifier.height(16.dp).padding(horizontal = 4.dp))
 
-                    IconButton(
-                        onClick = onZoomOut,
-                        enabled = zoomScale > 0.5f,
-                        modifier = Modifier.size(24.dp)
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                        tooltip = { PlainTooltip { Text("${strings.zoomOut} (\u2066Ctrl+-\u2069)", style = MaterialTheme.typography.labelSmall) } },
+                        state = rememberTooltipState()
                     ) {
-                        Icon(Icons.Rounded.ZoomOut, contentDescription = strings.zoomOut, modifier = Modifier.size(15.dp))
+                        IconButton(
+                            onClick = onZoomOut,
+                            enabled = zoomScale > 0.5f,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(Icons.Rounded.ZoomOut, contentDescription = strings.zoomOut, modifier = Modifier.size(15.dp))
+                        }
                     }
-                    Text(
-                        text = when (zoomFitMode) {
-                            ZoomFitMode.CUSTOM -> "\u2066${(zoomScale * 100).toInt()}%\u2069"
-                            ZoomFitMode.FIT_WIDTH -> strings.fitWidth
-                            ZoomFitMode.FIT_PAGE -> strings.fitPage
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable(onClick = onResetZoom)
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                    IconButton(
-                        onClick = onZoomIn,
-                        enabled = zoomScale < 2.5f,
-                        modifier = Modifier.size(24.dp)
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                        tooltip = { PlainTooltip { Text("${strings.resetZoom} (\u2066Ctrl+0\u2069)", style = MaterialTheme.typography.labelSmall) } },
+                        state = rememberTooltipState()
                     ) {
-                        Icon(Icons.Rounded.ZoomIn, contentDescription = strings.zoomIn, modifier = Modifier.size(15.dp))
+                        Text(
+                            text = when (zoomFitMode) {
+                                ZoomFitMode.CUSTOM -> "\u2066${(zoomScale * 100).toInt()}%\u2069"
+                                ZoomFitMode.FIT_WIDTH -> strings.fitWidth
+                                ZoomFitMode.FIT_PAGE -> strings.fitPage
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(onClick = onResetZoom)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
+                    }
+                    TooltipBox(
+                        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+                        tooltip = { PlainTooltip { Text("${strings.zoomIn} (\u2066Ctrl++\u2069)", style = MaterialTheme.typography.labelSmall) } },
+                        state = rememberTooltipState()
+                    ) {
+                        IconButton(
+                            onClick = onZoomIn,
+                            enabled = zoomScale < 2.5f,
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(Icons.Rounded.ZoomIn, contentDescription = strings.zoomIn, modifier = Modifier.size(15.dp))
+                        }
                     }
                 }
             }

@@ -21,7 +21,8 @@ internal object DesktopKeyboardShortcuts {
         onToggleSearch: () -> Unit,
         onCloseTab: () -> Unit,
         onZoomIn: () -> Unit,
-        onZoomOut: () -> Unit
+        onZoomOut: () -> Unit,
+        onResetZoom: () -> Unit = {}
     ): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         return when {
@@ -35,6 +36,7 @@ internal object DesktopKeyboardShortcuts {
             isReaderActive && event.isCtrlPressed && event.key == Key.W -> { onCloseTab(); true }
             isReaderActive && event.isCtrlPressed && (event.key == Key.Equals || event.key == Key.NumPadAdd) -> { onZoomIn(); true }
             isReaderActive && event.isCtrlPressed && (event.key == Key.Minus || event.key == Key.NumPadSubtract) -> { onZoomOut(); true }
+            isReaderActive && event.isCtrlPressed && (event.key == Key.Zero || event.key == Key.NumPad0) -> { onResetZoom(); true }
             else -> false
         }
     }

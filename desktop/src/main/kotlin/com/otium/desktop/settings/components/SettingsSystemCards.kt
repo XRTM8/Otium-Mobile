@@ -28,6 +28,7 @@ internal fun ShortcutsAndAboutCard(strings: DesktopStrings) {
         "Ctrl+P" to "طباعة المستند",
         "Ctrl+W" to "إغلاق التبويب",
         "Ctrl +/-" to "تكبير / تصغير",
+        "Ctrl+0" to "إعادة ضبط الحجم",
         "F11" to "وضع التركيز / ملء الشاشة"
     ) else listOf(
         "Ctrl+O" to "Open PDF",
@@ -37,6 +38,7 @@ internal fun ShortcutsAndAboutCard(strings: DesktopStrings) {
         "Ctrl+P" to "Print document",
         "Ctrl+W" to "Close tab",
         "Ctrl +/-" to "Zoom in / out",
+        "Ctrl+0" to "Reset zoom",
         "F11" to "Focus / Fullscreen"
     )
     Surface(

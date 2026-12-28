@@ -106,4 +106,12 @@ To guarantee seamless in-place EXE upgrades **without manual uninstall/reinstall
    - Output path: `desktop/build/compose/binaries/main/exe/Otium Desktop-<version>.exe`
 
 ---
+
+## Search Engine Benchmark Note
+
+- **Corpus:** 500 synthetic Arabic pages with diacritics & tatweel (3,000 multi-word stemmed matches for `"الكتاب المفيد"`, measured in `GoldenPdfFixturesTest`).
+- **Results:** Rust `otium-bridge` via JNA: **25.36 ms** (`cargo test --workspace`: 10/10 passed in 0.00s) vs pure Kotlin `SharedArabicSearchMatcher`: **34.36 ms** (~1.35× faster in Rust despite FFI overhead, with exact match parity: 3,000 == 3,000).
+- **Decision:** **Keep Rust (`otium-core` / `otium-bridge`)** for peak native throughput and bounded-Levenshtein OCR fuzzy search, while retaining pure KMP `SharedArabicSearchMatcher` for FTS normalization and zero-dependency fallback when native libs are unavailable.
+
+---
 *Enforced across all future commits, pull requests, and automated agents.*

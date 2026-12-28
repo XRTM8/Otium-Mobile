@@ -65,7 +65,7 @@ internal object PdfSelectionGestureHandlers {
             val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
                 while (true) {
                     val event = awaitPointerEvent()
-                    if (event.changes.any { it.isConsumed }) {
+                    if (event.changes.count { it.pressed } >= 2 || event.changes.any { it.isConsumed }) {
                         movedTooFar = true
                         break
                     }
@@ -185,60 +185,79 @@ internal object PdfSelectionGestureHandlers {
         onSelectSpans: (List<PdfTextSpan>) -> Unit,
         onNoSelectableText: (() -> Unit)?
     ): Modifier = pointerInput(orderedSpans) {
-        var anchorSpanIdx = -1
-        var lastRange = -1 to -1
-        detectDragGestures(
-            onDragStart = { start ->
-                onDragBoundsChange(start, start)
-                if (size.width > 0 && size.height > 0 && orderedSpans.isNotEmpty()) {
-                    val nx = (start.x / size.width).coerceIn(0f, 1f)
-                    val ny = (start.y / size.height).coerceIn(0f, 1f)
-                    anchorSpanIdx = findNearestSpanIndex(orderedSpans, nx, ny)
-                    if (anchorSpanIdx >= 0) {
-                        lastRange = anchorSpanIdx to anchorSpanIdx
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelectSpans(listOf(orderedSpans[anchorSpanIdx]))
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+            val touchSlop = viewConfiguration.touchSlop
+            var startedDrag = false
+            var anchorSpanIdx = -1
+            var lastRange = -1 to -1
+
+            try {
+                while (true) {
+                    val event = awaitPointerEvent()
+                    // Immediately yield to 2-finger pinch-to-zoom even while highlight mode is active.
+                    if (event.changes.count { it.pressed } >= 2) {
+                        if (startedDrag) {
+                            onDragBoundsChange(null, null)
+                        }
+                        break
                     }
-                }
-            },
-            onDragEnd = {
-                if (anchorSpanIdx < 0) {
-                    val s = getDragStart()
-                    val e = getDragCurrent()
-                    if (s != null && e != null && size.width > 0 && size.height > 0) {
-                        val rL = min(s.x, e.x) / size.width; val rR = max(s.x, e.x) / size.width
-                        val rT = min(s.y, e.y) / size.height; val rB = max(s.y, e.y) / size.height
-                        if ((rR - rL) > 0.015f || (rB - rT) > 0.015f) {
-                            val matched = orderedSpans.filter { it.intersects(rL, rT, rR, rB) }
-                            if (matched.isNotEmpty()) onSelectSpans(matched)
-                            else onNoSelectableText?.invoke()
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                    if (change == null || !change.pressed) {
+                        if (startedDrag && anchorSpanIdx < 0) {
+                            val s = getDragStart()
+                            val e = getDragCurrent()
+                            if (s != null && e != null) {
+                                val rL = min(s.x, e.x) / size.width; val rR = max(s.x, e.x) / size.width
+                                val rT = min(s.y, e.y) / size.height; val rB = max(s.y, e.y) / size.height
+                                if ((rR - rL) > 0.015f || (rB - rT) > 0.015f) {
+                                    val matched = orderedSpans.filter { it.intersects(rL, rT, rR, rB) }
+                                    if (matched.isNotEmpty()) onSelectSpans(matched)
+                                    else onNoSelectableText?.invoke()
+                                }
+                            }
+                        }
+                        if (startedDrag) onDragBoundsChange(null, null)
+                        break
+                    }
+                    if (!startedDrag) {
+                        if ((change.position - down.position).getDistance() > touchSlop) {
+                            startedDrag = true
+                            onDragBoundsChange(down.position, change.position)
+                            if (orderedSpans.isNotEmpty()) {
+                                val nx = (down.position.x / size.width).coerceIn(0f, 1f)
+                                val ny = (down.position.y / size.height).coerceIn(0f, 1f)
+                                anchorSpanIdx = findNearestSpanIndex(orderedSpans, nx, ny)
+                                if (anchorSpanIdx >= 0) {
+                                    lastRange = anchorSpanIdx to anchorSpanIdx
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onSelectSpans(listOf(orderedSpans[anchorSpanIdx]))
+                                }
+                            }
+                            change.consume()
+                        }
+                    } else {
+                        onDragBoundsChange(getDragStart(), change.position)
+                        change.consume()
+                        if (anchorSpanIdx >= 0 && orderedSpans.isNotEmpty()) {
+                            val nx = (change.position.x / size.width).coerceIn(0f, 1f)
+                            val ny = (change.position.y / size.height).coerceIn(0f, 1f)
+                            val currIdx = findNearestSpanIndex(orderedSpans, nx, ny)
+                            if (currIdx >= 0) {
+                                val from = min(anchorSpanIdx, currIdx)
+                                val to = max(anchorSpanIdx, currIdx)
+                                if (from to to != lastRange) {
+                                    lastRange = from to to
+                                    onSelectSpans(orderedSpans.subList(from, to + 1))
+                                }
+                            }
                         }
                     }
                 }
-                anchorSpanIdx = -1; lastRange = -1 to -1
+            } finally {
                 onDragBoundsChange(null, null)
-            },
-            onDragCancel = {
-                anchorSpanIdx = -1; lastRange = -1 to -1
-                onDragBoundsChange(null, null)
-            },
-            onDrag = { change, _ ->
-                onDragBoundsChange(getDragStart(), change.position)
-                change.consume()
-                if (anchorSpanIdx >= 0 && size.width > 0 && size.height > 0 && orderedSpans.isNotEmpty()) {
-                    val nx = (change.position.x / size.width).coerceIn(0f, 1f)
-                    val ny = (change.position.y / size.height).coerceIn(0f, 1f)
-                    val currIdx = findNearestSpanIndex(orderedSpans, nx, ny)
-                    if (currIdx >= 0) {
-                        val from = min(anchorSpanIdx, currIdx)
-                        val to = max(anchorSpanIdx, currIdx)
-                        if (from to to != lastRange) {
-                            lastRange = from to to
-                            onSelectSpans(orderedSpans.subList(from, to + 1))
-                        }
-                    }
-                }
             }
-        )
+        }
     }
 }

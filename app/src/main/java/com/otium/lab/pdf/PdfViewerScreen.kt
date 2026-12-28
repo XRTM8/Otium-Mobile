@@ -4,16 +4,31 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ZoomOutMap
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.beam.BeamSendDialog
 import com.otium.lab.pdf.components.BindPdfViewerSideEffects
@@ -24,11 +39,15 @@ import com.otium.lab.pdf.model.rememberPdfViewerState
 import com.otium.lab.pdf.store.PdfPasswordStore
 import com.otium.lab.pdf.util.BindReaderVolumeKeys
 import com.otium.lab.pdf.util.PdfTtsController
+import com.otium.lab.pdf.util.ZoomPanMath
+import com.otium.lab.pdf.util.ZoomPanState
 import com.otium.lab.ui.theme.ThemePreferences
 import com.otium.shared.theme.OtiumMotion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Locale
 import kotlin.math.abs
 
 @Composable
@@ -44,11 +63,22 @@ fun PdfViewerScreen(
     val state = rememberPdfViewerState(uri, title, themePreferences, isSavedToLibrary, onMarkSavedToLibrary)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
-    val scale by animateFloatAsState(
-        targetValue = state.targetScale,
-        animationSpec = tween(220, easing = FastOutSlowInEasing),
-        label = "scale"
-    )
+    var zoomAnimJob by remember { mutableStateOf<Job?>(null) }
+    val scale = state.targetScale
+
+    fun animateZoomTo(target: ZoomPanState) {
+        zoomAnimJob?.cancel()
+        val start = ZoomPanState(state.targetScale, state.offsetX, state.offsetY)
+        zoomAnimJob = scope.launch {
+            val anim = Animatable(0f)
+            anim.animateTo(1f, animationSpec = tween(220, easing = FastOutSlowInEasing)) {
+                val cur = ZoomPanMath.lerp(start, target, value)
+                state.targetScale = cur.scale
+                state.offsetX = cur.offsetX
+                state.offsetY = cur.offsetY
+            }
+        }
+    }
     var showBeamSendDialog by remember { mutableStateOf(false) }
     var spreadFocusOffset by remember { mutableIntStateOf(0) }
     var pendingLayoutRestorePage by remember { mutableStateOf<Int?>(null) }
@@ -155,29 +185,36 @@ fun PdfViewerScreen(
             onTapNextPage = { if (currentPage < state.renderer.pageCount) scrollTo(currentPage) },
             onTapPrevPage = { if (currentPage > 1) scrollTo(currentPage - 2) },
             onDoubleTap = { tapOffset ->
-                if (state.targetScale > 1.2f) { state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f }
-                else {
-                    val newScale = 2.2f
-                    state.targetScale = newScale
-                    if (state.viewportSize.width > 0 && state.viewportSize.height > 0) {
-                        val maxX = ((state.viewportSize.width * (newScale - 1f)) / 2f).coerceAtLeast(100f)
-                        val maxY = ((state.viewportSize.height * (newScale - 1f)) / 2f).coerceAtLeast(100f)
-                        state.offsetX = if (state.lockHorizontalPan) 0f else ((state.viewportSize.width / 2f - tapOffset.x) * (newScale - 1f)).coerceIn(-maxX, maxX)
-                        state.offsetY = ((state.viewportSize.height / 2f - tapOffset.y) * (newScale - 1f)).coerceIn(-maxY, maxY)
-                    }
-                }
+                val target = ZoomPanMath.computeDoubleTapTarget(
+                    current = ZoomPanState(state.targetScale, state.offsetX, state.offsetY),
+                    tapX = tapOffset.x,
+                    tapY = tapOffset.y,
+                    viewportWidth = state.viewportSize.width.toFloat(),
+                    viewportHeight = state.viewportSize.height.toFloat(),
+                    lockHorizontalPan = state.lockHorizontalPan
+                )
+                animateZoomTo(target)
             },
-            onTransform = { zoom, pan ->
-                val prevX = state.offsetX; val prevY = state.offsetY
-                val newScale = (state.targetScale * zoom).coerceIn(1f, 4.5f)
-                state.targetScale = newScale
-                if (newScale > 1.05f) {
-                    val maxX = ((state.viewportSize.width * (newScale - 1f)) / 2f).coerceAtLeast(100f)
-                    val maxY = ((state.viewportSize.height * (newScale - 1f)) / 2f).coerceAtLeast(100f)
-                    state.offsetX = if (state.lockHorizontalPan) 0f else (prevX + pan.x).coerceIn(-maxX, maxX)
-                    state.offsetY = (prevY + pan.y).coerceIn(-maxY, maxY)
-                    Offset(state.offsetX - prevX, state.offsetY - prevY)
-                } else { state.targetScale = 1f; state.offsetX = 0f; state.offsetY = 0f; Offset.Zero }
+            onTransform = { zoom, pan, centroid ->
+                zoomAnimJob?.cancel()
+                val res = ZoomPanMath.applyTransform(
+                    current = ZoomPanState(state.targetScale, state.offsetX, state.offsetY),
+                    zoomChange = zoom,
+                    panX = pan.x,
+                    panY = pan.y,
+                    centroidX = centroid.x,
+                    centroidY = centroid.y,
+                    viewportWidth = state.viewportSize.width.toFloat(),
+                    viewportHeight = state.viewportSize.height.toFloat(),
+                    lockHorizontalPan = state.lockHorizontalPan
+                )
+                state.targetScale = res.state.scale
+                state.offsetX = res.state.offsetX
+                state.offsetY = res.state.offsetY
+                if (state.readingLayout == ReadingLayout.VERTICAL && zoom == 1f && abs(res.unconsumedPanY) > 0.5f) {
+                    state.listState.dispatchRawDelta(-res.unconsumedPanY)
+                }
+                Offset(res.consumedPanX, res.consumedPanY)
             },
             onSubmitPassword = { password, remember ->
                 if (remember) PdfPasswordStore(context).savePassword(state.activeUri, password)
@@ -210,6 +247,41 @@ fun PdfViewerScreen(
             onOpenInLibrary = onOpenInLibrary,
             onClose = onClose
         )
+
+        AnimatedVisibility(
+            visible = state.targetScale > 1.05f && !state.showSearch,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .displayCutoutPadding()
+                .padding(top = if (state.showControls) 72.dp else 12.dp, end = 14.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = mode.barBg.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, mode.textColor.copy(alpha = 0.16f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { animateZoomTo(ZoomPanState(1f, 0f, 0f)) }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.ZoomOutMap, contentDescription = null, tint = mode.textColor, modifier = Modifier.size(14.dp))
+                    Text(
+                        text = "\u200E${String.format(Locale.US, "%.1fx", state.targetScale)}\u200E",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = mode.textColor
+                    )
+                }
+            }
+        }
 
         if (showBeamSendDialog) {
             BeamSendDialog(uri = state.effectiveUri, title = title, lastPage = currentPage, onDismiss = { showBeamSendDialog = false })

@@ -70,7 +70,7 @@ fun PdfContentCanvas(
     onTap: () -> Unit,
     onTapNextPage: () -> Unit = {}, onTapPrevPage: () -> Unit = {},
     onDoubleTap: (Offset) -> Unit,
-    onTransform: (Float, Offset) -> Offset,
+    onTransform: (zoom: Float, pan: Offset, centroid: Offset) -> Offset,
     onSubmitPassword: (String, Boolean) -> Unit = { _, _ -> },
     onRelinkFile: () -> Unit = {},
     onClose: () -> Unit = {},
@@ -97,31 +97,47 @@ fun PdfContentCanvas(
     val strokesByPage = remember(allInkStrokes) { allInkStrokes.groupBy { it.pageIndex } }
     val matchesByPage = remember(searchMatches) { searchMatches.groupBy { it.pageIndex } }
 
+    val latestIsZoomed by rememberUpdatedState(isZoomed)
+    val latestReadingLayout by rememberUpdatedState(readingLayout)
+    val latestIsHorizontalRtl by rememberUpdatedState(isHorizontalRtl)
+    val latestSelectionMode by rememberUpdatedState(isSelectionModeActive)
+    val latestInkMode by rememberUpdatedState(isInkModeActive)
+    val latestViewportWidth by rememberUpdatedState(viewportWidthPx)
+    val latestOnTransform by rememberUpdatedState(onTransform)
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnTapNextPage by rememberUpdatedState(onTapNextPage)
+    val latestOnTapPrevPage by rememberUpdatedState(onTapPrevPage)
+    val latestOnDoubleTap by rememberUpdatedState(onDoubleTap)
+
     Box(
         modifier = modifier.fillMaxSize()
             .onSizeChanged {
                 viewportSizePx = it
                 onViewportSizeChanged(it)
             }
-            .pointerInput(isZoomed, readingLayout, pagerDirection, isSelectionModeActive, isInkModeActive) {
+            .pointerInput(Unit) {
                 detectPdfViewerGestures(
-                    isZoomed = isZoomed,
-                    onTransform = onTransform,
+                    isZoomedProvider = { latestIsZoomed },
+                    onTransform = { zoom, pan, centroid ->
+                        if (latestSelectionMode || latestInkMode) Offset.Zero
+                        else latestOnTransform(zoom, pan, centroid)
+                    },
                     onTap = { tapOffset ->
-                        if (isSelectionModeActive || isInkModeActive) return@detectPdfViewerGestures
-                        if (readingLayout == ReadingLayout.HORIZONTAL && !isZoomed && viewportWidthPx > 0) {
-                            val xNorm = tapOffset.x / viewportWidthPx.toFloat()
+                        if (latestSelectionMode || latestInkMode) return@detectPdfViewerGestures
+                        val vw = latestViewportWidth
+                        if (latestReadingLayout == ReadingLayout.HORIZONTAL && !latestIsZoomed && vw > 0) {
+                            val xNorm = tapOffset.x / vw.toFloat()
                             when {
-                                xNorm < 0.22f -> if (isHorizontalRtl) onTapNextPage() else onTapPrevPage()
-                                xNorm > 0.78f -> if (isHorizontalRtl) onTapPrevPage() else onTapNextPage()
-                                else -> onTap()
+                                xNorm < 0.22f -> if (latestIsHorizontalRtl) latestOnTapNextPage() else latestOnTapPrevPage()
+                                xNorm > 0.78f -> if (latestIsHorizontalRtl) latestOnTapPrevPage() else latestOnTapNextPage()
+                                else -> latestOnTap()
                             }
                         } else {
-                            onTap()
+                            latestOnTap()
                         }
                     },
                     onDoubleTap = { offset ->
-                        if (!isSelectionModeActive && !isInkModeActive) onDoubleTap(offset)
+                        if (!latestSelectionMode && !latestInkMode) latestOnDoubleTap(offset)
                     }
                 )
             }
@@ -270,7 +286,7 @@ fun PdfContentCanvas(
                 if (readingLayout == ReadingLayout.VERTICAL) {
                     LazyColumn(
                         state = listState,
-                        userScrollEnabled = !isSelectionModeActive && !isInkModeActive,
+                        userScrollEnabled = !isSelectionModeActive && !isInkModeActive && !isZoomed,
                         modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -282,7 +298,7 @@ fun PdfContentCanvas(
                     CompositionLocalProvider(LocalLayoutDirection provides pagerDirection) {
                         HorizontalPager(
                             state = pagerState,
-                            userScrollEnabled = !isSelectionModeActive && !isInkModeActive,
+                            userScrollEnabled = !isSelectionModeActive && !isInkModeActive && !isZoomed,
                             key = { "${uri}_$it" },
                             modifier = Modifier.fillMaxSize().graphicsLayer(scaleX = scale, scaleY = scale, translationX = offsetX, translationY = offsetY),
                             pageSpacing = 0.dp

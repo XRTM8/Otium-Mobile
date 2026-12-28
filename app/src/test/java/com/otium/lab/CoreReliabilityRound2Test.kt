@@ -133,4 +133,26 @@ class CoreReliabilityRound2Test {
         assertEquals(0f, rect.left, 0.0001f)
         assertEquals(1f, rect.right, 0.0001f)
     }
+
+    @Test
+    fun backupManagerRejectsZipWithoutManifestAndBeamClientHandlesBadUri() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val zipFile = File.createTempFile("otium_nomanifest_", ".zip")
+        try {
+            ZipOutputStream(FileOutputStream(zipFile)).use { zos ->
+                zos.putNextEntry(ZipEntry("imported/only_pdf.pdf"))
+                zos.write("%PDF-1.4".toByteArray())
+                zos.closeEntry()
+            }
+            assertTrue(BackupManager.importFromUri(context, Uri.fromFile(zipFile)).isFailure)
+        } finally {
+            zipFile.delete()
+            File(File(context.filesDir, "imported"), "only_pdf.pdf").delete()
+        }
+
+        val client = com.otium.lab.beam.BeamClient()
+        client.connect("not-a-valid-uri://:::")
+        assertFalse(client.connected.value)
+        client.disconnect()
+    }
 }
