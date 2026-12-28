@@ -53,7 +53,9 @@ class DesktopUpdateManager {
         runCatching {
             val stream = DesktopUpdateManager::class.java.classLoader.getResourceAsStream("version.properties")
             if (stream != null) {
-                Properties().apply { load(stream) }.getProperty("version", "1.0.0")
+                stream.use { input ->
+                    Properties().apply { load(input) }.getProperty("version", "1.0.0")
+                }
             } else "1.0.0"
         }.getOrDefault("1.0.0")
     }

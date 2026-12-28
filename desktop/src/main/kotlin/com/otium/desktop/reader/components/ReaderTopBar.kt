@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -90,7 +91,7 @@ fun ReaderTopBar(
 
                     Text(
                         text = document.title,
-                        style = MaterialTheme.typography.titleSmall,
+                        style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.ContentOrRtl),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 260.dp).padding(horizontal = 6.dp)
@@ -137,9 +138,24 @@ fun ReaderTopBar(
                             onClick = { layoutMenuOpen = true }
                         )
                         DropdownMenu(expanded = layoutMenuOpen, onDismissRequest = { layoutMenuOpen = false }) {
-                            DropdownMenuItem(text = { Text(strings.viewContinuous) }, leadingIcon = { Icon(Icons.Rounded.ViewStream, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.CONTINUOUS) })
-                            DropdownMenuItem(text = { Text(strings.viewSinglePage) }, leadingIcon = { Icon(Icons.Rounded.CropPortrait, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SINGLE) })
-                            DropdownMenuItem(text = { Text(strings.viewSpread) }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) }, onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SPREAD) })
+                            DropdownMenuItem(
+                                text = { Text(strings.viewContinuous) },
+                                leadingIcon = { Icon(Icons.Rounded.ViewStream, null) },
+                                trailingIcon = if (viewLayout == DesktopViewLayout.CONTINUOUS) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.CONTINUOUS) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.viewSinglePage) },
+                                leadingIcon = { Icon(Icons.Rounded.CropPortrait, null) },
+                                trailingIcon = if (viewLayout == DesktopViewLayout.SINGLE) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SINGLE) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.viewSpread) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.MenuBook, null) },
+                                trailingIcon = if (viewLayout == DesktopViewLayout.SPREAD) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { layoutMenuOpen = false; onSelectViewLayout(DesktopViewLayout.SPREAD) }
+                            )
                         }
                     }
 
@@ -155,9 +171,21 @@ fun ReaderTopBar(
                             onClick = { colorMenuOpen = true }
                         )
                         DropdownMenu(expanded = colorMenuOpen, onDismissRequest = { colorMenuOpen = false }) {
-                            DropdownMenuItem(text = { Text(strings.pageColorNormal) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.NORMAL) })
-                            DropdownMenuItem(text = { Text(strings.pageColorCream) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.CREAM) })
-                            DropdownMenuItem(text = { Text(strings.pageColorDark) }, onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.DARK) })
+                            DropdownMenuItem(
+                                text = { Text(strings.pageColorNormal) },
+                                trailingIcon = if (pageColorMode == PageColorMode.NORMAL) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.NORMAL) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.pageColorCream) },
+                                trailingIcon = if (pageColorMode == PageColorMode.CREAM) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.CREAM) }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(strings.pageColorDark) },
+                                trailingIcon = if (pageColorMode == PageColorMode.DARK) ({ Icon(Icons.Rounded.Check, null, modifier = Modifier.size(16.dp)) }) else null,
+                                onClick = { colorMenuOpen = false; onSelectPageColor(PageColorMode.DARK) }
+                            )
                         }
                     }
 
@@ -172,7 +200,7 @@ fun ReaderTopBar(
 
                     VerticalDivider(modifier = Modifier.height(20.dp).padding(horizontal = 4.dp))
 
-                    ToolbarTipButton(Icons.Rounded.Search, strings.searchAction, active = showSearchBar, onClick = onToggleSearch)
+                    ToolbarTipButton(Icons.Rounded.Search, "${strings.searchAction} (\u2066Ctrl+F\u2069)", active = showSearchBar, onClick = onToggleSearch)
                     ToolbarTipButton(
                         icon = Icons.Rounded.BorderColor,
                         tooltip = if (isSelectionModeActive) {
@@ -181,6 +209,7 @@ fun ReaderTopBar(
                             if (strings.isArabic) "وضع التحديد والتظليل" else "Highlight & select text"
                         },
                         active = isSelectionModeActive,
+                        emphasizedActive = true,
                         onClick = onToggleSelectionMode
                     )
                     ToolbarTipButton(
@@ -230,6 +259,7 @@ private fun ToolbarTipButton(
     icon: ImageVector,
     tooltip: String,
     active: Boolean = false,
+    emphasizedActive: Boolean = false,
     enabled: Boolean = true,
     onClick: () -> Unit
 ) {
@@ -238,12 +268,22 @@ private fun ToolbarTipButton(
         tooltip = { PlainTooltip { Text(tooltip, style = MaterialTheme.typography.labelSmall) } },
         state = rememberTooltipState()
     ) {
+        val container = when {
+            active && emphasizedActive -> MaterialTheme.colorScheme.primary
+            active -> MaterialTheme.colorScheme.primaryContainer
+            else -> MaterialTheme.colorScheme.surfaceContainerLow
+        }
+        val content = when {
+            active && emphasizedActive -> MaterialTheme.colorScheme.onPrimary
+            active -> MaterialTheme.colorScheme.onPrimaryContainer
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
         FilledTonalIconButton(
             onClick = onClick,
             enabled = enabled,
             colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                contentColor = if (active) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                containerColor = container,
+                contentColor = content
             ),
             modifier = Modifier.size(34.dp)
         ) {

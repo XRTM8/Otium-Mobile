@@ -63,6 +63,26 @@ object DesktopDocumentActions {
         return updated to documents.map { if (it.id == docId) updated else it }
     }
 
+    fun updateHighlightColor(
+        documents: List<DesktopDocument>,
+        docId: String,
+        highlightId: String,
+        newColorHex: String
+    ): Pair<DesktopDocument, List<DesktopDocument>>? {
+        val doc = documents.find { it.id == docId } ?: return null
+        val target = doc.highlights.find { it.id == highlightId } ?: return null
+        val updatedHighlights = doc.highlights.map { h ->
+            val matches = if (target.textSnippet.isNotBlank()) {
+                h.page == target.page && h.textSnippet == target.textSnippet
+            } else {
+                h.id == highlightId
+            }
+            if (matches) h.copy(colorHex = newColorHex) else h
+        }
+        val updated = doc.copy(highlights = updatedHighlights)
+        return updated to documents.map { if (it.id == docId) updated else it }
+    }
+
     fun toggleReadingDirection(documents: List<DesktopDocument>, docId: String): Pair<DesktopDocument, List<DesktopDocument>>? {
         val doc = documents.find { it.id == docId } ?: return null
         val updated = doc.copy(isRtlReading = !doc.isRtlReading)

@@ -1,5 +1,6 @@
 package com.otium.desktop.library.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -8,6 +9,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -48,13 +52,26 @@ fun ContinueReadingHero(
         label = "hero_progress"
     )
 
+    val hoverSource = remember { MutableInteractionSource() }
+    val hovered by hoverSource.collectIsHoveredAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (hovered) MaterialTheme.colorScheme.primary.copy(alpha = 0.85f) else MaterialTheme.colorScheme.primary.copy(alpha = 0.42f),
+        label = "hero_border"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (hovered) MaterialTheme.colorScheme.surfaceContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+        label = "hero_bg"
+    )
+    val pct = (document.progressFraction * 100).toInt()
+
     Surface(
         shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(22.dp))
+            .hoverable(hoverSource)
             .clickable { onOpen(document) }
     ) {
         Row(
@@ -117,7 +134,7 @@ fun ContinueReadingHero(
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = strings.pageOf(document.lastPage, document.totalPages),
+                    text = "${strings.pageOf(document.lastPage, document.totalPages)}  •  \u2066$pct%\u2069",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

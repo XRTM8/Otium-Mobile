@@ -46,18 +46,31 @@ object DesktopPdfAnnotationExporter {
                     if (idx !in 0 until pdf.numberOfPages) continue
                     val page = pdf.getPage(idx)
                     val box = page.cropBox ?: page.mediaBox
+                    val rot = ((page.rotation % 360) + 360) % 360
                     val pageW = box.width
                     val pageH = box.height
                     val baseX = box.lowerLeftX
                     val baseY = box.lowerLeftY
                     val annotations = page.annotations
 
+                    fun displayToPdfPoint(nx: Float, ny: Float): Pair<Float, Float> {
+                        val x = nx.coerceIn(0f, 1f)
+                        val y = ny.coerceIn(0f, 1f)
+                        return when (rot) {
+                            90 -> (baseX + y * pageW) to (baseY + x * pageH)
+                            180 -> (baseX + (1f - x) * pageW) to (baseY + y * pageH)
+                            270 -> (baseX + (1f - y) * pageW) to (baseY + (1f - x) * pageH)
+                            else -> (baseX + x * pageW) to (baseY + (1f - y) * pageH)
+                        }
+                    }
+
                     for (hl in pageHighlights) {
-                        val llx = baseX + hl.xFraction.coerceIn(0f, 1f) * pageW
-                        val urx = baseX + (hl.xFraction + hl.wFraction).coerceIn(hl.xFraction, 1f) * pageW
-                        // Convert top-left normalized Y to PDF bottom-left user space.
-                        val ury = baseY + (1f - hl.yFraction.coerceIn(0f, 1f)) * pageH
-                        val lly = baseY + (1f - (hl.yFraction + hl.hFraction).coerceIn(hl.yFraction, 1f)) * pageH
+                        val p1 = displayToPdfPoint(hl.xFraction, hl.yFraction)
+                        val p2 = displayToPdfPoint(hl.xFraction + hl.wFraction, hl.yFraction + hl.hFraction)
+                        val llx = minOf(p1.first, p2.first)
+                        val urx = maxOf(p1.first, p2.first)
+                        val lly = minOf(p1.second, p2.second)
+                        val ury = maxOf(p1.second, p2.second)
                         if (urx <= llx || ury <= lly) continue
 
                         val annot: PDAnnotationTextMarkup = PDAnnotationHighlight().apply {

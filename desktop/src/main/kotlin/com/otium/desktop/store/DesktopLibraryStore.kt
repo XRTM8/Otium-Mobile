@@ -40,7 +40,8 @@ class DesktopLibraryStore {
     private val writeMutex = Mutex()
 
     private fun writeAtomic(target: File, content: String) {
-        val tmpPath = Files.createTempFile(target.parentFile.toPath(), "${target.name}.", ".tmp")
+        val parentDir = target.parentFile?.toPath() ?: File(".").toPath()
+        val tmpPath = Files.createTempFile(parentDir, "${target.name}.", ".tmp")
         val tmp = tmpPath.toFile()
         try {
             tmp.writeText(content, Charsets.UTF_8)
@@ -65,7 +66,7 @@ class DesktopLibraryStore {
             }
             val alreadyMigrated = runCatching { sql.isLegacyJsonMigrated() }.getOrDefault(false)
             if (!alreadyMigrated && libraryFile.exists()) {
-                val migrated = parseDocumentsJson(libraryFile.readText())
+                val migrated = parseDocumentsJson(libraryFile.readText(Charsets.UTF_8))
                 if (migrated.isNotEmpty()) {
                     runCatching {
                         sql.replaceAllDocuments(migrated)
@@ -80,7 +81,7 @@ class DesktopLibraryStore {
             return@withContext emptyList()
         }
         if (!libraryFile.exists()) return@withContext emptyList()
-        parseDocumentsJson(libraryFile.readText())
+        parseDocumentsJson(libraryFile.readText(Charsets.UTF_8))
     }
 
     internal fun parseDocumentsJson(rawJson: String): List<DesktopDocument> = runCatching {
@@ -158,7 +159,7 @@ class DesktopLibraryStore {
     suspend fun loadPreferences(): DesktopPreferences = withContext(Dispatchers.IO) {
         if (!prefsFile.exists()) return@withContext DesktopPreferences()
         runCatching {
-            val raw = json.decodeFromString<DesktopPreferences>(prefsFile.readText())
+            val raw = json.decodeFromString<DesktopPreferences>(prefsFile.readText(Charsets.UTF_8))
             raw.copy(
                 zoomScale = if (raw.zoomScale in 0.4f..3.0f) raw.zoomScale else 1.0f,
                 inspectorWidthDp = raw.inspectorWidthDp.coerceIn(200f, 440f).takeIf { it > 0f } ?: 276f,
@@ -185,7 +186,7 @@ class DesktopLibraryStore {
         password: String? = null
     ): PdfImportResult {
         if (!file.exists() || !file.name.endsWith(".pdf", ignoreCase = true)) return PdfImportResult.Failed
-        val canonical = file.canonicalPath
+        val canonical = runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
         val status = DesktopPdfBackendRegistry.activeBackend.probeDocument(canonical, password)
         if (status is PdfOpenStatus.PasswordRequired) return PdfImportResult.PasswordRequired(file)
         if (status !is PdfOpenStatus.Ready || status.pageCount <= 0) return PdfImportResult.Failed
@@ -193,7 +194,11 @@ class DesktopLibraryStore {
         val already = existing.find { it.filePath.equals(canonical, ignoreCase = true) }
         val now = System.currentTimeMillis()
         if (already != null) {
-            val updated = already.copy(lastOpenedEpochMs = now)
+            val updated = already.copy(
+                lastOpenedEpochMs = now,
+                totalPages = status.pageCount,
+                lastPage = already.lastPage.coerceIn(1, status.pageCount)
+            )
             val newList = listOf(updated) + existing.filterNot { it.id == already.id }
             saveDocuments(newList)
             return PdfImportResult.Success(updated, newList)

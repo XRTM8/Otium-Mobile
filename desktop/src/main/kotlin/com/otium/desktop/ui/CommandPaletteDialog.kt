@@ -18,6 +18,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -97,6 +98,13 @@ fun CommandPaletteDialog(
                     onValueChange = { query = it },
                     placeholder = { Text(strings.commandPalettePlaceholder) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }, modifier = Modifier.size(28.dp)) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.cancel, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -137,12 +145,15 @@ fun CommandPaletteDialog(
                             listState.animateScrollToItem(selectedIdx)
                         }
                     }
-                    LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    LazyColumn(state = listState, modifier = Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         itemsIndexed(filtered, key = { _, item -> item.id }) { idx, action ->
                             val selected = idx == selectedIdx
+                            val fg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            val subFg = if (selected) MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f) else MaterialTheme.colorScheme.onSurfaceVariant
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = if (selected) BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)) else null,
                                 modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable {
                                     onDismiss()
                                     action.onExecute()
@@ -155,20 +166,41 @@ fun CommandPaletteDialog(
                                 ) {
                                     Icon(action.icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary)
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(action.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(action.title, style = MaterialTheme.typography.labelLarge.copy(textDirection = TextDirection.ContentOrRtl), color = fg, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         action.subtitle?.let {
-                                            Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(it, style = MaterialTheme.typography.labelSmall, color = subFg)
                                         }
                                     }
                                     action.shortcut?.let {
-                                        Surface(shape = RoundedCornerShape(6.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                                            Text(it, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = if (selected) MaterialTheme.colorScheme.surface.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surfaceContainerHigh
+                                        ) {
+                                            Text("\u2066$it\u2069", style = MaterialTheme.typography.labelSmall, color = fg, modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp))
                                         }
                                     }
                                 }
                             }
                         }
                     }
+                }
+
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (strings.isArabic) "\u2066↑↓\u2069 تنقل  •  \u2066Enter\u2069 تنفيذ  •  \u2066Esc\u2069 إغلاق" else "↑↓ Navigate  •  Enter Run  •  Esc Close",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = if (strings.isArabic) "${filtered.size} عنصر" else "${filtered.size} items",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

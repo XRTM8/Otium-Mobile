@@ -158,7 +158,9 @@ object PdfiumDesktopBackend : DesktopPdfBackend {
                 lib.FPDF_RenderPageBitmap(bitmap, page, 0, 0, outW, outH, 0, FPDF_ANNOT)
                 val bufPtr = lib.FPDFBitmap_GetBuffer(bitmap) ?: return null
                 val stride = lib.FPDFBitmap_GetStride(bitmap)
-                val raw = bufPtr.getByteArray(0L, stride * outH)
+                val totalBytes = stride.toLong() * outH.toLong()
+                if (stride <= 0 || totalBytes <= 0L || totalBytes > Int.MAX_VALUE) return null
+                val raw = bufPtr.getByteArray(0L, totalBytes.toInt())
                 val image = BufferedImage(outW, outH, BufferedImage.TYPE_INT_RGB)
                 val rowPixels = IntArray(outW)
                 for (y in 0 until outH) {

@@ -60,7 +60,11 @@ fun PdfPagePeekCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    IconButton(onClick = { if (peekPage > 1) onStepPage(peekPage - 1) }, modifier = Modifier.size(26.dp)) {
+                    IconButton(
+                        onClick = { if (peekPage > 1) onStepPage(peekPage - 1) },
+                        enabled = peekPage > 1,
+                        modifier = Modifier.size(26.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = strings.prevPage, modifier = Modifier.size(16.dp))
                     }
                     Text(
@@ -68,7 +72,11 @@ fun PdfPagePeekCard(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    IconButton(onClick = { if (peekPage < totalPages) onStepPage(peekPage + 1) }, modifier = Modifier.size(26.dp)) {
+                    IconButton(
+                        onClick = { if (peekPage < totalPages) onStepPage(peekPage + 1) },
+                        enabled = peekPage < totalPages,
+                        modifier = Modifier.size(26.dp)
+                    ) {
                         Icon(Icons.AutoMirrored.Rounded.NavigateNext, contentDescription = strings.nextPage, modifier = Modifier.size(16.dp))
                     }
                 }

@@ -1,31 +1,29 @@
 package com.otium.desktop.reader.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.NoteAdd
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material3.*
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
@@ -35,8 +33,10 @@ import com.otium.desktop.pdf.PdfWordBox
 import com.otium.shared.core.NormalizedCropRect
 import com.otium.shared.core.OtiumHighlightColor
 import java.awt.Cursor
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 @Composable
 fun PdfPageSelectionOverlay(
@@ -53,8 +53,8 @@ fun PdfPageSelectionOverlay(
     var words by remember(filePath, pageNumber) { mutableStateOf<List<PdfWordBox>>(emptyList()) }
     var dragStart by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
     var dragEnd by remember(filePath, pageNumber) { mutableStateOf<Offset?>(null) }
+    var activeColor by remember { mutableStateOf(OtiumHighlightColor.YELLOW) }
 
-    // Only extract word boxes when selection mode is explicitly active so scrolling/zooming stays fast.
     LaunchedEffect(filePath, pageNumber, isSelectionModeActive) {
         if (!isSelectionModeActive) {
             dragStart = null
@@ -73,7 +73,7 @@ fun PdfPageSelectionOverlay(
         val e = dragEnd
         if (s == null || e == null || words.isEmpty()) emptyList()
         else {
-            val dist = kotlin.math.hypot((e.x - s.x).toDouble(), (e.y - s.y).toDouble())
+            val dist = hypot((e.x - s.x).toDouble(), (e.y - s.y).toDouble())
             if (dist < 0.008) emptyList()
             else {
                 val (fullSx, fullSy) = PdfHighlightGeometry.displayToFullPoint(s.x, s.y, cropRect)
@@ -101,7 +101,26 @@ fun PdfPageSelectionOverlay(
         }
     }
 
-    Box(
+    val orderedSnippet = remember(selectedWords) {
+        PdfHighlightGeometry.buildOrderedSnippet(selectedWords, maxChars = 1200)
+    }
+
+    val previewRects = remember(selectedWords, cropRect, activeColor) {
+        if (selectedWords.isEmpty()) emptyList()
+        else {
+            PdfHighlightGeometry.mergeWordsIntoLineHighlights(
+                words = selectedWords,
+                pageNumber = pageNumber,
+                colorHex = activeColor.hex,
+                snippet = orderedSnippet.take(240)
+            ).map { PdfHighlightGeometry.mapHighlightToCrop(it, cropRect) }
+        }
+    }
+
+    val selectionAccent = Color(0xFF3B82F6)
+    val density = LocalDensity.current
+
+    BoxWithConstraints(
         modifier = modifier
             .pointerHoverIcon(PointerIcon(Cursor(Cursor.TEXT_CURSOR)))
             .pointerInput(filePath, pageNumber, isSelectionModeActive) {
@@ -124,82 +143,109 @@ fun PdfPageSelectionOverlay(
                 )
             }
     ) {
-        if (selectedWords.isNotEmpty()) {
-            val previewRects = remember(selectedWords, cropRect) {
-                PdfHighlightGeometry.mergeWordsIntoLineHighlights(
-                    words = selectedWords,
-                    pageNumber = pageNumber,
-                    colorHex = "#3B82F6"
-                ).map { PdfHighlightGeometry.mapHighlightToCrop(it, cropRect) }
-            }
+        val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+        val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
 
+        if (previewRects.isNotEmpty()) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 previewRects.forEach { r ->
-                    drawRect(
-                        color = Color(0x503B82F6),
-                        topLeft = Offset(r.xFraction * size.width, r.yFraction * size.height),
-                        size = Size(r.wFraction * size.width, r.hFraction * size.height)
+                    val h = r.hFraction * size.height
+                    val padX = (h * 0.12f).coerceIn(1.5f, 3.5f)
+                    val padY = (h * 0.04f).coerceIn(0.4f, 1.4f)
+                    val left = (r.xFraction * size.width - padX).coerceAtLeast(0f)
+                    val top = (r.yFraction * size.height - padY).coerceAtLeast(0f)
+                    val right = (r.xFraction * size.width + r.wFraction * size.width + padX).coerceAtMost(size.width)
+                    val bottom = (top + h + padY * 2f).coerceAtMost(size.height)
+                    val radius = CornerRadius((h * 0.22f).coerceIn(2f, 5.5f))
+                    val rectSize = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f))
+
+                    drawRoundRect(
+                        color = selectionAccent.copy(alpha = 0.26f),
+                        topLeft = Offset(left, top),
+                        size = rectSize,
+                        cornerRadius = radius
+                    )
+                    drawRoundRect(
+                        color = selectionAccent.copy(alpha = 0.52f),
+                        topLeft = Offset(left, top),
+                        size = rectSize,
+                        cornerRadius = radius,
+                        style = Stroke(width = 1.2f)
                     )
                 }
             }
+        }
 
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 8.dp,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    IconButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(selectedWords.joinToString(" ") { it.text }))
-                            dragStart = null; dragEnd = null
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = strings.copyAllText, modifier = Modifier.size(16.dp))
-                    }
-                    OtiumHighlightColor.entries.forEach { hlColor ->
-                        Box(
-                            modifier = Modifier
-                                .size(22.dp)
-                                .clip(CircleShape)
-                                .background(Color(hlColor.badgeArgb))
-                                .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape)
-                                .clickable {
-                                    // Emit ONE merged highlight per visual line (not 1 per word).
-                                    val mergedHighlights = PdfHighlightGeometry.mergeWordsIntoLineHighlights(
-                                        words = selectedWords,
-                                        pageNumber = pageNumber,
-                                        colorHex = hlColor.hex
-                                    )
-                                    onAddHighlights(mergedHighlights)
-                                    dragStart = null; dragEnd = null
-                                }
-                        )
-                    }
-                    IconButton(
-                        onClick = {
-                            onAddNoteWithText(pageNumber, selectedWords.joinToString(" ") { it.text })
-                            dragStart = null; dragEnd = null
-                        },
-                        modifier = Modifier.size(32.dp)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.NoteAdd, contentDescription = strings.addNote, modifier = Modifier.size(16.dp))
-                    }
-                    IconButton(
-                        onClick = { dragStart = null; dragEnd = null },
-                        modifier = Modifier.size(28.dp)
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = strings.cancel, modifier = Modifier.size(14.dp))
-                    }
-                }
+        val anchorRect = remember(previewRects) {
+            if (previewRects.isEmpty()) null
+            else {
+                val minX = previewRects.minOf { it.xFraction }
+                val maxX = previewRects.maxOf { it.xFraction + it.wFraction }
+                val minY = previewRects.minOf { it.yFraction }
+                val maxY = previewRects.maxOf { it.yFraction + it.hFraction }
+                Triple((minX + maxX) * 0.5f, minY, maxY)
             }
+        }
+
+        val barWPx = with(density) { 296.dp.toPx() }.coerceAtMost((containerW - 16f).coerceAtLeast(180f))
+        val barHPx = with(density) { 44.dp.toPx() }
+        val marginPx = with(density) { 8.dp.toPx() }
+
+        val barOffset = anchorRect?.let { (cxNorm, topNorm, bottomNorm) ->
+            val xPx = (cxNorm * containerW - barWPx * 0.5f)
+                .coerceIn(marginPx, (containerW - barWPx - marginPx).coerceAtLeast(marginPx))
+            val topPx = topNorm * containerH
+            val bottomPx = bottomNorm * containerH
+            val yPx = if (topPx - barHPx - marginPx >= 0f) {
+                topPx - barHPx - marginPx
+            } else {
+                (bottomPx + marginPx).coerceAtMost((containerH - barHPx - marginPx).coerceAtLeast(marginPx))
+            }
+            IntOffset(xPx.roundToInt(), yPx.roundToInt())
+        } ?: IntOffset(marginPx.roundToInt(), marginPx.roundToInt())
+
+        AnimatedVisibility(
+            visible = selectedWords.isNotEmpty(),
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            exit = fadeOut() + scaleOut(targetScale = 0.94f),
+            modifier = Modifier
+                .offset { barOffset }
+                .pointerHoverIcon(PointerIcon.Default)
+        ) {
+            SelectionActionBar(
+                activeColor = activeColor,
+                strings = strings,
+                onCopy = {
+                    if (orderedSnippet.isNotBlank()) {
+                        clipboard.setText(AnnotatedString(orderedSnippet))
+                    }
+                    dragStart = null
+                    dragEnd = null
+                },
+                onSelectColor = { hlColor ->
+                    activeColor = hlColor
+                    val mergedHighlights = PdfHighlightGeometry.mergeWordsIntoLineHighlights(
+                        words = selectedWords,
+                        pageNumber = pageNumber,
+                        colorHex = hlColor.hex,
+                        snippet = orderedSnippet.take(240)
+                    )
+                    onAddHighlights(mergedHighlights)
+                    dragStart = null
+                    dragEnd = null
+                },
+                onAddNote = {
+                    if (orderedSnippet.isNotBlank()) {
+                        onAddNoteWithText(pageNumber, orderedSnippet)
+                    }
+                    dragStart = null
+                    dragEnd = null
+                },
+                onCancel = {
+                    dragStart = null
+                    dragEnd = null
+                }
+            )
         }
     }
 }

@@ -107,4 +107,62 @@ class DesktopSqliteMigrationTest {
             File("${dbFile.absolutePath}-shm").delete()
         }
     }
+
+    @Test
+    fun replaceAllDocumentsCleansOrphanedFtsAndIndexPageTextReplacesAtomically() {
+        val dbFile = tempDbFile()
+        try {
+            val store = DesktopSqliteStore(dbFile)
+            val docA = DesktopDocument(id = "doc-a", filePath = "a.pdf", title = "Alpha", totalPages = 5)
+            val docB = DesktopDocument(id = "doc-b", filePath = "b.pdf", title = "Beta", totalPages = 5)
+            store.replaceAllDocuments(listOf(docA, docB))
+            store.indexPageText("doc-a", 1, "الفيزياء الحديثة")
+            store.indexPageText("doc-a", 1, "الكيمياء العضوية")
+            store.indexPageText("doc-b", 1, "الفيزياء الكمية")
+
+            // Re-indexing page 1 replaces old text and avoids duplicates.
+            assertTrue(store.searchFts("الفيزياء", docId = "doc-a").isEmpty())
+            assertEquals(1, store.searchFts("الكيمياء", docId = "doc-a").size)
+            assertEquals(1, store.searchFts("الفيزياء", limit = 0).size)
+
+            // Removing doc-b via replaceAllDocuments must delete its FTS rows too.
+            store.replaceAllDocuments(listOf(docA))
+            assertFalse(store.hasIndexedPages("doc-b"))
+            assertTrue(store.searchFts("الفيزياء").isEmpty())
+        } finally {
+            dbFile.delete()
+            File("${dbFile.absolutePath}-wal").delete()
+            File("${dbFile.absolutePath}-shm").delete()
+        }
+    }
+
+    @Test
+    fun backupManagerRoundTripsArabicUtf8AndDeduplicatesRestoredEntries() = kotlinx.coroutines.runBlocking {
+        val pdfFile = File.createTempFile("otium_arabic_bk_", ".pdf").apply { writeText("%PDF-1.4\n") }
+        val backupDir = java.nio.file.Files.createTempDirectory("otium_bk_dir_").toFile()
+        val backupFile = File(backupDir, "nested/backup.json")
+        try {
+            val doc = DesktopDocument(
+                id = "ar-1",
+                filePath = pdfFile.absolutePath,
+                title = "تاريخ الأدب العربي",
+                totalPages = 40,
+                lastPage = 12,
+                bookmarks = listOf(12, 5, 12),
+                notes = listOf(
+                    com.otium.desktop.model.DesktopPageNote("n1", 5, "ملاحظة مهمة"),
+                    com.otium.desktop.model.DesktopPageNote("n1", 5, "مكررة")
+                )
+            )
+            assertTrue(com.otium.desktop.store.DesktopBackupManager.exportToFile(backupFile, listOf(doc)))
+            val restored = com.otium.desktop.store.DesktopBackupManager.importFromFile(backupFile, emptyList())
+            assertEquals(1, restored?.size)
+            assertEquals("تاريخ الأدب العربي", restored?.first()?.title)
+            assertEquals(listOf(5, 12), restored?.first()?.bookmarks)
+            assertEquals(1, restored?.first()?.notes?.size)
+        } finally {
+            pdfFile.delete()
+            backupDir.deleteRecursively()
+        }
+    }
 }

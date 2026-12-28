@@ -1,11 +1,13 @@
 package com.otium.desktop.reader.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 
 @Composable
@@ -31,6 +33,7 @@ fun PdfJumpDialog(
                 onValueChange = { raw -> input = raw.filter { it.isDigit() } },
                 label = { Text(strings.enterPageNumber(totalPages)) },
                 singleLine = true,
+                shape = RoundedCornerShape(12.dp),
                 isError = input.isNotEmpty() && !valid,
                 modifier = Modifier.focusRequester(focusRequester).onKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && (event.key == Key.Enter || event.key == Key.NumPadEnter) && parsed != null && valid) {

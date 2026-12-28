@@ -33,7 +33,7 @@ fun PdfPageTextDialog(
     var pageText by remember(filePath, pageNumber) { mutableStateOf<String?>(null) }
     var isRunningOcr by remember(filePath, pageNumber) { mutableStateOf(false) }
     var ocrError by remember(filePath, pageNumber) { mutableStateOf<String?>(null) }
-    var copied by remember { mutableStateOf(false) }
+    var copied by remember(filePath, pageNumber) { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
 

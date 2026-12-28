@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import java.io.File
@@ -62,8 +63,9 @@ fun DesktopUpdateBanner(
                                 Spacer(Modifier.height(6.dp))
                                 LinearProgressIndicator(
                                     progress = { state.progress },
-                                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                                    color = MaterialTheme.colorScheme.primary
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.18f)
                                 )
                             }
                             is DesktopUpdateState.ReadyToInstall -> {

@@ -20,10 +20,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopDocument
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -60,14 +64,27 @@ fun DocumentListRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val fileMissing = remember(document.filePath) { !java.io.File(document.filePath).exists() }
+            val fileMissing by produceState(initialValue = false, key1 = document.filePath) {
+                value = withContext(Dispatchers.IO) { !File(document.filePath).exists() }
+            }
+            val pct = (document.progressFraction * 100).toInt()
             Icon(Icons.Rounded.PictureAsPdf, contentDescription = null, tint = if (fileMissing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-            Text(document.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(
+                document.title,
+                style = MaterialTheme.typography.titleSmall.copy(textDirection = TextDirection.ContentOrRtl),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
             if (fileMissing) {
                 Text(strings.fileMissingLabel, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
             } else {
                 Text(strings.pagesCountLabel(document.totalPages), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(strings.pageOf(document.lastPage, document.totalPages), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "${strings.pageOf(document.lastPage, document.totalPages)} • \u2066$pct%\u2069",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
             LinearProgressIndicator(
                 progress = { document.progressFraction },
@@ -77,7 +94,11 @@ fun DocumentListRow(
             )
             Box {
                 IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(30.dp)) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(
+                        Icons.Rounded.MoreVert,
+                        contentDescription = if (strings.isArabic) "خيارات المستند" else "Document options",
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
                 DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
             }

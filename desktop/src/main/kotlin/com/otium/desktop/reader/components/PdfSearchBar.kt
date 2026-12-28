@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.*
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.pdf.OtiumNativeSearch
@@ -92,6 +93,21 @@ fun PdfSearchBar(
                     onValueChange = { query = it },
                     placeholder = { Text(strings.searchInDocPlaceholder) },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    query = ""
+                                    hits = emptyList()
+                                    hasSearched = false
+                                    searchJob?.cancel()
+                                },
+                                modifier = Modifier.size(26.dp)
+                            ) {
+                                Icon(Icons.Rounded.Close, contentDescription = strings.cancel, modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier.weight(1f).focusRequester(searchFocusRequester).onKeyEvent { event ->
@@ -107,7 +123,7 @@ fun PdfSearchBar(
                     Text(if (searching) strings.searchingLabel else strings.searchAction)
                 }
                 if (hits.isNotEmpty()) {
-                    Text("${selectedHitIdx + 1}/${hits.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text("\u2066${selectedHitIdx + 1}/${hits.size}\u2069", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
                     IconButton(onClick = { stepHit(-1) }, modifier = Modifier.size(30.dp)) {
                         Icon(Icons.AutoMirrored.Rounded.NavigateBefore, contentDescription = strings.prevMatch)
                     }
@@ -118,6 +134,14 @@ fun PdfSearchBar(
                 IconButton(onClick = onClose) {
                     Icon(Icons.Rounded.Close, contentDescription = strings.cancel)
                 }
+            }
+
+            if (searching) {
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().height(2.dp).clip(RoundedCornerShape(1.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                )
             }
 
             if (hits.isNotEmpty()) {
@@ -133,7 +157,7 @@ fun PdfSearchBar(
                             }
                         ) {
                             Text(
-                                text = "${strings.pageShort(hit.pageNumber)} (${hit.matchCount})",
+                                text = "${strings.pageShort(hit.pageNumber)} \u2066(${hit.matchCount})\u2069",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
@@ -144,7 +168,7 @@ fun PdfSearchBar(
                 hits.getOrNull(selectedHitIdx)?.snippet?.takeIf { it.isNotBlank() }?.let { snippet ->
                     Text(
                         text = snippet,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.ContentOrRtl),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2
                     )

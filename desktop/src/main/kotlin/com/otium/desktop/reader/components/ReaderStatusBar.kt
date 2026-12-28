@@ -40,7 +40,7 @@ fun ReaderStatusBar(
         Column {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(
-                modifier = Modifier.fillMaxWidth().height(32.dp).padding(horizontal = 14.dp),
+                modifier = Modifier.fillMaxWidth().height(34.dp).padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -91,12 +91,16 @@ fun ReaderStatusBar(
 
                     VerticalDivider(modifier = Modifier.height(16.dp).padding(horizontal = 4.dp))
 
-                    IconButton(onClick = onZoomOut, modifier = Modifier.size(24.dp)) {
+                    IconButton(
+                        onClick = onZoomOut,
+                        enabled = zoomScale > 0.5f,
+                        modifier = Modifier.size(24.dp)
+                    ) {
                         Icon(Icons.Rounded.ZoomOut, contentDescription = strings.zoomOut, modifier = Modifier.size(15.dp))
                     }
                     Text(
                         text = when (zoomFitMode) {
-                            ZoomFitMode.CUSTOM -> "${(zoomScale * 100).toInt()}%"
+                            ZoomFitMode.CUSTOM -> "\u2066${(zoomScale * 100).toInt()}%\u2069"
                             ZoomFitMode.FIT_WIDTH -> strings.fitWidth
                             ZoomFitMode.FIT_PAGE -> strings.fitPage
                         },
@@ -107,7 +111,11 @@ fun ReaderStatusBar(
                             .clickable(onClick = onResetZoom)
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     )
-                    IconButton(onClick = onZoomIn, modifier = Modifier.size(24.dp)) {
+                    IconButton(
+                        onClick = onZoomIn,
+                        enabled = zoomScale < 2.5f,
+                        modifier = Modifier.size(24.dp)
+                    ) {
                         Icon(Icons.Rounded.ZoomIn, contentDescription = strings.zoomIn, modifier = Modifier.size(15.dp))
                     }
                 }

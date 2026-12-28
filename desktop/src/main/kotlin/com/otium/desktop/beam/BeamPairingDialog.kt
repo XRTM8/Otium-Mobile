@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CastConnected
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.*
@@ -127,7 +128,12 @@ fun BeamPairingDialog(
                             },
                             modifier = Modifier.size(28.dp)
                         ) {
-                            Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(
+                                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                contentDescription = if (copied) strings.copiedNotice else strings.copyAllText,
+                                tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
                         }
                     }
                 }
@@ -170,7 +176,7 @@ fun BeamPairingDialog(
         },
         confirmButton = {
             Button(onClick = onDismiss) {
-                Text(strings.save)
+                Text(strings.closeLabel)
             }
         },
         dismissButton = {

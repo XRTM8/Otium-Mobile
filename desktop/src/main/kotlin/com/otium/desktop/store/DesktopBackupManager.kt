@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
 @Serializable
 data class OtiumBackupDocument(
@@ -53,7 +55,20 @@ object DesktopBackupManager {
                     )
                 }
             )
-            targetFile.writeText(json.encodeToString(payload))
+            targetFile.parentFile?.mkdirs()
+            val parentDir = targetFile.parentFile?.toPath() ?: File(".").toPath()
+            val tmpPath = Files.createTempFile(parentDir, "${targetFile.name}.", ".tmp")
+            try {
+                tmpPath.toFile().writeText(json.encodeToString(payload), Charsets.UTF_8)
+                runCatching {
+                    Files.move(tmpPath, targetFile.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                }.onFailure {
+                    Files.move(tmpPath, targetFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } catch (t: Throwable) {
+                runCatching { Files.deleteIfExists(tmpPath) }
+                throw t
+            }
             true
         }.getOrDefault(false)
     }
@@ -64,7 +79,7 @@ object DesktopBackupManager {
     ): List<DesktopDocument>? = withContext(Dispatchers.IO) {
         if (!sourceFile.exists()) return@withContext null
         runCatching {
-            val payload = json.decodeFromString<OtiumBackupPayload>(sourceFile.readText())
+            val payload = json.decodeFromString<OtiumBackupPayload>(sourceFile.readText(Charsets.UTF_8))
             val byId = payload.documents.filter { it.id.isNotBlank() }.associateBy { it.id }
             val byTitle = payload.documents.groupBy { it.title.lowercase() }
             val matchedKeys = mutableSetOf<OtiumBackupDocument>()
@@ -87,9 +102,9 @@ object DesktopBackupManager {
                         filePath = b.filePath,
                         lastPage = b.lastPage.coerceAtLeast(1),
                         totalPages = b.lastPage.coerceAtLeast(1),
-                        bookmarks = b.bookmarks,
-                        notes = b.notes,
-                        highlights = b.highlights
+                        bookmarks = b.bookmarks.distinct().sorted(),
+                        notes = b.notes.distinctBy { it.id },
+                        highlights = b.highlights.distinctBy { it.id }
                     )
                 }
             mergedExisting + restoredNew
@@ -117,6 +132,7 @@ object DesktopBackupManager {
                     )
                 }
             )
+            targetFile.parentFile?.mkdirs()
             targetFile.writeText(md, Charsets.UTF_8)
             true
         }.getOrDefault(false)

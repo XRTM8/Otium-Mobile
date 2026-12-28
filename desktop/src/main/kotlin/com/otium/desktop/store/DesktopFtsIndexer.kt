@@ -3,12 +3,14 @@ package com.otium.desktop.store
 import com.otium.desktop.model.DesktopDocument
 import com.otium.desktop.pdf.DesktopPdfRenderer
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.yield
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.coroutineContext
 
 /**
  * Background cancellable FTS5 indexer for Otium Desktop.
@@ -26,7 +28,8 @@ class DesktopFtsIndexer(
         if (!file.exists()) return
         if (activeJobs.containsKey(document.id)) return
 
-        val job = scope.launch(Dispatchers.IO) {
+        val job = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
                 if (store.hasIndexedPages(document.id)) return@launch
                 DesktopPdfRenderer.extractPagesTextFlow(document.filePath).collect { (pageNumber, text) ->
@@ -36,10 +39,16 @@ class DesktopFtsIndexer(
                     yield()
                 }
             } finally {
-                activeJobs.remove(document.id)
+                if (self != null) {
+                    activeJobs.remove(document.id, self)
+                }
             }
         }
-        activeJobs[document.id] = job
+        if (activeJobs.putIfAbsent(document.id, job) == null) {
+            job.start()
+        } else {
+            job.cancel()
+        }
     }
 
     fun cancel(docId: String) {

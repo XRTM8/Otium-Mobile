@@ -180,7 +180,7 @@ class DesktopSqliteStore(private val dbFile: File) {
             st.executeQuery("SELECT id, doc_id, page, text FROM notes").use { rs ->
                 while (rs.next()) {
                     notesByDoc.getOrPut(rs.getString(2)) { mutableListOf() }
-                        .add(DesktopPageNote(rs.getString(1), rs.getInt(3), rs.getString(4)))
+                        .add(DesktopPageNote(rs.getString(1), rs.getInt(3), rs.getString(4) ?: ""))
                 }
             }
         }
@@ -196,8 +196,8 @@ class DesktopSqliteStore(private val dbFile: File) {
                             yFraction = rs.getFloat(5),
                             wFraction = rs.getFloat(6),
                             hFraction = rs.getFloat(7),
-                            colorHex = rs.getString(8),
-                            textSnippet = rs.getString(9)
+                            colorHex = rs.getString(8) ?: "#FFD54F",
+                            textSnippet = rs.getString(9) ?: ""
                         )
                     )
                 }
@@ -223,10 +223,14 @@ class DesktopSqliteStore(private val dbFile: File) {
                 }
             }
             conn.prepareStatement("DELETE FROM documents WHERE id = ?").use { del ->
-                for (id in existingIds) {
-                    if (id !in keepIds) {
-                        del.setString(1, id)
-                        del.executeUpdate()
+                conn.prepareStatement("DELETE FROM page_text_fts WHERE doc_id = ?").use { delFts ->
+                    for (id in existingIds) {
+                        if (id !in keepIds) {
+                            del.setString(1, id)
+                            del.executeUpdate()
+                            delFts.setString(1, id)
+                            delFts.executeUpdate()
+                        }
                     }
                 }
             }
@@ -412,17 +416,24 @@ class DesktopSqliteStore(private val dbFile: File) {
 
     fun indexPageText(docId: String, pageNumber: Int, rawText: String) = withConnection { conn ->
         val normText = SharedArabicSearchMatcher.normalizeArabicText(rawText)
-        conn.prepareStatement("DELETE FROM page_text_fts WHERE doc_id = ? AND page = ?").use { del ->
-            del.setString(1, docId)
-            del.setInt(2, pageNumber)
-            del.executeUpdate()
-        }
-        conn.prepareStatement("INSERT INTO page_text_fts (doc_id, page, norm_text, raw_text) VALUES (?, ?, ?, ?)").use { ins ->
-            ins.setString(1, docId)
-            ins.setInt(2, pageNumber)
-            ins.setString(3, normText)
-            ins.setString(4, rawText)
-            ins.executeUpdate()
+        conn.autoCommit = false
+        try {
+            conn.prepareStatement("DELETE FROM page_text_fts WHERE doc_id = ? AND page = ?").use { del ->
+                del.setString(1, docId)
+                del.setInt(2, pageNumber)
+                del.executeUpdate()
+            }
+            conn.prepareStatement("INSERT INTO page_text_fts (doc_id, page, norm_text, raw_text) VALUES (?, ?, ?, ?)").use { ins ->
+                ins.setString(1, docId)
+                ins.setInt(2, pageNumber)
+                ins.setString(3, normText)
+                ins.setString(4, rawText)
+                ins.executeUpdate()
+            }
+            conn.commit()
+        } catch (t: Throwable) {
+            runCatching { conn.rollback() }
+            throw t
         }
     }
 
@@ -482,6 +493,7 @@ class DesktopSqliteStore(private val dbFile: File) {
             .joinToString(" ") { "\"$it\"*" }
         if (expr.isEmpty()) return emptyList()
 
+        val safeLimit = limit.coerceIn(1, 500)
         return withConnection { conn ->
             val sql = if (docId != null) {
                 "SELECT doc_id, page, raw_text FROM page_text_fts WHERE page_text_fts MATCH ? AND doc_id = ? LIMIT ?"
@@ -492,14 +504,14 @@ class DesktopSqliteStore(private val dbFile: File) {
                 ps.setString(1, expr)
                 if (docId != null) {
                     ps.setString(2, docId)
-                    ps.setInt(3, limit)
+                    ps.setInt(3, safeLimit)
                 } else {
-                    ps.setInt(2, limit)
+                    ps.setInt(2, safeLimit)
                 }
                 val hits = mutableListOf<DesktopFtsHit>()
                 ps.executeQuery().use { rs ->
                     while (rs.next()) {
-                        val raw = rs.getString(3).replace(Regex("\\s+"), " ").trim()
+                        val raw = (rs.getString(3) ?: "").replace(Regex("\\s+"), " ").trim()
                         hits.add(DesktopFtsHit(rs.getString(1), rs.getInt(2), raw.take(120)))
                     }
                 }

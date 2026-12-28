@@ -104,6 +104,7 @@ fun DesktopAppShell(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SidebarNavItem(
     label: String,
@@ -120,50 +121,65 @@ private fun SidebarNavItem(
             selected -> MaterialTheme.colorScheme.primaryContainer
             hovered -> MaterialTheme.colorScheme.surfaceContainerLow
             else -> MaterialTheme.colorScheme.surfaceContainerLowest
-        }
+        },
+        label = "nav_item_bg"
     )
     val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
 
-    Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = bgColor,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(42.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .hoverable(hoverSource)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = if (collapsed) 0.dp else 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(10.dp)
+    val itemContent: @Composable () -> Unit = {
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = bgColor,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .hoverable(hoverSource)
+                .clickable(onClick = onClick)
         ) {
-            Box {
-                Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(19.dp))
-                if (collapsed && showDot) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .align(Alignment.TopEnd)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary)
-                    )
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = if (collapsed) 0.dp else 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = if (collapsed) Arrangement.Center else Arrangement.spacedBy(10.dp)
+            ) {
+                Box {
+                    Icon(icon, contentDescription = label, tint = contentColor, modifier = Modifier.size(19.dp))
+                    if (collapsed && showDot) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .align(Alignment.TopEnd)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+                    }
                 }
-            }
-            if (!collapsed) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                if (showDot) {
-                    Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                if (!collapsed) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (showDot) {
+                        Box(modifier = Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    }
                 }
             }
         }
+    }
+
+    if (collapsed) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+            tooltip = { PlainTooltip { Text(label, style = MaterialTheme.typography.labelSmall) } },
+            state = rememberTooltipState()
+        ) {
+            itemContent()
+        }
+    } else {
+        itemContent()
     }
 }

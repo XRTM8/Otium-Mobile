@@ -126,7 +126,11 @@ fun DocumentGridCard(
                 }
                 Box {
                     IconButton(onClick = { menuExpanded = true }) {
-                        Icon(Icons.Rounded.MoreVert, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(
+                            Icons.Rounded.MoreVert,
+                            contentDescription = if (strings.isArabic) "خيارات المستند" else "Document options",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     DocumentActionMenu(expanded = menuExpanded, document = document, strings = strings, onDismiss = { menuExpanded = false }, onRename = onRename, onDelete = onDelete, onRelink = onRelink)
                 }
@@ -169,6 +173,10 @@ fun DocumentActionMenu(
             )
         }
         DropdownMenuItem(text = { Text(strings.rename) }, leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) }, onClick = { onDismiss(); onRename(document) })
-        DropdownMenuItem(text = { Text(strings.delete) }, leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null) }, onClick = { onDismiss(); onDelete(document) })
+        DropdownMenuItem(
+            text = { Text(strings.delete, color = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            onClick = { onDismiss(); onDelete(document) }
+        )
     }
 }

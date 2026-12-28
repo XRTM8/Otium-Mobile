@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
@@ -137,7 +138,7 @@ fun DesktopLibraryScreen(
                                         )
                                         Text(
                                             text = hit.snippet,
-                                            style = MaterialTheme.typography.bodySmall,
+                                            style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.ContentOrRtl),
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -152,10 +153,14 @@ fun DesktopLibraryScreen(
 
             if (documents.isEmpty()) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(56.dp))
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(60.dp))
                         Text(strings.emptyLibraryTitle, style = MaterialTheme.typography.titleLarge)
                         Text(strings.emptyLibrarySubtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.height(4.dp))
+                        Button(onClick = onOpenPdfPicker, shape = RoundedCornerShape(12.dp)) {
+                            Text(strings.openPdf, style = MaterialTheme.typography.labelLarge)
+                        }
                     }
                 }
             } else {
@@ -175,7 +180,17 @@ fun DesktopLibraryScreen(
 
                 if (filtered.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(strings.noSearchResults, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(strings.noSearchResults, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (query.isNotBlank() || filter != LibraryFilter.ALL) {
+                                OutlinedButton(
+                                    onClick = { query = ""; filter = LibraryFilter.ALL },
+                                    shape = RoundedCornerShape(10.dp)
+                                ) {
+                                    Text(if (strings.isArabic) "إعادة ضبط البحث والتصفية" else "Clear search & filters")
+                                }
+                            }
+                        }
                     }
                 } else if (listDocs.isNotEmpty()) {
                     Text("${strings.recentDocuments} (${listDocs.size})", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onBackground)

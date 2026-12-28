@@ -27,6 +27,52 @@ data class PdfWordBox(
  */
 object PdfHighlightGeometry {
 
+    /** Returns true if the text contains Arabic, Hebrew, or Syriac RTL script characters. */
+    fun isRtlText(text: String): Boolean {
+        for (ch in text) {
+            val code = ch.code
+            if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) {
+                return true
+            }
+        }
+        return false
+    }
+
+    /**
+     * Orders selected words in natural reading order per visual line:
+     * top-to-bottom across lines, right-to-left on predominantly RTL lines,
+     * and left-to-right on LTR lines.
+     */
+    fun buildOrderedSnippet(words: List<PdfWordBox>, maxChars: Int = 240): String {
+        if (words.isEmpty()) return ""
+        val lines = groupWordsIntoLines(words)
+        val joined = lines.joinToString(" ") { line ->
+            val rtlCount = line.count { isRtlText(it.text) }
+            val isLineRtl = rtlCount > line.size / 2
+            val ordered = if (isLineRtl) line.sortedByDescending { it.xFraction } else line.sortedBy { it.xFraction }
+            ordered.joinToString(" ") { it.text.trim() }
+        }.trim()
+        return if (maxChars > 0 && joined.length > maxChars) joined.take(maxChars) else joined
+    }
+
+    private fun groupWordsIntoLines(words: List<PdfWordBox>): List<List<PdfWordBox>> {
+        val sorted = words.sortedWith(compareBy<PdfWordBox>({ it.yFraction }, { it.xFraction }))
+        val lines = mutableListOf<MutableList<PdfWordBox>>()
+        for (word in sorted) {
+            val midY = word.yFraction + word.hFraction * 0.5f
+            val targetLine = lines.firstOrNull { line ->
+                val ref = line.first()
+                val refMidY = ref.yFraction + ref.hFraction * 0.5f
+                val maxH = max(ref.hFraction, word.hFraction)
+                val distY = abs(midY - refMidY)
+                distY <= maxH * 0.65f || (word.lineIndex == ref.lineIndex && distY <= maxH * 1.15f)
+            }
+            if (targetLine != null) targetLine.add(word)
+            else lines.add(mutableListOf(word))
+        }
+        return lines
+    }
+
     /**
      * Merges selected word boxes into at most one [DesktopHighlight] per visual line,
      * eliminating overlapping word gaps and record bloat.
@@ -35,22 +81,10 @@ object PdfHighlightGeometry {
         words: List<PdfWordBox>,
         pageNumber: Int,
         colorHex: String,
-        snippet: String = words.joinToString(" ") { it.text }.take(240)
+        snippet: String = buildOrderedSnippet(words)
     ): List<DesktopHighlight> {
         if (words.isEmpty()) return emptyList()
-        val sorted = words.sortedWith(compareBy<PdfWordBox>({ it.yFraction }, { it.xFraction }))
-        val lines = mutableListOf<MutableList<PdfWordBox>>()
-        for (word in sorted) {
-            val midY = word.yFraction + word.hFraction * 0.5f
-            val targetLine = lines.firstOrNull { line ->
-                val ref = line.first()
-                val refMidY = ref.yFraction + ref.hFraction * 0.5f
-                val tolerance = max(ref.hFraction, word.hFraction) * 0.65f
-                word.lineIndex == ref.lineIndex || abs(midY - refMidY) <= tolerance
-            }
-            if (targetLine != null) targetLine.add(word)
-            else lines.add(mutableListOf(word))
-        }
+        val lines = groupWordsIntoLines(words)
         return lines.map { line ->
             val minX = line.minOf { it.xFraction }.coerceIn(0f, 1f)
             val minY = line.minOf { it.yFraction }.coerceIn(0f, 1f)
@@ -67,6 +101,36 @@ object PdfHighlightGeometry {
                 textSnippet = snippet
             )
         }
+    }
+
+    /**
+     * Returns the most specific highlight containing normalized point ([normX], [normY]),
+     * allowing a small forgiving [padding] around narrow highlight bands.
+     */
+    fun findHighlightAt(
+        highlights: List<DesktopHighlight>,
+        normX: Float,
+        normY: Float,
+        padding: Float = 0.004f
+    ): DesktopHighlight? {
+        return highlights
+            .filter { hl ->
+                normX >= hl.xFraction - padding &&
+                    normX <= hl.xFraction + hl.wFraction + padding &&
+                    normY >= hl.yFraction - padding &&
+                    normY <= hl.yFraction + hl.hFraction + padding
+            }
+            .minByOrNull { it.wFraction * it.hFraction }
+    }
+
+    /**
+     * Groups multi-line highlight spans sharing the same page & snippet into one
+     * representative item sorted by page number and vertical position.
+     */
+    fun groupHighlightsByPassage(highlights: List<DesktopHighlight>): List<DesktopHighlight> {
+        return highlights
+            .sortedWith(compareBy<DesktopHighlight>({ it.page }, { it.yFraction }, { it.xFraction }))
+            .distinctBy { if (it.textSnippet.isNotBlank()) "${it.page}#${it.textSnippet}" else it.id }
     }
 
     /** Maps a full-page normalized highlight into the displayed auto-cropped coordinate space. */

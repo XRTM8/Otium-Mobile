@@ -16,6 +16,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -35,6 +40,7 @@ import com.otium.desktop.reader.components.*
 import com.otium.desktop.store.DesktopBackupManager
 import com.otium.shared.core.PageJumpHistory
 import com.otium.shared.protocol.BeamPoint
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.Cursor
 import java.awt.FileDialog
@@ -107,6 +113,8 @@ fun DesktopReaderScreen(
     var showNoteDialog by remember { mutableStateOf(false) }
     var noteTargetDocId by remember(document.id) { mutableStateOf(document.id) }
     var noteTargetPage by remember(document.id) { mutableStateOf(document.lastPage) }
+    var noteQuoteSnippet by remember(document.id) { mutableStateOf("") }
+    var statusNotice by remember(document.id) { mutableStateOf<String?>(null) }
     var hoverTopEdge by remember { mutableStateOf(false) }
     var isSplitView by remember { mutableStateOf(false) }
     var peekPage by remember(document.id) { mutableStateOf<Int?>(null) }
@@ -114,6 +122,12 @@ fun DesktopReaderScreen(
     var splitPage by remember(secondaryDoc?.id) { mutableStateOf(secondaryDoc?.lastPage ?: 1) }
     LaunchedEffect(secondaryDoc) {
         if (secondaryDoc == null && isSplitView) isSplitView = false
+    }
+    LaunchedEffect(statusNotice) {
+        if (statusNotice != null) {
+            delay(2400)
+            statusNotice = null
+        }
     }
 
     val scope = rememberCoroutineScope()
@@ -160,7 +174,12 @@ fun DesktopReaderScreen(
         val fileName = dialog.file ?: return
         val target = File(dir, if (fileName.endsWith(".md", ignoreCase = true)) fileName else "$fileName.md")
         scope.launch {
-            DesktopBackupManager.exportDocumentMarkdown(target, document)
+            val result = runCatching { DesktopBackupManager.exportDocumentMarkdown(target, document) }
+            statusNotice = if (result.isSuccess) {
+                if (strings.isArabic) "تم تصدير الملاحظات بصيغة Markdown" else "Notes exported to Markdown"
+            } else {
+                if (strings.isArabic) "فشل تصدير الملاحظات" else "Failed to export Markdown"
+            }
         }
     }
 
@@ -172,20 +191,60 @@ fun DesktopReaderScreen(
         val fileName = dialog.file ?: return
         val target = File(dir, if (fileName.endsWith(".pdf", ignoreCase = true)) fileName else "$fileName.pdf")
         scope.launch {
-            com.otium.desktop.pdf.DesktopPdfAnnotationExporter.exportAnnotatedCopy(
-                sourceFile = File(document.filePath),
-                targetFile = target,
-                highlights = document.highlights,
-                password = com.otium.desktop.pdf.DesktopPdfRenderer.getPassword(document.filePath)
-            )
+            val result = runCatching {
+                com.otium.desktop.pdf.DesktopPdfAnnotationExporter.exportAnnotatedCopy(
+                    sourceFile = File(document.filePath),
+                    targetFile = target,
+                    highlights = document.highlights,
+                    password = com.otium.desktop.pdf.DesktopPdfRenderer.getPassword(document.filePath)
+                )
+            }
+            statusNotice = if (result.isSuccess) {
+                if (strings.isArabic) "تم تصدير نسخة PDF مع التظليلات" else "Annotated PDF exported"
+            } else {
+                if (strings.isArabic) "تعذر تصدير ملف PDF بالتظليلات" else "Failed to export annotated PDF"
+            }
         }
+    }
+
+    fun deleteHighlightWithNotice(highlightId: String) {
+        onDeleteHighlight(highlightId)
+        statusNotice = if (strings.isArabic) "تم حذف التظليل" else "Highlight deleted"
+    }
+
+    fun recolorHighlight(highlightId: String, newColorHex: String) {
+        val target = document.highlights.find { it.id == highlightId } ?: return
+        val group = if (target.textSnippet.isNotBlank()) {
+            document.highlights.filter { it.page == target.page && it.textSnippet == target.textSnippet }
+        } else {
+            listOf(target)
+        }
+        val recolored = group.map { it.copy(colorHex = newColorHex) }
+        onDeleteHighlight(highlightId)
+        onAddHighlights(recolored)
+        statusNotice = if (strings.isArabic) "تم تحديث لون التظليل" else "Highlight color updated"
     }
 
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
     val currentInspectorWidth by rememberUpdatedState(inspectorWidthDp)
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                    val anyDialogOpen = showJumpDialog || showPageTextDialog || showNoteDialog
+                    when {
+                        anyDialogOpen -> false
+                        showSearchBar -> { onShowSearchBar(false); true }
+                        peekPage != null -> { peekPage = null; true }
+                        isSelectionModeActive -> { isSelectionModeActive = false; true }
+                        else -> false
+                    }
+                } else false
+            }
+    ) {
         if (!isFocusMode) {
             ReaderTopBar(
                 document = document,
@@ -218,6 +277,7 @@ fun DesktopReaderScreen(
                 onOpenNoteDialog = {
                     noteTargetDocId = document.id
                     noteTargetPage = document.lastPage
+                    noteQuoteSnippet = ""
                     showNoteDialog = true
                 },
                 onPrintDocument = onPrintDocument,
@@ -227,9 +287,23 @@ fun DesktopReaderScreen(
                 onJumpBack = ::jumpBack,
                 onJumpForward = ::jumpForward,
                 autoCropMargins = autoCropMargins,
-                onToggleAutoCrop = onToggleAutoCrop,
+                onToggleAutoCrop = {
+                    onToggleAutoCrop()
+                    statusNotice = if (!autoCropMargins) {
+                        if (strings.isArabic) "تم تفعيل قص الهوامش" else "Auto-crop enabled"
+                    } else {
+                        if (strings.isArabic) "تم إيقاف قص الهوامش" else "Auto-crop disabled"
+                    }
+                },
                 isRtlReading = document.isRtlReading,
-                onToggleReadingDirection = onToggleReadingDirection,
+                onToggleReadingDirection = {
+                    onToggleReadingDirection()
+                    statusNotice = if (!document.isRtlReading) {
+                        if (strings.isArabic) "اتجاه القراءة: يمين إلى يسار" else "Reading direction: RTL"
+                    } else {
+                        if (strings.isArabic) "اتجاه القراءة: يسار إلى يمين" else "Reading direction: LTR"
+                    }
+                },
                 isSelectionModeActive = isSelectionModeActive,
                 onToggleSelectionMode = { isSelectionModeActive = !isSelectionModeActive },
                 onExportAnnotatedPdf = ::exportAnnotatedPdfDialog,
@@ -266,7 +340,7 @@ fun DesktopReaderScreen(
                             strings = strings,
                             onSelectPage = ::jumpToPage,
                             onDeleteNote = onDeleteNote,
-                            onDeleteHighlight = onDeleteHighlight,
+                            onDeleteHighlight = ::deleteHighlightWithNotice,
                             onExportMarkdown = ::exportMarkdownDialog,
                             onPeekPage = { p -> peekPage = p }
                         )
@@ -314,12 +388,26 @@ fun DesktopReaderScreen(
                     onOpenNoteDialog = {
                         noteTargetDocId = document.id
                         noteTargetPage = document.lastPage
+                        noteQuoteSnippet = ""
                         showNoteDialog = true
                     },
-                    onAddHighlights = onAddHighlights,
+                    onAddHighlights = { hls ->
+                        onAddHighlights(hls)
+                        if (hls.isNotEmpty()) {
+                            statusNotice = if (strings.isArabic) "تم حفظ التظليل" else "Highlight saved"
+                        }
+                    },
                     onAddNoteWithText = onAddNote,
                     onPrintDocument = onPrintDocument,
                     onToggleFocusMode = onToggleFocusMode,
+                    onDeleteHighlight = ::deleteHighlightWithNotice,
+                    onUpdateHighlightColor = ::recolorHighlight,
+                    onEditHighlightNote = { hl ->
+                        noteTargetDocId = document.id
+                        noteTargetPage = hl.page
+                        noteQuoteSnippet = hl.textSnippet
+                        showNoteDialog = true
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight()
                 )
 
@@ -351,12 +439,19 @@ fun DesktopReaderScreen(
                         onOpenNoteDialog = {
                             noteTargetDocId = secondaryDoc.id
                             noteTargetPage = splitPage
+                            noteQuoteSnippet = ""
                             showNoteDialog = true
                         },
                         onAddHighlights = { hls -> onSecondaryAddHighlights(secondaryDoc.id, hls) },
                         onAddNoteWithText = { page, txt -> onSecondaryAddNote(secondaryDoc.id, page, txt) },
                         onPrintDocument = onPrintDocument,
                         onToggleFocusMode = onToggleFocusMode,
+                        onEditHighlightNote = { hl ->
+                            noteTargetDocId = secondaryDoc.id
+                            noteTargetPage = hl.page
+                            noteQuoteSnippet = hl.textSnippet
+                            showNoteDialog = true
+                        },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
@@ -399,6 +494,26 @@ fun DesktopReaderScreen(
                     }
                 }
             }
+
+            androidx.compose.animation.AnimatedVisibility(
+                visible = statusNotice != null,
+                enter = fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.94f),
+                    shadowElevation = 6.dp
+                ) {
+                    Text(
+                        text = statusNotice.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
         }
 
         if (!isFocusMode) {
@@ -427,14 +542,17 @@ fun DesktopReaderScreen(
         PdfNoteDialog(
             pageNumber = noteTargetPage,
             strings = strings,
-            onDismiss = { showNoteDialog = false },
+            quoteSnippet = noteQuoteSnippet,
+            onDismiss = { showNoteDialog = false; noteQuoteSnippet = "" },
             onSave = { noteText ->
                 if (noteTargetDocId == document.id) {
                     onAddNote(noteTargetPage, noteText)
                 } else {
                     onSecondaryAddNote(noteTargetDocId, noteTargetPage, noteText)
                 }
+                statusNotice = if (strings.isArabic) "تم حفظ الملاحظة" else "Note saved"
                 showNoteDialog = false
+                noteQuoteSnippet = ""
             }
         )
     }
