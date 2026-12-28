@@ -2,6 +2,9 @@ package com.otium.desktop.pdf
 
 import com.otium.desktop.model.DesktopHighlight
 import com.otium.shared.core.NormalizedCropRect
+import com.otium.shared.core.SharedHighlightGeometry
+import com.otium.shared.core.SharedRect
+import com.otium.shared.core.SharedTextSpan
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -9,7 +12,6 @@ import kotlinx.coroutines.withContext
 import org.apache.pdfbox.text.PDFTextStripper
 import org.apache.pdfbox.text.TextPosition
 import java.util.UUID
-import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -20,58 +22,27 @@ data class PdfWordBox(
     val wFraction: Float,
     val hFraction: Float,
     val lineIndex: Int = 0
-)
+) {
+    fun toSharedRect(): SharedRect = SharedRect.fromOriginSize(xFraction, yFraction, wFraction, hFraction)
+    fun toSharedSpan(): SharedTextSpan = SharedTextSpan(text = text, bounds = toSharedRect(), lineIndex = lineIndex)
+}
 
 /**
  * Pure geometry helpers for highlight merging and CropBox / auto-crop coordinate mapping.
+ * Delegates core RTL, line-grouping, snippet-ordering, hit-testing, and crop math to [SharedHighlightGeometry].
  */
 object PdfHighlightGeometry {
 
     /** Returns true if the text contains Arabic, Hebrew, or Syriac RTL script characters. */
-    fun isRtlText(text: String): Boolean {
-        for (ch in text) {
-            val code = ch.code
-            if (code in 0x0590..0x08FF || code in 0xFB1D..0xFDFF || code in 0xFE70..0xFEFF) {
-                return true
-            }
-        }
-        return false
-    }
+    fun isRtlText(text: String): Boolean = SharedHighlightGeometry.isRtlText(text)
 
     /**
      * Orders selected words in natural reading order per visual line:
      * top-to-bottom across lines, right-to-left on predominantly RTL lines,
      * and left-to-right on LTR lines.
      */
-    fun buildOrderedSnippet(words: List<PdfWordBox>, maxChars: Int = 240): String {
-        if (words.isEmpty()) return ""
-        val lines = groupWordsIntoLines(words)
-        val joined = lines.joinToString(" ") { line ->
-            val rtlCount = line.count { isRtlText(it.text) }
-            val isLineRtl = rtlCount > line.size / 2
-            val ordered = if (isLineRtl) line.sortedByDescending { it.xFraction } else line.sortedBy { it.xFraction }
-            ordered.joinToString(" ") { it.text.trim() }
-        }.trim()
-        return if (maxChars > 0 && joined.length > maxChars) joined.take(maxChars) else joined
-    }
-
-    private fun groupWordsIntoLines(words: List<PdfWordBox>): List<List<PdfWordBox>> {
-        val sorted = words.sortedWith(compareBy<PdfWordBox>({ it.yFraction }, { it.xFraction }))
-        val lines = mutableListOf<MutableList<PdfWordBox>>()
-        for (word in sorted) {
-            val midY = word.yFraction + word.hFraction * 0.5f
-            val targetLine = lines.firstOrNull { line ->
-                val ref = line.first()
-                val refMidY = ref.yFraction + ref.hFraction * 0.5f
-                val maxH = max(ref.hFraction, word.hFraction)
-                val distY = abs(midY - refMidY)
-                distY <= maxH * 0.65f || (word.lineIndex == ref.lineIndex && distY <= maxH * 1.15f)
-            }
-            if (targetLine != null) targetLine.add(word)
-            else lines.add(mutableListOf(word))
-        }
-        return lines
-    }
+    fun buildOrderedSnippet(words: List<PdfWordBox>, maxChars: Int = 240): String =
+        SharedHighlightGeometry.buildOrderedSnippet(words.map { it.toSharedSpan() }, maxChars = maxChars)
 
     /**
      * Merges selected word boxes into at most one [DesktopHighlight] per visual line,
@@ -84,12 +55,12 @@ object PdfHighlightGeometry {
         snippet: String = buildOrderedSnippet(words)
     ): List<DesktopHighlight> {
         if (words.isEmpty()) return emptyList()
-        val lines = groupWordsIntoLines(words)
+        val lines = SharedHighlightGeometry.groupSpansIntoLines(words.map { it.toSharedSpan() })
         return lines.map { line ->
-            val minX = line.minOf { it.xFraction }.coerceIn(0f, 1f)
-            val minY = line.minOf { it.yFraction }.coerceIn(0f, 1f)
-            val maxX = line.maxOf { it.xFraction + it.wFraction }.coerceIn(minX, 1f)
-            val maxY = line.maxOf { it.yFraction + it.hFraction }.coerceIn(minY, 1f)
+            val minX = line.minOf { it.bounds.left }.coerceIn(0f, 1f)
+            val minY = line.minOf { it.bounds.top }.coerceIn(0f, 1f)
+            val maxX = line.maxOf { it.bounds.right }.coerceIn(minX, 1f)
+            val maxY = line.maxOf { it.bounds.bottom }.coerceIn(minY, 1f)
             DesktopHighlight(
                 id = UUID.randomUUID().toString(),
                 page = pageNumber,
@@ -115,10 +86,8 @@ object PdfHighlightGeometry {
     ): DesktopHighlight? {
         return highlights
             .filter { hl ->
-                normX >= hl.xFraction - padding &&
-                    normX <= hl.xFraction + hl.wFraction + padding &&
-                    normY >= hl.yFraction - padding &&
-                    normY <= hl.yFraction + hl.hFraction + padding
+                SharedRect.fromOriginSize(hl.xFraction, hl.yFraction, hl.wFraction, hl.hFraction)
+                    .contains(normX, normY, toleranceX = padding, toleranceY = padding)
             }
             .minByOrNull { it.wFraction * it.hFraction }
     }
@@ -135,45 +104,32 @@ object PdfHighlightGeometry {
 
     /** Maps a full-page normalized highlight into the displayed auto-cropped coordinate space. */
     fun mapHighlightToCrop(hl: DesktopHighlight, crop: NormalizedCropRect?): DesktopHighlight {
-        if (crop == null || !crop.isCropped) return hl
-        val cw = (crop.right - crop.left).coerceAtLeast(0.01f)
-        val ch = (crop.bottom - crop.top).coerceAtLeast(0.01f)
-        val left = ((hl.xFraction - crop.left) / cw).coerceIn(0f, 1f)
-        val top = ((hl.yFraction - crop.top) / ch).coerceIn(0f, 1f)
-        val right = (((hl.xFraction + hl.wFraction) - crop.left) / cw).coerceIn(left, 1f)
-        val bottom = (((hl.yFraction + hl.hFraction) - crop.top) / ch).coerceIn(top, 1f)
+        val mapped = SharedHighlightGeometry.mapRectToCrop(
+            SharedRect.fromOriginSize(hl.xFraction, hl.yFraction, hl.wFraction, hl.hFraction),
+            crop
+        )
         return hl.copy(
-            xFraction = left,
-            yFraction = top,
-            wFraction = (right - left).coerceAtLeast(0.001f),
-            hFraction = (bottom - top).coerceAtLeast(0.001f)
+            xFraction = mapped.left,
+            yFraction = mapped.top,
+            wFraction = mapped.width.coerceAtLeast(0.001f),
+            hFraction = mapped.height.coerceAtLeast(0.001f)
         )
     }
 
     /** Maps a display-space normalized word box into the displayed auto-cropped coordinate space. */
     fun mapWordToCrop(word: PdfWordBox, crop: NormalizedCropRect?): PdfWordBox {
-        if (crop == null || !crop.isCropped) return word
-        val cw = (crop.right - crop.left).coerceAtLeast(0.01f)
-        val ch = (crop.bottom - crop.top).coerceAtLeast(0.01f)
-        val left = ((word.xFraction - crop.left) / cw).coerceIn(0f, 1f)
-        val top = ((word.yFraction - crop.top) / ch).coerceIn(0f, 1f)
-        val right = (((word.xFraction + word.wFraction) - crop.left) / cw).coerceIn(left, 1f)
-        val bottom = (((word.yFraction + word.hFraction) - crop.top) / ch).coerceIn(top, 1f)
+        val mapped = SharedHighlightGeometry.mapRectToCrop(word.toSharedRect(), crop)
         return word.copy(
-            xFraction = left,
-            yFraction = top,
-            wFraction = (right - left).coerceAtLeast(0.001f),
-            hFraction = (bottom - top).coerceAtLeast(0.001f)
+            xFraction = mapped.left,
+            yFraction = mapped.top,
+            wFraction = mapped.width.coerceAtLeast(0.001f),
+            hFraction = mapped.height.coerceAtLeast(0.001f)
         )
     }
 
     /** Maps a display-space normalized point (0..1) inside a cropped page back to full-page space. */
-    fun displayToFullPoint(x: Float, y: Float, crop: NormalizedCropRect?): Pair<Float, Float> {
-        if (crop == null || !crop.isCropped) return x.coerceIn(0f, 1f) to y.coerceIn(0f, 1f)
-        val fullX = (crop.left + x.coerceIn(0f, 1f) * (crop.right - crop.left)).coerceIn(0f, 1f)
-        val fullY = (crop.top + y.coerceIn(0f, 1f) * (crop.bottom - crop.top)).coerceIn(0f, 1f)
-        return fullX to fullY
-    }
+    fun displayToFullPoint(x: Float, y: Float, crop: NormalizedCropRect?): Pair<Float, Float> =
+        SharedHighlightGeometry.displayToFullPoint(x, y, crop)
 }
 
 object PdfTextPositionExtractor {
