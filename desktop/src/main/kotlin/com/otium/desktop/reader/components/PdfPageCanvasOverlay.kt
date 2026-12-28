@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
@@ -23,8 +20,8 @@ import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.desktop.model.DesktopHighlight
@@ -33,7 +30,6 @@ import com.otium.desktop.pdf.PdfHighlightGeometry
 import com.otium.shared.core.OtiumHighlightColor
 import com.otium.shared.protocol.BeamPoint
 import java.awt.Cursor
-import kotlin.math.roundToInt
 
 internal fun highlightFillColorFor(
     colorHex: String,
@@ -66,6 +62,7 @@ internal fun PageAnnotationsOverlay(
     if (highlights.isEmpty() && laserPoint == null) return
 
     val clipboard = LocalClipboardManager.current
+    val density = LocalDensity.current
     var hoveredId by remember(highlights) { mutableStateOf<String?>(null) }
     var selectedHighlight by remember(highlights) { mutableStateOf<DesktopHighlight?>(null) }
 
@@ -80,33 +77,25 @@ internal fun PageAnnotationsOverlay(
                 Modifier
                     .onPointerEvent(PointerEventType.Move) { event ->
                         val pos = event.changes.firstOrNull()?.position ?: return@onPointerEvent
-                        val w = size.width.coerceAtLeast(1).toFloat()
-                        val h = size.height.coerceAtLeast(1).toFloat()
                         hoveredId = PdfHighlightGeometry.findHighlightAt(
-                            highlights = highlights,
-                            normX = pos.x / w,
-                            normY = pos.y / h
+                            highlights,
+                            pos.x / size.width.coerceAtLeast(1).toFloat(),
+                            pos.y / size.height.coerceAtLeast(1).toFloat()
                         )?.id
                     }
                     .onPointerEvent(PointerEventType.Exit) { hoveredId = null }
-                    .pointerHoverIcon(
-                        if (hoveredId != null) PointerIcon(Cursor(Cursor.HAND_CURSOR)) else PointerIcon.Default
-                    )
+                    .pointerHoverIcon(if (hoveredId != null) PointerIcon(Cursor(Cursor.HAND_CURSOR)) else PointerIcon.Default)
                     .pointerInput(highlights) {
                         detectTapGestures { offset ->
-                            val w = size.width.coerceAtLeast(1).toFloat()
-                            val h = size.height.coerceAtLeast(1).toFloat()
                             val hit = PdfHighlightGeometry.findHighlightAt(
-                                highlights = highlights,
-                                normX = offset.x / w,
-                                normY = offset.y / h
+                                highlights,
+                                offset.x / size.width.coerceAtLeast(1).toFloat(),
+                                offset.y / size.height.coerceAtLeast(1).toFloat()
                             )
                             selectedHighlight = if (hit?.id == selectedHighlight?.id) null else hit
                         }
                     }
-            } else {
-                Modifier
-            }
+            } else Modifier
         )
     ) {
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -116,34 +105,18 @@ internal fun PageAnnotationsOverlay(
             highlights.forEach { hl ->
                 val hlKey = if (hl.textSnippet.isNotBlank()) "${hl.page}#${hl.textSnippet}" else hl.id
                 val isEmphasized = activeKey != null && activeKey == hlKey
-                val h = hl.hFraction * size.height
-                // Conservative horizontal/vertical padding keeps dense multi-line highlights crisp without smearing.
-                val padX = (h * 0.12f).coerceIn(1.5f, 3.5f)
-                val padY = (h * 0.04f).coerceIn(0.4f, 1.4f)
-                val left = (hl.xFraction * size.width - padX).coerceAtLeast(0f)
-                val top = (hl.yFraction * size.height - padY).coerceAtLeast(0f)
-                val right = (hl.xFraction * size.width + hl.wFraction * size.width + padX).coerceAtMost(size.width)
-                val bottom = (top + h + padY * 2f).coerceAtMost(size.height)
-                val radius = CornerRadius((h * 0.22f).coerceIn(2f, 5.5f))
-                val rectSize = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f))
-
-                drawRoundRect(
-                    color = highlightFillColorFor(hl.colorHex, pageColorMode, emphasized = isEmphasized),
-                    topLeft = Offset(left, top),
-                    size = rectSize,
-                    cornerRadius = radius
+                val stroke = if (isEmphasized) {
+                    Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb).copy(alpha = 0.88f)
+                } else null
+                drawRoundedHighlightBand(
+                    xFraction = hl.xFraction,
+                    yFraction = hl.yFraction,
+                    wFraction = hl.wFraction,
+                    hFraction = hl.hFraction,
+                    fillColor = highlightFillColorFor(hl.colorHex, pageColorMode, emphasized = isEmphasized),
+                    strokeColor = stroke,
+                    strokeWidth = 1.6f
                 )
-
-                if (isEmphasized) {
-                    val strokeColor = Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb).copy(alpha = 0.88f)
-                    drawRoundRect(
-                        color = strokeColor,
-                        topLeft = Offset(left, top),
-                        size = rectSize,
-                        cornerRadius = radius,
-                        style = Stroke(width = 1.6f)
-                    )
-                }
             }
 
             laserPoint?.let { pt ->
@@ -156,39 +129,33 @@ internal fun PageAnnotationsOverlay(
 
         val currentSelected = selectedHighlight
         if (interactive && currentSelected != null) {
-            val estPopoverW = with(androidx.compose.ui.platform.LocalDensity.current) {
-                (if (onUpdateHighlightColor != null) 360.dp else 250.dp).toPx()
-            }.coerceAtMost((containerW - 16f).coerceAtLeast(180f))
-            val estPopoverH = with(androidx.compose.ui.platform.LocalDensity.current) { 46.dp.toPx() }
-            val marginPx = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.toPx() }
+            val estPopoverW = with(density) { (if (onUpdateHighlightColor != null) 360.dp else 250.dp).toPx() }
+                .coerceAtMost((containerW - 16f).coerceAtLeast(180f))
+            val estPopoverH = with(density) { 46.dp.toPx() }
+            val marginPx = with(density) { 8.dp.toPx() }
 
-            val anchorCenterX = (currentSelected.xFraction + currentSelected.wFraction * 0.5f) * containerW
-            val anchorTop = currentSelected.yFraction * containerH
-            val anchorBottom = (currentSelected.yFraction + currentSelected.hFraction) * containerH
-
-            val xPx = (anchorCenterX - estPopoverW * 0.5f)
-                .coerceIn(marginPx, (containerW - estPopoverW - marginPx).coerceAtLeast(marginPx))
-            val yPx = if (anchorTop - estPopoverH - marginPx >= 0f) {
-                anchorTop - estPopoverH - marginPx
-            } else {
-                (anchorBottom + marginPx).coerceAtMost((containerH - estPopoverH - marginPx).coerceAtLeast(marginPx))
-            }
+            val offset = PdfSelectionMath.computeFloatingBarOffset(
+                anchorCenterXNorm = currentSelected.xFraction + currentSelected.wFraction * 0.5f,
+                anchorTopNorm = currentSelected.yFraction,
+                anchorBottomNorm = currentSelected.yFraction + currentSelected.hFraction,
+                containerW = containerW,
+                containerH = containerH,
+                barW = estPopoverW,
+                barH = estPopoverH,
+                margin = marginPx
+            )
 
             AnimatedVisibility(
                 visible = true,
                 enter = fadeIn(),
                 exit = fadeOut(),
-                modifier = Modifier
-                    .offset { IntOffset(xPx.roundToInt(), yPx.roundToInt()) }
-                    .pointerHoverIcon(PointerIcon.Default)
+                modifier = Modifier.offset { offset }.pointerHoverIcon(PointerIcon.Default)
             ) {
                 HighlightActionPopover(
                     highlight = currentSelected,
                     strings = strings,
                     onCopy = {
-                        if (currentSelected.textSnippet.isNotBlank()) {
-                            clipboard.setText(AnnotatedString(currentSelected.textSnippet))
-                        }
+                        if (currentSelected.textSnippet.isNotBlank()) clipboard.setText(AnnotatedString(currentSelected.textSnippet))
                         selectedHighlight = null
                     },
                     onUpdateColor = onUpdateHighlightColor?.let { cb ->
@@ -198,11 +165,8 @@ internal fun PageAnnotationsOverlay(
                         }
                     },
                     onEditNote = {
-                        if (onEditHighlightNote != null) {
-                            onEditHighlightNote(currentSelected)
-                        } else if (currentSelected.textSnippet.isNotBlank()) {
-                            onAddNoteWithText(currentSelected.page, currentSelected.textSnippet)
-                        }
+                        if (onEditHighlightNote != null) onEditHighlightNote(currentSelected)
+                        else if (currentSelected.textSnippet.isNotBlank()) onAddNoteWithText(currentSelected.page, currentSelected.textSnippet)
                         selectedHighlight = null
                     },
                     onDelete = onDeleteHighlight?.let { cb ->
