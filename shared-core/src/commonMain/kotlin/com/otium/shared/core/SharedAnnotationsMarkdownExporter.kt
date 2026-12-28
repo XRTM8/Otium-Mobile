@@ -21,13 +21,14 @@ object SharedAnnotationsMarkdownExporter {
         highlights: List<ExportableHighlight> = emptyList(),
         notes: List<ExportableNote> = emptyList()
     ): String = buildString {
-        appendLine("# ${documentTitle.trim().ifEmpty { "Untitled Document" }}")
+        val cleanTitle = documentTitle.replace(Regex("\\s+"), " ").trim().ifEmpty { "Untitled Document" }
+        appendLine("# $cleanTitle")
         if (totalPages > 0) {
             appendLine()
             appendLine("- **Pages:** $totalPages")
         }
 
-        val sortedBookmarks = bookmarks.distinct().sorted()
+        val sortedBookmarks = bookmarks.filter { it > 0 }.distinct().sorted()
         if (sortedBookmarks.isNotEmpty()) {
             appendLine()
             appendLine("## Bookmarks")
@@ -43,10 +44,12 @@ object SharedAnnotationsMarkdownExporter {
             for (hl in sortedHighlights) {
                 val colorName = OtiumHighlightColor.fromHex(hl.colorHex).name.lowercase().replaceFirstChar { it.uppercase() }
                 appendLine("### Page ${hl.pageNumber} · `[$colorName]`")
-                appendLine()
-                val quoteLines = hl.text.trim().lines()
-                for (line in quoteLines) {
-                    appendLine("> $line")
+                val trimmedText = hl.text.trim()
+                if (trimmedText.isNotEmpty()) {
+                    appendLine()
+                    for (line in trimmedText.lines()) {
+                        if (line.isEmpty()) appendLine(">") else appendLine("> $line")
+                    }
                 }
                 if (hl.note.isNotBlank()) {
                     appendLine()
@@ -61,7 +64,12 @@ object SharedAnnotationsMarkdownExporter {
             appendLine("## Notes")
             appendLine()
             for (note in sortedNotes) {
-                appendLine("- **Page ${note.pageNumber}:** ${note.text.trim()}")
+                val lines = note.text.trim().lines()
+                if (lines.isEmpty() || (lines.size == 1 && lines[0].isEmpty())) continue
+                appendLine("- **Page ${note.pageNumber}:** ${lines[0]}")
+                for (i in 1 until lines.size) {
+                    if (lines[i].isEmpty()) appendLine() else appendLine("  ${lines[i]}")
+                }
             }
             appendLine()
         }

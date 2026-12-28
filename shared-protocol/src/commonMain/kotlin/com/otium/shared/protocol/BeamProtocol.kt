@@ -76,10 +76,10 @@ object BeamCodec {
         is BeamMessage.PageSync ->
             """{"type":"page","page":${msg.page}}"""
         is BeamMessage.LaserMove ->
-            """{"type":"laser","x":${msg.x},"y":${msg.y},"active":${msg.active}}"""
+            """{"type":"laser","x":${safeFloat(msg.x)},"y":${safeFloat(msg.y)},"active":${msg.active}}"""
         is BeamMessage.StrokeAdd -> {
-            val pts = msg.points.joinToString(",") { "[${it.x},${it.y}]" }
-            """{"type":"stroke_add","id":"${escape(msg.id)}","page":${msg.page},"colorHex":"${escape(msg.colorHex)}","width":${msg.width},"points":[$pts]}"""
+            val pts = msg.points.joinToString(",") { "[${safeFloat(it.x)},${safeFloat(it.y)}]" }
+            """{"type":"stroke_add","id":"${escape(msg.id)}","page":${msg.page},"colorHex":"${escape(msg.colorHex)}","width":${safeFloat(msg.width)},"points":[$pts]}"""
         }
         is BeamMessage.StrokeUndo ->
             """{"type":"stroke_undo","page":${msg.page}}"""
@@ -149,6 +149,8 @@ object BeamCodec {
         }
     }
 
+    private fun safeFloat(v: Float): Float = if (v.isFinite()) v else 0f
+
     private fun escape(s: String): String = buildString(s.length) {
         for (ch in s) {
             when (ch) {
@@ -194,6 +196,7 @@ private class JsonObj(private val map: Map<String, Any?>) {
             if (pair.size < 2) return@mapNotNull null
             val x = (pair[0] as? Number)?.toFloat() ?: return@mapNotNull null
             val y = (pair[1] as? Number)?.toFloat() ?: return@mapNotNull null
+            if (!x.isFinite() || !y.isFinite()) return@mapNotNull null
             BeamPoint(x, y)
         }
     }
@@ -201,8 +204,11 @@ private class JsonObj(private val map: Map<String, Any?>) {
 
 private class MiniJsonParser(private val src: String) {
     private var pos = 0
+    private var depth = 0
 
     companion object {
+        private const val MAX_DEPTH = 32
+
         fun parseObject(input: String): JsonObj? = runCatching {
             val parser = MiniJsonParser(input)
             parser.skipWs()
@@ -221,57 +227,67 @@ private class MiniJsonParser(private val src: String) {
     }
 
     private fun readObject(): Map<String, Any?> {
-        val result = LinkedHashMap<String, Any?>()
-        pos++ // '{'
-        skipWs()
-        if (peek() == '}') {
-            pos++
-            return result
-        }
-        while (pos < src.length) {
+        if (++depth > MAX_DEPTH) error("JSON nesting depth exceeded")
+        try {
+            val result = LinkedHashMap<String, Any?>()
+            pos++ // '{'
             skipWs()
-            if (peek() != '"') error("Expected string key at $pos")
-            val key = readString()
-            skipWs()
-            if (peek() != ':') error("Expected ':' at $pos")
-            pos++
-            skipWs()
-            result[key] = readValue()
-            skipWs()
-            when (peek()) {
-                ',' -> pos++
-                '}' -> {
-                    pos++
-                    return result
-                }
-                else -> error("Expected ',' or '}' at $pos")
+            if (peek() == '}') {
+                pos++
+                return result
             }
+            while (pos < src.length) {
+                skipWs()
+                if (peek() != '"') error("Expected string key at $pos")
+                val key = readString()
+                skipWs()
+                if (peek() != ':') error("Expected ':' at $pos")
+                pos++
+                skipWs()
+                result[key] = readValue()
+                skipWs()
+                when (peek()) {
+                    ',' -> pos++
+                    '}' -> {
+                        pos++
+                        return result
+                    }
+                    else -> error("Expected ',' or '}' at $pos")
+                }
+            }
+            error("Unterminated object")
+        } finally {
+            depth--
         }
-        error("Unterminated object")
     }
 
     private fun readArray(): List<Any?> {
-        val list = ArrayList<Any?>()
-        pos++ // '['
-        skipWs()
-        if (peek() == ']') {
-            pos++
-            return list
-        }
-        while (pos < src.length) {
+        if (++depth > MAX_DEPTH) error("JSON nesting depth exceeded")
+        try {
+            val list = ArrayList<Any?>()
+            pos++ // '['
             skipWs()
-            list.add(readValue())
-            skipWs()
-            when (peek()) {
-                ',' -> pos++
-                ']' -> {
-                    pos++
-                    return list
-                }
-                else -> error("Expected ',' or ']' at $pos")
+            if (peek() == ']') {
+                pos++
+                return list
             }
+            while (pos < src.length) {
+                skipWs()
+                list.add(readValue())
+                skipWs()
+                when (peek()) {
+                    ',' -> pos++
+                    ']' -> {
+                        pos++
+                        return list
+                    }
+                    else -> error("Expected ',' or ']' at $pos")
+                }
+            }
+            error("Unterminated array")
+        } finally {
+            depth--
         }
-        error("Unterminated array")
     }
 
     private fun readValue(): Any? = when (val ch = peek()) {
@@ -311,8 +327,11 @@ private class MiniJsonParser(private val src: String) {
                         't' -> sb.append('\t')
                         'u' -> {
                             if (pos + 4 > src.length) error("Invalid unicode escape")
-                            val hex = src.substring(pos, pos + 4).toInt(16)
-                            sb.append(hex.toChar())
+                            val hexStr = src.substring(pos, pos + 4)
+                            if (!hexStr.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) {
+                                error("Invalid unicode escape '\\u$hexStr'")
+                            }
+                            sb.append(hexStr.toInt(16).toChar())
                             pos += 4
                         }
                         else -> error("Invalid escape '\\$esc'")

@@ -66,5 +66,33 @@ class BeamProtocolTests {
         assertTrue(BeamSecurity.matchesFingerprint(fp, formatted))
         assertFalse(BeamSecurity.matchesFingerprint("abcd", "abcd"))
         assertFalse(BeamSecurity.matchesFingerprint(fp, "cd".repeat(32)))
+        assertFalse(BeamSecurity.matchesFingerprint("z".repeat(64), "z".repeat(64)))
+    }
+
+    @Test
+    fun parseBeamUriStripsOptionalPathSuffix() {
+        val endpoint = BeamSecurity.parseBeamUri("otium-beams://192.168.1.5:8765/beam?pin=123456")
+        assertNotNull(endpoint)
+        assertEquals("192.168.1.5", endpoint!!.host)
+        assertEquals(8765, endpoint.port)
+        assertEquals("123456", endpoint.pin)
+    }
+
+    @Test
+    fun codecSanitizesNonFiniteFloatsAndRejectsDeepJsonOrBadUnicode() {
+        val laser = BeamMessage.LaserMove(Float.NaN, Float.POSITIVE_INFINITY, true)
+        val decodedLaser = BeamCodec.decode(BeamCodec.encode(laser)) as? BeamMessage.LaserMove
+        assertNotNull(decodedLaser)
+        assertEquals(0f, decodedLaser!!.x)
+        assertEquals(0f, decodedLaser.y)
+
+        val badStroke = """{"type":"stroke_add","id":"s1","page":1,"colorHex":"#000","width":2,"points":[[0.1,0.2],[1e500,0.3]]}"""
+        val decodedStroke = BeamCodec.decode(badStroke) as? BeamMessage.StrokeAdd
+        assertNotNull(decodedStroke)
+        assertEquals(1, decodedStroke!!.points.size)
+
+        val deep = "{".repeat(40) + "}".repeat(40)
+        assertNull(BeamCodec.decode(deep))
+        assertNull(BeamCodec.decode("""{"type":"hello","deviceName":"\u+001","protocolVersion":1}"""))
     }
 }

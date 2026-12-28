@@ -24,10 +24,14 @@ object BeamSecurity {
         return diff == 0
     }
 
+    private fun isHex(s: String): Boolean =
+        s.all { it in '0'..'9' || it in 'a'..'f' }
+
     fun matchesFingerprint(expectedHex: String, actualHex: String): Boolean {
         val normExpected = normalizeFingerprint(expectedHex)
         val normActual = normalizeFingerprint(actualHex)
         if (normExpected.length != 64 || normActual.length != 64) return false
+        if (!isHex(normExpected) || !isHex(normActual)) return false
         return constantTimeEquals(normExpected, normActual)
     }
 
@@ -39,7 +43,7 @@ object BeamSecurity {
             else -> return null
         }
         val parts = schemeRemoved.split("?", limit = 2)
-        val hostPort = parts[0].trimEnd('/')
+        val hostPort = parts[0].substringBefore('/').trimEnd('/')
         val colonIdx = hostPort.lastIndexOf(':')
         if (colonIdx <= 0 || colonIdx == hostPort.lastIndex) return null
         val host = hostPort.substring(0, colonIdx).trim()

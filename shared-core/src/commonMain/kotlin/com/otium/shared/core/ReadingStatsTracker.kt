@@ -26,9 +26,9 @@ class ReadingSessionTracker(
     initialPage: Int = 1,
     private val maxIdleGapMs: Long = 180_000L
 ) {
-    private var lastPage: Int = initialPage.coerceAtLeast(1)
+    private var lastPage: Int = initialPage.coerceIn(1, totalPages.coerceAtLeast(1))
     private var lastEventMs: Long? = null
-    private var activeSeconds: Long = 0L
+    private var activeMs: Long = 0L
     private val visitedPages = mutableSetOf<Int>().apply { add(lastPage) }
 
     fun onPageVisited(page: Int, nowEpochMs: Long) {
@@ -37,7 +37,7 @@ class ReadingSessionTracker(
         if (prevMs != null && nowEpochMs > prevMs) {
             val deltaMs = nowEpochMs - prevMs
             if (deltaMs <= maxIdleGapMs) {
-                activeSeconds += (deltaMs / 1000L)
+                activeMs += deltaMs
             }
         }
         lastEventMs = nowEpochMs
@@ -46,9 +46,10 @@ class ReadingSessionTracker(
     }
 
     fun snapshot(currentPage: Int = lastPage): ReadingStatsSnapshot {
-        val remaining = (totalPages - currentPage).coerceAtLeast(0)
+        val clampedCurrent = if (totalPages > 0) currentPage.coerceIn(1, totalPages) else currentPage.coerceAtLeast(1)
+        val remaining = (totalPages - clampedCurrent).coerceAtLeast(0)
         return ReadingStatsSnapshot(
-            totalReadingSeconds = activeSeconds,
+            totalReadingSeconds = activeMs / 1000L,
             pagesRead = (visitedPages.size - 1).coerceAtLeast(0),
             pagesRemaining = remaining
         )

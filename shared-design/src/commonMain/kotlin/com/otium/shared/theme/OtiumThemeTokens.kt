@@ -54,7 +54,12 @@ val OtiumLightPalette = lightColorScheme(
     outline = Color(0xFFDFDFE3),
     outlineVariant = Color(0xFFEBEBEF),
     inverseSurface = Color(0xFF121212),
-    inverseOnSurface = Color(0xFFF5F5F5)
+    inverseOnSurface = Color(0xFFF5F5F5),
+    error = Color(0xFFD92D20),
+    onError = Color(0xFFFFFFFF),
+    errorContainer = Color(0xFFFEE4E2),
+    onErrorContainer = Color(0xFF7A271A),
+    scrim = Color(0x66000000)
 )
 
 // 2. Cream Theme (Warm Minimal Book Paper)
@@ -82,7 +87,12 @@ val OtiumCreamPalette = lightColorScheme(
     outline = Color(0xFFD9CDB8),
     outlineVariant = Color(0xFFE6DCC8),
     inverseSurface = Color(0xFF231815),
-    inverseOnSurface = Color(0xFFFBF7EE)
+    inverseOnSurface = Color(0xFFFBF7EE),
+    error = Color(0xFFB42318),
+    onError = Color(0xFFFBF7EE),
+    errorContainer = Color(0xFFF6E0D6),
+    onErrorContainer = Color(0xFF6B1E17),
+    scrim = Color(0x66231815)
 )
 
 // 3. AMOLED Theme (ZOETX-inspired Pure #000000 OLED + Crisp Monochrome Borders)
@@ -170,6 +180,11 @@ fun ColorScheme.animated(): ColorScheme {
     val outVar by animateColorAsState(outlineVariant, spec, label = "outlineVariant")
     val invSurf by animateColorAsState(inverseSurface, spec, label = "inverseSurface")
     val invOnSurf by animateColorAsState(inverseOnSurface, spec, label = "inverseOnSurface")
+    val err by animateColorAsState(error, spec, label = "error")
+    val onErr by animateColorAsState(onError, spec, label = "onError")
+    val errCont by animateColorAsState(errorContainer, spec, label = "errorContainer")
+    val onErrCont by animateColorAsState(onErrorContainer, spec, label = "onErrorContainer")
+    val scrm by animateColorAsState(scrim, spec, label = "scrim")
 
     return copy(
         primary = p,
@@ -194,7 +209,12 @@ fun ColorScheme.animated(): ColorScheme {
         outline = out,
         outlineVariant = outVar,
         inverseSurface = invSurf,
-        inverseOnSurface = invOnSurf
+        inverseOnSurface = invOnSurf,
+        error = err,
+        onError = onErr,
+        errorContainer = errCont,
+        onErrorContainer = onErrCont,
+        scrim = scrm
     )
 }
 

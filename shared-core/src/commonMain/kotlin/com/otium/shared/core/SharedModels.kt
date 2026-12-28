@@ -24,7 +24,7 @@ data class SharedDocumentProgress(
 
 object SharedLibrarySyncEngine {
     fun mergeProgress(local: SharedDocumentProgress, remote: SharedDocumentProgress): SharedDocumentProgress {
-        val mergedBookmarks = (local.bookmarks + remote.bookmarks).distinct().sorted()
+        val mergedBookmarks = (local.bookmarks + remote.bookmarks).filter { it > 0 }.distinct().sorted()
         val maxPages = maxOf(local.totalPages, remote.totalPages, 1)
         val chosenPage = if (remote.updatedAtEpochMs >= local.updatedAtEpochMs) {
             remote.lastPage.coerceIn(1, maxPages)
@@ -42,8 +42,8 @@ object SharedLibrarySyncEngine {
 
 object SemverUtils {
     fun isNewer(remote: String, current: String): Boolean {
-        val rParts = remote.trim().removePrefix("v").split("-", "+")[0].split(".").mapNotNull { it.toIntOrNull() }
-        val cParts = current.trim().removePrefix("v").split("-", "+")[0].split(".").mapNotNull { it.toIntOrNull() }
+        val rParts = remote.trim().removePrefix("v").removePrefix("V").split("-", "+")[0].split(".").mapNotNull { it.toIntOrNull() }
+        val cParts = current.trim().removePrefix("v").removePrefix("V").split("-", "+")[0].split(".").mapNotNull { it.toIntOrNull() }
         val maxLen = maxOf(rParts.size, cParts.size)
         for (i in 0 until maxLen) {
             val r = rParts.getOrElse(i) { 0 }
@@ -65,7 +65,8 @@ object SharedArabicSearchMatcher {
             code == 0x0640 -> null // Tatweel / Kashida
             code in 0x200B..0x200F || code in 0x202A..0x202E || code in 0x2066..0x2069 || code == 0xFEFF -> null
             code == 0x0622 || code == 0x0623 || code == 0x0625 || code == 0x0671 -> '\u0627'
-            code == 0x0649 || code == 0x0626 -> '\u064A'
+            code == 0x0649 || code == 0x0626 || code == 0x06CC -> '\u064A'
+            code == 0x06A9 -> '\u0643'
             code == 0x0624 -> '\u0648'
             code == 0x0629 -> '\u0647'
             code in 0x0660..0x0669 -> ('0'.code + (code - 0x0660)).toChar()
@@ -150,7 +151,9 @@ object SharedArabicSearchMatcher {
     }
 
     private fun isWordSeparator(ch: Char): Boolean {
-        return ch.isWhitespace() || ch in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:"
+        return ch.isWhitespace() ||
+            ch == '\u00A0' || ch == '\u2007' || ch == '\u202F' || ch == '\u200B' || ch == '\uFEFF' ||
+            ch in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:"
     }
 
     private fun tokenizeWords(text: String): List<Triple<Int, Int, String>> {

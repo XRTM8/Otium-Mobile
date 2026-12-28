@@ -29,13 +29,17 @@ object AutoCropDetector {
         maxMarginFraction: Float = 0.30f,
         minDarkPixelsPerLine: Int = 2
     ): NormalizedCropRect {
-        if (width <= 0 || height <= 0 || luminance.size < width * height) {
+        if (width <= 0 || height <= 0 || luminance.size.toLong() < width.toLong() * height.toLong()) {
             return NormalizedCropRect()
         }
 
-        val maxLeft = (width * maxMarginFraction).toInt()
+        val safeMaxMargin = maxMarginFraction.coerceIn(0f, 0.45f)
+        val safePadding = paddingFraction.coerceAtLeast(0f)
+        val safeMinDark = minDarkPixelsPerLine.coerceAtLeast(1)
+
+        val maxLeft = (width * safeMaxMargin).toInt()
         val minRight = width - maxLeft - 1
-        val maxTop = (height * maxMarginFraction).toInt()
+        val maxTop = (height * safeMaxMargin).toInt()
         val minBottom = height - maxTop - 1
 
         fun isDarkAt(x: Int, y: Int): Boolean {
@@ -48,10 +52,10 @@ object AutoCropDetector {
             var dark = 0
             var x = 0
             while (x < width) {
-                if (isDarkAt(x, top) && ++dark >= minDarkPixelsPerLine) break
+                if (isDarkAt(x, top) && ++dark >= safeMinDark) break
                 x++
             }
-            if (dark >= minDarkPixelsPerLine) break
+            if (dark >= safeMinDark) break
             top++
         }
 
@@ -60,10 +64,10 @@ object AutoCropDetector {
             var dark = 0
             var x = 0
             while (x < width) {
-                if (isDarkAt(x, bottom) && ++dark >= minDarkPixelsPerLine) break
+                if (isDarkAt(x, bottom) && ++dark >= safeMinDark) break
                 x++
             }
-            if (dark >= minDarkPixelsPerLine) break
+            if (dark >= safeMinDark) break
             bottom--
         }
 
@@ -72,10 +76,10 @@ object AutoCropDetector {
             var dark = 0
             var y = top
             while (y <= bottom) {
-                if (isDarkAt(left, y) && ++dark >= minDarkPixelsPerLine) break
+                if (isDarkAt(left, y) && ++dark >= safeMinDark) break
                 y++
             }
-            if (dark >= minDarkPixelsPerLine) break
+            if (dark >= safeMinDark) break
             left++
         }
 
@@ -84,19 +88,19 @@ object AutoCropDetector {
             var dark = 0
             var y = top
             while (y <= bottom) {
-                if (isDarkAt(right, y) && ++dark >= minDarkPixelsPerLine) break
+                if (isDarkAt(right, y) && ++dark >= safeMinDark) break
                 y++
             }
-            if (dark >= minDarkPixelsPerLine) break
+            if (dark >= safeMinDark) break
             right--
         }
 
         if (right <= left || bottom <= top) return NormalizedCropRect()
 
-        val l = ((left.toFloat() / width) - paddingFraction).coerceIn(0f, maxMarginFraction)
-        val t = ((top.toFloat() / height) - paddingFraction).coerceIn(0f, maxMarginFraction)
-        val r = (((right + 1).toFloat() / width) + paddingFraction).coerceIn(1f - maxMarginFraction, 1f)
-        val b = (((bottom + 1).toFloat() / height) + paddingFraction).coerceIn(1f - maxMarginFraction, 1f)
+        val l = ((left.toFloat() / width) - safePadding).coerceIn(0f, safeMaxMargin)
+        val t = ((top.toFloat() / height) - safePadding).coerceIn(0f, safeMaxMargin)
+        val r = (((right + 1).toFloat() / width) + safePadding).coerceIn(1f - safeMaxMargin, 1f)
+        val b = (((bottom + 1).toFloat() / height) + safePadding).coerceIn(1f - safeMaxMargin, 1f)
 
         return if (r - l < 0.2f || b - t < 0.2f) NormalizedCropRect() else NormalizedCropRect(l, t, r, b)
     }
