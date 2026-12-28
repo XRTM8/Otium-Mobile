@@ -7,8 +7,12 @@ import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.destination.P
 import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.Collections
+import java.util.IdentityHashMap
 
 object PdfOutlineExtractor {
+
+    private const val MAX_OUTLINE_DEPTH = 32
 
     suspend fun extractOutline(
         extractor: PdfTextExtractor,
@@ -17,10 +21,12 @@ object PdfOutlineExtractor {
         extractor.withDocument(uri) { doc ->
             val list = mutableListOf<PdfOutlineItem>()
             val outline = doc.documentCatalog.documentOutline ?: return@withDocument list
+            val visited = Collections.newSetFromMap(IdentityHashMap<PDOutlineItem, Boolean>())
 
             fun traverse(item: PDOutlineItem?, level: Int) {
+                if (level > MAX_OUTLINE_DEPTH) return
                 var current = item
-                while (current != null) {
+                while (current != null && visited.add(current)) {
                     val title = current.title?.trim() ?: ""
                     var pageIndex = -1
 

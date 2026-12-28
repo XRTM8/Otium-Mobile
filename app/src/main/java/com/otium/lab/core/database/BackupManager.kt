@@ -213,10 +213,11 @@ object BackupManager {
             for (i in 0 until highlights.length()) {
                 val obj = highlights.optJSONObject(i) ?: continue
                 val id = obj.optString(OtiumDbHelper.COL_HL_ID)
-                if (id.isBlank()) continue
+                val uri = obj.optString(OtiumDbHelper.COL_HL_URI)
+                if (id.isBlank() || uri.isBlank()) continue
                 val values = ContentValues().apply {
                     put(OtiumDbHelper.COL_HL_ID, id)
-                    put(OtiumDbHelper.COL_HL_URI, obj.optString(OtiumDbHelper.COL_HL_URI))
+                    put(OtiumDbHelper.COL_HL_URI, uri)
                     put(OtiumDbHelper.COL_HL_PAGE, obj.optInt(OtiumDbHelper.COL_HL_PAGE, 0))
                     put(OtiumDbHelper.COL_HL_TEXT, obj.optString(OtiumDbHelper.COL_HL_TEXT, ""))
                     put(OtiumDbHelper.COL_HL_COLOR, obj.optLong(OtiumDbHelper.COL_HL_COLOR, 0xFFFACC15L))
@@ -231,10 +232,11 @@ object BackupManager {
             for (i in 0 until bookmarks.length()) {
                 val obj = bookmarks.optJSONObject(i) ?: continue
                 val id = obj.optString(OtiumDbHelper.COL_BM_ID)
-                if (id.isBlank()) continue
+                val uri = obj.optString(OtiumDbHelper.COL_BM_URI)
+                if (id.isBlank() || uri.isBlank()) continue
                 val values = ContentValues().apply {
                     put(OtiumDbHelper.COL_BM_ID, id)
-                    put(OtiumDbHelper.COL_BM_URI, obj.optString(OtiumDbHelper.COL_BM_URI))
+                    put(OtiumDbHelper.COL_BM_URI, uri)
                     put(OtiumDbHelper.COL_BM_PAGE, obj.optInt(OtiumDbHelper.COL_BM_PAGE, 0))
                     put(OtiumDbHelper.COL_BM_LABEL, obj.optString(OtiumDbHelper.COL_BM_LABEL, ""))
                     put(OtiumDbHelper.COL_BM_TIMESTAMP, obj.optLong(OtiumDbHelper.COL_BM_TIMESTAMP, System.currentTimeMillis()))
@@ -245,10 +247,11 @@ object BackupManager {
             for (i in 0 until strokes.length()) {
                 val obj = strokes.optJSONObject(i) ?: continue
                 val id = obj.optString(OtiumDbHelper.COL_INK_ID)
-                if (id.isBlank()) continue
+                val uri = obj.optString(OtiumDbHelper.COL_INK_URI)
+                if (id.isBlank() || uri.isBlank()) continue
                 val values = ContentValues().apply {
                     put(OtiumDbHelper.COL_INK_ID, id)
-                    put(OtiumDbHelper.COL_INK_URI, obj.optString(OtiumDbHelper.COL_INK_URI))
+                    put(OtiumDbHelper.COL_INK_URI, uri)
                     put(OtiumDbHelper.COL_INK_PAGE, obj.optInt(OtiumDbHelper.COL_INK_PAGE, 0))
                     put(OtiumDbHelper.COL_INK_COLOR, obj.optLong(OtiumDbHelper.COL_INK_COLOR, 0xFFEF4444L))
                     put(OtiumDbHelper.COL_INK_WIDTH, obj.optDouble(OtiumDbHelper.COL_INK_WIDTH, 0.004))
@@ -296,6 +299,20 @@ object BackupManager {
         true
     }.getOrDefault(false)
 
+    private const val MAX_EXTRACTED_FILE_BYTES = 250L * 1024 * 1024
+
+    private fun copyBounded(src: java.io.InputStream, dst: java.io.OutputStream, maxBytes: Long = MAX_EXTRACTED_FILE_BYTES) {
+        val buf = ByteArray(16384)
+        var total = 0L
+        while (true) {
+            val r = src.read(buf)
+            if (r <= 0) break
+            total += r
+            if (total > maxBytes) error("Backup archive entry exceeds max size limit")
+            dst.write(buf, 0, r)
+        }
+    }
+
     fun importFromUri(context: Context, uri: Uri): Result<Int> = runCatching {
         context.contentResolver.openInputStream(uri)?.use { raw ->
             val bis = BufferedInputStream(raw)
@@ -304,17 +321,20 @@ object BackupManager {
                 ZipInputStream(bis).use { zis ->
                     var entry = zis.nextEntry
                     while (entry != null) {
-                        val name = entry.name
+                        val name = entry.name.replace('\\', '/')
                         if (!entry.isDirectory) {
                             if (name == "backup.json") {
-                                jsonStr = zis.readBytes().toString(Charsets.UTF_8)
+                                jsonStr = readBoundedUtf8(zis)
                             } else if (name.startsWith("imported/") || name.startsWith("scans/")) {
                                 val subDirName = name.substringBefore('/')
                                 val fileName = File(name).name
-                                if (fileName.isNotBlank()) {
+                                if (fileName.isNotBlank() && fileName != "." && fileName != "..") {
                                     val outDir = File(context.filesDir, subDirName).apply { if (!exists()) mkdirs() }
                                     val outFile = File(outDir, fileName)
-                                    outFile.outputStream().use { out -> zis.copyTo(out) }
+                                    val canonicalDir = outDir.canonicalPath + File.separator
+                                    if (outFile.canonicalPath.startsWith(canonicalDir)) {
+                                        outFile.outputStream().use { out -> copyBounded(zis, out) }
+                                    }
                                 }
                             }
                         }
@@ -325,7 +345,7 @@ object BackupManager {
                 val rewrittenJson = rewriteLocalFileUris(context, rawJson)
                 importFromJson(OtiumDbHelper.getInstance(context), rewrittenJson)
             } else {
-                val json = bis.readBytes().toString(Charsets.UTF_8)
+                val json = readBoundedUtf8(bis)
                 importFromJson(OtiumDbHelper.getInstance(context), json)
             }
         } ?: error("Cannot read backup file")

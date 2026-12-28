@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -62,7 +63,7 @@ fun PdfReflowReaderDialog(
             modifier = Modifier.fillMaxSize(),
             color = bgColor
         ) {
-            Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Column(modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().displayCutoutPadding()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -90,11 +91,25 @@ fun PdfReflowReaderDialog(
                         }) {
                             Icon(Icons.Rounded.FormatLineSpacing, contentDescription = stringResource(R.string.reflow_line_spacing), tint = fgColor)
                         }
-                        IconButton(onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(13) }) {
-                            Icon(Icons.Rounded.TextDecrease, contentDescription = stringResource(R.string.reflow_text_smaller), tint = fgColor)
+                        IconButton(
+                            onClick = { fontSizeSp = (fontSizeSp - 2).coerceAtLeast(13) },
+                            enabled = fontSizeSp > 13
+                        ) {
+                            Icon(
+                                Icons.Rounded.TextDecrease,
+                                contentDescription = stringResource(R.string.reflow_text_smaller),
+                                tint = if (fontSizeSp > 13) fgColor else fgColor.copy(alpha = 0.3f)
+                            )
                         }
-                        IconButton(onClick = { fontSizeSp = (fontSizeSp + 2).coerceAtMost(30) }) {
-                            Icon(Icons.Rounded.TextIncrease, contentDescription = stringResource(R.string.reflow_text_larger), tint = fgColor)
+                        IconButton(
+                            onClick = { fontSizeSp = (fontSizeSp + 2).coerceAtMost(30) },
+                            enabled = fontSizeSp < 30
+                        ) {
+                            Icon(
+                                Icons.Rounded.TextIncrease,
+                                contentDescription = stringResource(R.string.reflow_text_larger),
+                                tint = if (fontSizeSp < 30) fgColor else fgColor.copy(alpha = 0.3f)
+                            )
                         }
                     }
                 }
@@ -150,7 +165,8 @@ fun PdfReflowReaderDialog(
                                             text = para,
                                             color = fgColor,
                                             fontSize = fontSizeSp.sp,
-                                            lineHeight = (fontSizeSp * lineHeightMultiplier).sp
+                                            lineHeight = (fontSizeSp * lineHeightMultiplier).sp,
+                                            style = LocalTextStyle.current.copy(textDirection = TextDirection.Content)
                                         )
                                     }
                                 }

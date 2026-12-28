@@ -128,7 +128,9 @@ fun DocumentFilterChips(
                     }
                     DropdownMenu(
                         expanded = sortMenuExpanded,
-                        onDismissRequest = { sortMenuExpanded = false }
+                        onDismissRequest = { sortMenuExpanded = false },
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         LibrarySortMode.entries.forEach { mode ->
                             DropdownMenuItem(
@@ -162,8 +164,9 @@ fun DocumentFilterChips(
                                     Icons.Rounded.Edit,
                                     contentDescription = stringResource(R.string.rename_folder_title),
                                     modifier = Modifier
-                                        .size(14.dp)
                                         .clickable { onManageFolder(folder) }
+                                        .padding(4.dp)
+                                        .size(14.dp)
                                 )
                             }
                         } else null,

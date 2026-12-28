@@ -16,7 +16,9 @@ object PdfViewportTileMath {
         offsetY: Float,
         viewportSize: IntSize
     ): NormalizedRect? {
-        if (scale <= 1.5f || viewportSize.width <= 0 || viewportSize.height <= 0) {
+        if (!scale.isFinite() || !offsetX.isFinite() || !offsetY.isFinite() ||
+            scale <= 1.5f || viewportSize.width <= 0 || viewportSize.height <= 0
+        ) {
             return null
         }
         val vw = viewportSize.width.toFloat()

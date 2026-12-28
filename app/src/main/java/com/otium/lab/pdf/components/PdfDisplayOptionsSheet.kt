@@ -11,6 +11,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Article
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
@@ -85,7 +86,9 @@ fun PdfDisplayOptionsSheet(
     ) {
         Column(
             modifier = Modifier
+                .widthIn(max = 640.dp)
                 .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
                 .heightIn(max = maxSheetHeight)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
@@ -273,6 +276,7 @@ fun PdfDisplayOptionsSheet(
                 )
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             SheetSwitchRow(
                 icon = Icons.Rounded.Crop,
                 title = stringResource(R.string.crop_margins_title),
@@ -301,6 +305,7 @@ fun PdfDisplayOptionsSheet(
                 checked = isInkModeActive,
                 onToggle = { onToggleInkMode(); onDismiss() }
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             SheetSwitchRow(
                 icon = Icons.Rounded.Lock,
                 title = stringResource(R.string.pan_lock_title),
@@ -322,6 +327,7 @@ fun PdfDisplayOptionsSheet(
                 checked = isOrientationLocked,
                 onToggle = onToggleOrientationLock
             )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
             SheetActionRow(
                 icon = Icons.Rounded.Download,
                 title = stringResource(R.string.export_annotated_title),
@@ -433,13 +439,22 @@ private fun SheetActionRow(icon: ImageVector, title: String, subtitle: String, a
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick)
     ) {
-        Row(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
             Spacer(modifier = Modifier.width(12.dp))
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(title, style = MaterialTheme.typography.titleSmall)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

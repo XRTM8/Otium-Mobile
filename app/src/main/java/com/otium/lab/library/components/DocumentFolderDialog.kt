@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.shared.theme.contentOrRtl
 
 @Composable
 fun DocumentFolderDialog(
@@ -40,6 +41,7 @@ fun DocumentFolderDialog(
                     value = folderName,
                     onValueChange = { folderName = it },
                     label = { Text(stringResource(R.string.folder_name_label)) },
+                    textStyle = MaterialTheme.typography.bodyMedium.contentOrRtl(),
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -58,8 +60,9 @@ fun DocumentFolderDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = { onConfirm(folderName.trim()) }) { Text(stringResource(R.string.save)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-        shape = RoundedCornerShape(20.dp)
+        confirmButton = { Button(onClick = { onConfirm(folderName.trim()) }, shape = RoundedCornerShape(10.dp)) { Text(stringResource(R.string.save)) } },
+        dismissButton = { TextButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) { Text(stringResource(R.string.cancel)) } },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surface
     )
 }

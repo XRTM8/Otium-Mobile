@@ -22,4 +22,11 @@ data class PdfTextSpan(
         return normLeft < rRight && normRight > rLeft &&
                normTop < rBottom && normBottom > rTop
     }
+
+    fun toNormalizedRect(): NormalizedRect = NormalizedRect(
+        left = normLeft,
+        top = normTop,
+        right = normRight,
+        bottom = normBottom
+    )
 }

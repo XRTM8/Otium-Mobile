@@ -11,6 +11,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
+import com.otium.shared.theme.contentOrRtl
 
 @Composable
 fun DocumentRenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
@@ -26,6 +27,7 @@ fun DocumentRenameDialog(initialTitle: String, onConfirm: (String) -> Unit, onDi
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = newTitle, onValueChange = { newTitle = it }, singleLine = true, shape = RoundedCornerShape(12.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.contentOrRtl(),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.primary, unfocusedBorderColor = MaterialTheme.colorScheme.outline),
                     modifier = Modifier.fillMaxWidth()
                 )

@@ -6,7 +6,10 @@ import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -64,6 +67,7 @@ fun PdfPageItem(
     selectedHighlight: PdfHighlight? = null,
     searchQuery: String = "",
     pageSearchMatches: List<PdfSearchMatch> = emptyList(),
+    activeSearchMatch: PdfSearchMatch? = null,
     renderTargetWidth: Int = 1080,
     zoomScale: Float = 1f,
     zoomOffsetX: Float = 0f,
@@ -209,6 +213,22 @@ fun PdfPageItem(
         }
     }
 
+    val activeSearchMatchedSpans = remember(pageSpans, searchQuery, activeSearchMatch) {
+        if (activeSearchMatch == null || pageSpans.isEmpty() || searchQuery.isBlank()) emptyList()
+        else {
+            val hasExactOffsets = pageSpans.any { it.charEnd > 0 }
+            if (hasExactOffsets) {
+                pageSpans.filter { span ->
+                    span.charStart >= 0 && span.charEnd > activeSearchMatch.startOffset && span.charStart < activeSearchMatch.endOffset
+                }
+            } else {
+                pageSpans.filter { span ->
+                    PdfSearchEngine.matchesToken(span.text, searchQuery, activeSearchMatch.matchText)
+                }
+            }
+        }
+    }
+
     val colorFilter = remember(pageColorMode, contrastLevel) {
         buildPageColorMatrix(pageColorMode, contrastLevel)?.let { ColorFilter.colorMatrix(it) }
     }
@@ -281,6 +301,10 @@ fun PdfPageItem(
                     val crop = activeCropBounds
                     if (crop == null) searchMatchedSpans else searchMatchedSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
                 }
+                val displayActiveSearchMatches = remember(activeSearchMatchedSpans, activeCropBounds) {
+                    val crop = activeCropBounds
+                    if (crop == null) activeSearchMatchedSpans else activeSearchMatchedSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
+                }
                 val displaySelectedSpans = remember(selectedSpans, activeCropBounds) {
                     val crop = activeCropBounds
                     if (crop == null) selectedSpans else selectedSpans.map { PdfCropCoordinateMapper.mapSpanToDisplay(it, crop) }
@@ -303,6 +327,7 @@ fun PdfPageItem(
                         selectedSpans = displaySelectedSpans,
                         selectedHighlight = displaySelectedHighlight,
                         searchMatchedSpans = displaySearchMatches,
+                        activeSearchMatchedSpans = displayActiveSearchMatches,
                         isSelectionModeActive = isSelectionModeActive,
                         isDarkPage = pageColorMode == PageColorMode.AMOLED_BLACK,
                         onSelectSpans = { mappedSpans ->
@@ -384,6 +409,12 @@ fun PdfPageItem(
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                            modifier = Modifier.size(28.dp)
+                        )
                         Text(
                             text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.page_load_failed),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

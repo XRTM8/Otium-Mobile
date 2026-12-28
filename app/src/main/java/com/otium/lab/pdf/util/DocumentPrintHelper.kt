@@ -47,6 +47,10 @@ object DocumentPrintHelper {
                     cancellationSignal: CancellationSignal?,
                     callback: WriteResultCallback
                 ) {
+                    if (cancellationSignal?.isCanceled == true) {
+                        callback.onWriteCancelled()
+                        return
+                    }
                     if (destination == null) {
                         callback.onWriteFailed("Invalid print destination")
                         return

@@ -1,11 +1,13 @@
 package com.otium.lab.library.components
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 
 @Composable
@@ -27,6 +29,7 @@ fun DocumentCardMenu(
     DropdownMenu(
         expanded = showMenu,
         onDismissRequest = { showMenu = false },
+        shape = RoundedCornerShape(14.dp),
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         DropdownMenuItem(text = { Text(stringResource(R.string.share_document)) }, onClick = { showMenu = false; onShare() }, leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) })

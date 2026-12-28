@@ -12,6 +12,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.otium.lab.R
 import com.otium.lab.pdf.NativePdfRenderer
+import kotlinx.coroutines.launch
 
 @Composable
 fun PdfThumbnailsGridDialog(
@@ -37,6 +39,12 @@ fun PdfThumbnailsGridDialog(
     val gridState = rememberLazyGridState(
         initialFirstVisibleItemIndex = (currentPage - 1).coerceAtLeast(0)
     )
+    val scope = rememberCoroutineScope()
+    val isCurrentVisible by remember {
+        derivedStateOf {
+            gridState.layoutInfo.visibleItemsInfo.any { it.index == currentPage - 1 }
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -44,7 +52,10 @@ fun PdfThumbnailsGridDialog(
     ) {
         Surface(
             modifier = Modifier
+                .widthIn(max = 960.dp)
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(14.dp),
             shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
@@ -54,15 +65,37 @@ fun PdfThumbnailsGridDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(start = 20.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(
-                        text = stringResource(R.string.pages_grid_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.pages_grid_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        if (renderer.pageCount > 0) {
+                            Text(
+                                text = stringResource(R.string.page_of_total, currentPage, renderer.pageCount),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    if (!isCurrentVisible && renderer.pageCount > 0) {
+                        IconButton(onClick = {
+                            scope.launch {
+                                gridState.animateScrollToItem((currentPage - 1).coerceAtLeast(0))
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.MyLocation,
+                                contentDescription = stringResource(R.string.page_label, currentPage),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close))
                     }
@@ -112,7 +145,7 @@ fun PdfThumbnailsGridDialog(
                                 if (bmp != null && !bmp.isRecycled) {
                                     Image(
                                         bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "${pageIndex + 1}",
+                                        contentDescription = stringResource(R.string.page_label, pageIndex + 1),
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -126,12 +159,18 @@ fun PdfThumbnailsGridDialog(
                                 }
                             }
                             Spacer(modifier = Modifier.height(6.dp))
-                            Text(
-                                text = "${pageIndex + 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
+                            ) {
+                                Text(
+                                    text = "${pageIndex + 1}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                )
+                            }
                         }
                     }
                 }

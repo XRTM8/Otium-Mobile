@@ -32,6 +32,7 @@ import com.otium.lab.library.StoredDocument
 import com.otium.lab.library.util.PdfThumbnailLoader
 import com.otium.lab.ui.theme.pressScale
 import com.otium.lab.ui.theme.rememberPressScale
+import com.otium.shared.theme.contentOrRtl
 
 @Composable
 fun ContinueReadingHero(mostRecent: StoredDocument, onOpenPdf: (StoredDocument) -> Unit, modifier: Modifier = Modifier) {
@@ -83,12 +84,18 @@ fun ContinueReadingHero(mostRecent: StoredDocument, onOpenPdf: (StoredDocument) 
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(text = mostRecent.title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = mostRecent.title,
+                    style = MaterialTheme.typography.titleMedium.contentOrRtl(),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
                 if (mostRecent.totalPages > 0) {
                     Spacer(modifier = Modifier.height(8.dp))
                     LinearProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp)),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         gapSize = 0.dp,

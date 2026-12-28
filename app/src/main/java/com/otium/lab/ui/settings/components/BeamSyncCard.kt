@@ -3,6 +3,7 @@ package com.otium.lab.ui.settings.components
 import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,9 +23,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.otium.lab.R
 import com.otium.lab.beam.BeamLanDiscovery
 import com.otium.lab.beam.DiscoveredDesktop
 import com.otium.lab.core.extensions.appContainer
@@ -73,60 +76,67 @@ fun BeamSyncCard() {
     }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = if (connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
-                    contentDescription = null,
-                    tint = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Box(
+                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (connected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (connected) Icons.Rounded.CastConnected else Icons.Rounded.Cast,
+                        contentDescription = null,
+                        tint = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_title),
+                        text = stringResource(R.string.beam_title),
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = androidx.compose.ui.res.stringResource(
-                            if (connected) com.otium.lab.R.string.beam_connected_desktop
-                            else com.otium.lab.R.string.beam_pair_subtitle
+                        text = stringResource(
+                            if (connected) R.string.beam_connected_desktop
+                            else R.string.beam_pair_subtitle
                         ),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
                 if (!connected) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
                                 val options = ScanOptions().apply {
                                     setDesiredBarcodeFormats(ScanOptions.QR_CODE)
-                                    setPrompt("امسح رمز QR من Otium Desktop")
+                                    setPrompt(context.getString(R.string.beam_pair_subtitle))
                                     setBeepEnabled(false)
                                     setOrientationLocked(true)
                                 }
                                 qrLauncher.launch(options)
                             },
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(40.dp)
                         ) {
-                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan QR", modifier = Modifier.size(19.dp))
                         }
-                        IconButton(onClick = { scanLan() }, enabled = !isScanning, modifier = Modifier.size(32.dp)) {
+                        IconButton(onClick = { scanLan() }, enabled = !isScanning, modifier = Modifier.size(40.dp)) {
                             if (isScanning) {
                                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                             } else {
-                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Rounded.Refresh, contentDescription = stringResource(R.string.beam_refresh_lan), modifier = Modifier.size(19.dp))
                             }
                         }
                     }

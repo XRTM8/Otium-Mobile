@@ -3,6 +3,7 @@ package com.otium.lab.library.util
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import java.io.File
 
@@ -18,7 +19,7 @@ object DocumentNameResolver {
                 context.contentResolver.openInputStream(uri)
             } ?: return fallbackTitle
             input.use { stream ->
-                PDDocument.load(stream).use { doc ->
+                PDDocument.load(stream, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
                     val metaTitle = doc.documentInformation?.title?.trim()
                     if (!metaTitle.isNullOrBlank() && metaTitle.length in 2..80) metaTitle else fallbackTitle
                 }

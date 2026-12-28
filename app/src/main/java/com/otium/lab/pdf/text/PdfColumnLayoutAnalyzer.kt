@@ -1,7 +1,6 @@
 package com.otium.lab.pdf.text
 
 import com.otium.lab.pdf.model.PdfTextSpan
-import kotlin.math.abs
 
 /**
  * Detects multi-column layouts from extracted text spans and orders spans
@@ -22,12 +21,26 @@ object PdfColumnLayoutAnalyzer {
             compareBy({ it.lineIndex }, { it.charStart })
         )
 
-        val leftCol = spans.filter { (it.normLeft + it.normRight) / 2f < splitX }
-            .sortedWith(compareBy({ it.normTop }, { if (isRtlDocument) -it.normRight else it.normLeft }))
-        val rightCol = spans.filter { (it.normLeft + it.normRight) / 2f >= splitX }
-            .sortedWith(compareBy({ it.normTop }, { if (isRtlDocument) -it.normRight else it.normLeft }))
+        val lineComparator = compareBy<PdfTextSpan>(
+            { (it.normTop / 0.012f).toInt() },
+            { if (isRtlDocument) -it.normRight else it.normLeft }
+        )
 
-        return if (isRtlDocument) rightCol + leftCol else leftCol + rightCol
+        val crossing = spans.filter { it.normLeft < splitX - 0.015f && it.normRight > splitX + 0.015f }
+        val bodySpans = spans.filterNot { it.normLeft < splitX - 0.015f && it.normRight > splitX + 0.015f }
+        val minBodyTop = bodySpans.minOfOrNull { it.normTop } ?: 0f
+        val maxBodyBottom = bodySpans.maxOfOrNull { it.normBottom } ?: 1f
+
+        val headers = crossing.filter { it.normBottom <= minBodyTop + 0.02f }.sortedWith(lineComparator)
+        val footers = crossing.filter { it.normTop >= maxBodyBottom - 0.02f && it !in headers }.sortedWith(lineComparator)
+        val inlineCrossing = crossing.filter { it !in headers && it !in footers }
+
+        val leftCol = (bodySpans + inlineCrossing).filter { (it.normLeft + it.normRight) / 2f < splitX }
+            .sortedWith(lineComparator)
+        val rightCol = (bodySpans + inlineCrossing).filter { (it.normLeft + it.normRight) / 2f >= splitX }
+            .sortedWith(lineComparator)
+
+        return if (isRtlDocument) headers + rightCol + leftCol + footers else headers + leftCol + rightCol + footers
     }
 
     fun detectTwoColumnSplitX(spans: List<PdfTextSpan>): Float? {

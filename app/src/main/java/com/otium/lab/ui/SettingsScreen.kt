@@ -2,7 +2,6 @@ package com.otium.lab.ui
 
 import android.net.Uri
 import android.os.Build
-import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -113,12 +112,18 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         contentWindowInsets = WindowInsets(0)
     ) { innerPadding ->
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .statusBarsPadding()
-                .navigationBarsPadding()
+                .navigationBarsPadding(),
+            contentAlignment = Alignment.TopCenter
+        ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 760.dp)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = if (isLandscape) 32.dp else 20.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -212,68 +217,42 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(10.dp))
         }
+        }
     }
 
     pendingCleanupPreview?.let { preview ->
-        val sizeText = Formatter.formatShortFileSize(context, preview.unannotatedBytes)
-        AlertDialog(
-            onDismissRequest = { pendingCleanupPreview = null },
-            title = { Text(stringResource(R.string.cleanup_confirm_title)) },
-            text = { Text(stringResource(R.string.cleanup_confirm_body, preview.unannotatedCount, sizeText)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingCleanupPreview = null
-                    viewModel.cleanupUnusedImported(context) { removed ->
-                        scope.launch {
-                            snackbarHostState.showSnackbar(
-                                context.resources.getQuantityString(R.plurals.cleanup_imported_plural, removed, removed)
-                            )
-                        }
+        StorageCleanupConfirmDialog(
+            preview = preview,
+            onConfirm = {
+                pendingCleanupPreview = null
+                viewModel.cleanupUnusedImported(context) { removed ->
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.resources.getQuantityString(R.plurals.cleanup_imported_plural, removed, removed)
+                        )
                     }
-                }) {
-                    Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error)
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingCleanupPreview = null }) { Text(stringResource(R.string.cancel)) }
-            }
+            onDismiss = { pendingCleanupPreview = null }
         )
     }
 
     pendingRestorePair?.let { (uri, summary) ->
-        AlertDialog(
-            onDismissRequest = { pendingRestorePair = null },
-            title = { Text(stringResource(R.string.backup_restore_confirm_title)) },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.backup_restore_confirm_body,
-                        summary.docsCount,
-                        summary.highlightsCount,
-                        summary.bookmarksCount,
-                        summary.strokesCount
+        BackupRestoreConfirmDialog(
+            summary = summary,
+            onConfirm = {
+                pendingRestorePair = null
+                viewModel.importBackup(context, uri) { res ->
+                    val msg = res.fold(
+                        onSuccess = { count ->
+                            context.resources.getQuantityString(R.plurals.backup_import_plural, count, count)
+                        },
+                        onFailure = { context.getString(R.string.backup_failed) }
                     )
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    pendingRestorePair = null
-                    viewModel.importBackup(context, uri) { res ->
-                        val msg = res.fold(
-                            onSuccess = { count ->
-                                context.resources.getQuantityString(R.plurals.backup_import_plural, count, count)
-                            },
-                            onFailure = { context.getString(R.string.backup_failed) }
-                        )
-                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                    }
-                }) {
-                    Text(stringResource(R.string.backup_restore_replace))
+                    scope.launch { snackbarHostState.showSnackbar(msg) }
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { pendingRestorePair = null }) { Text(stringResource(R.string.cancel)) }
-            }
+            onDismiss = { pendingRestorePair = null }
         )
     }
 }
@@ -283,7 +262,7 @@ private fun SettingsSectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, top = 4.dp)
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 6.dp, top = 8.dp, bottom = 2.dp)
     )
 }

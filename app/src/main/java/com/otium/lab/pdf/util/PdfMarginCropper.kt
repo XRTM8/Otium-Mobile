@@ -17,6 +17,7 @@ object PdfMarginCropper {
         whiteThreshold: Int = 242,
         paddingFraction: Float = 0.015f
     ): NormalizedRect {
+        if (bitmap.isRecycled) return NormalizedRect(0f, 0f, 1f, 1f)
         val w = bitmap.width
         val h = bitmap.height
         if (w <= 0 || h <= 0) return NormalizedRect(0f, 0f, 1f, 1f)

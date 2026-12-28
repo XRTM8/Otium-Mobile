@@ -1,8 +1,11 @@
 package com.otium.lab.pdf.components
 
 import android.net.Uri
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -116,9 +119,13 @@ fun PdfViewerOverlays(
 ) {
     val hasSelection = selectedSpans.isNotEmpty() || selectedHighlight != null
     val scrubberVisible = showControls && pageCount > 0 && !hasSelection && !isInkModeActive
-    val floatingBottomPadding = if (scrubberVisible) 80.dp else 16.dp
+    val floatingBottomPadding by animateDpAsState(
+        targetValue = if (scrubberVisible) 82.dp else 16.dp,
+        animationSpec = tween(180),
+        label = "floating_bottom_padding"
+    )
     val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
-        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+        .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
 
     Box(modifier = Modifier.fillMaxSize()) {
         PdfTopOverlay(
@@ -130,6 +137,7 @@ fun PdfViewerOverlays(
             textColor = textColor,
             isBookmarked = isBookmarked,
             isSavedToLibrary = isSavedToLibrary,
+            isOrientationLocked = isOrientationLocked,
             onSaveToLibrary = onSaveToLibrary,
             onOpenSearch = onOpenSearch,
             onToggleBookmark = onToggleBookmark,
@@ -249,7 +257,12 @@ fun PdfViewerOverlays(
             PdfJumpDialog(pageCount = pageCount, initialPage = currentPage, onDismiss = onDismissJumpDialog, onConfirmJump = onConfirmJump)
         }
         if (showNoteDialog) {
-            PdfHighlightNoteDialog(initialNote = selectedHighlight?.note ?: "", onDismiss = onDismissNoteDialog, onSave = onSaveHighlightNote)
+            PdfHighlightNoteDialog(
+                initialNote = selectedHighlight?.note ?: "",
+                quotedText = selectedHighlight?.text ?: selectedSpans.joinToString(" ") { it.text },
+                onDismiss = onDismissNoteDialog,
+                onSave = onSaveHighlightNote
+            )
         }
         if (showTocDialog) {
             PdfTableOfContentsDialog(

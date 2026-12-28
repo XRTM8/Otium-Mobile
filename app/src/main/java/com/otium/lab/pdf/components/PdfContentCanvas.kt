@@ -6,9 +6,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -49,6 +51,7 @@ fun PdfContentCanvas(
     textExtractor: PdfTextExtractor, allHighlights: List<PdfHighlight>,
     allInkStrokes: List<PdfInkStroke> = emptyList(),
     searchQuery: String, searchMatches: List<PdfSearchMatch>,
+    activeSearchMatch: PdfSearchMatch? = null,
     isSelectionModeActive: Boolean,
     isInkModeActive: Boolean = false,
     inkColorArgb: Long = 0xFFEF4444L,
@@ -131,7 +134,11 @@ fun PdfContentCanvas(
                 var rememberPassword by remember { mutableStateOf(true) }
 
                 Column(
-                    modifier = Modifier.fillMaxSize().padding(28.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(28.dp),
                     verticalArrangement = Arrangement.Center,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
@@ -239,6 +246,7 @@ fun PdfContentCanvas(
                         inkStrokes = strokes,
                         selectedSpans = pageSelectedSpans, selectedHighlight = pageSelectedHighlight,
                         searchQuery = searchQuery, pageSearchMatches = pageMatches,
+                        activeSearchMatch = activeSearchMatch?.takeIf { it.pageIndex == pageIndex },
                         renderTargetWidth = renderTargetWidth,
                         zoomScale = scale,
                         zoomOffsetX = offsetX,
@@ -295,6 +303,7 @@ fun PdfContentCanvas(
                                     selectedHighlight = selectedHighlight,
                                     selectedPage = selectedPage,
                                     searchQuery = searchQuery,
+                                    activeSearchMatch = activeSearchMatch,
                                     renderTargetWidth = renderTargetWidth,
                                     zoomScale = scale,
                                     zoomOffsetX = offsetX,

@@ -67,6 +67,7 @@ object PdfThumbnailLoader {
 
                 val page = renderer.openPage(0)
                 val bitmap = try {
+                    if (page.width <= 0 || page.height <= 0) return@withPermit null
                     val aspect = page.height.toFloat() / page.width.toFloat()
                     val width = targetWidth.coerceIn(120, 400)
                     val height = (width * aspect).toInt().coerceIn(120, 600)

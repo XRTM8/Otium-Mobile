@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 
@@ -40,6 +41,8 @@ fun LibrarySelectionTopBar(
                 Text(
                     text = stringResource(R.string.selected_count, selectedCount),
                     style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(onClick = onSelectAll) {
@@ -49,13 +52,13 @@ fun LibrarySelectionTopBar(
                     Icon(Icons.Rounded.CreateNewFolder, contentDescription = stringResource(R.string.move_to_folder))
                 }
                 IconButton(onClick = onBatchSendToPc) {
-                    Icon(Icons.Rounded.Cast, contentDescription = "Send to PC (Beam)")
+                    Icon(Icons.Rounded.Cast, contentDescription = stringResource(R.string.beam_menu_action))
                 }
                 if (selectedCount >= 2) {
                     TextButton(enabled = !isMerging, onClick = onMergeSelected) {
                         Icon(Icons.Rounded.LibraryAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.merge_pdf), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.merge_pdf), fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
                 IconButton(onClick = onDeleteSelected) {

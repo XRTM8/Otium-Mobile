@@ -1,6 +1,7 @@
 package com.otium.lab.pdf.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -9,7 +10,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,11 +24,15 @@ import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.LineWeight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
@@ -55,6 +62,7 @@ fun PdfInkToolbar(
     onDone: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 2 }),
@@ -70,55 +78,75 @@ fun PdfInkToolbar(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 InkPalette.forEach { colorArgb ->
                     val isSelected = !isEraserActive && activeColorArgb == colorArgb
+                    val dotScale by animateFloatAsState(
+                        targetValue = if (isSelected) 1.2f else 1f,
+                        label = "ink_color_scale"
+                    )
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
+                            .size(34.dp)
                             .clip(CircleShape)
-                            .clickable { onSelectColor(colorArgb) },
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelectColor(colorArgb)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(18.dp)
+                                .graphicsLayer(scaleX = dotScale, scaleY = dotScale)
                                 .clip(CircleShape)
                                 .background(Color(colorArgb))
                                 .then(
                                     if (isSelected) Modifier.border(2.dp, MaterialTheme.colorScheme.inverseOnSurface, CircleShape)
-                                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                                    else Modifier.border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
                                 )
                         )
                     }
                 }
                 Box(
                     modifier = Modifier
+                        .padding(horizontal = 2.dp)
                         .height(22.dp)
                         .width(1.dp)
                         .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.2f))
                 )
-                IconButton(onClick = onToggleStrokeWidth, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleStrokeWidth()
+                }, modifier = Modifier.size(36.dp)) {
                     val isThick = activeWidthNorm >= 0.006f
                     Icon(
                         imageVector = Icons.Rounded.LineWeight,
                         contentDescription = stringResource(R.string.ink_width_toggle),
-                        tint = if (isThick) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = if (isThick) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.inverseOnSurface,
                         modifier = Modifier.size(if (isThick) 20.dp else 16.dp)
                     )
                 }
-                IconButton(onClick = onToggleEraser, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggleEraser()
+                }, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.AutoFixNormal,
                         contentDescription = stringResource(R.string.ink_eraser_toggle),
-                        tint = if (isEraserActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = if (isEraserActive) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.inverseOnSurface,
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onUndo, enabled = canUndo, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onUndo()
+                }, enabled = canUndo, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Undo,
                         contentDescription = stringResource(R.string.ink_undo),
@@ -126,7 +154,10 @@ fun PdfInkToolbar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onRedo, enabled = canRedo, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRedo()
+                }, enabled = canRedo, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.Redo,
                         contentDescription = stringResource(R.string.ink_redo),
@@ -134,7 +165,7 @@ fun PdfInkToolbar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                IconButton(onClick = onClearPage, enabled = canUndo, modifier = Modifier.size(34.dp)) {
+                IconButton(onClick = onClearPage, enabled = canUndo, modifier = Modifier.size(36.dp)) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteSweep,
                         contentDescription = stringResource(R.string.clear_page_ink),
@@ -142,6 +173,7 @@ fun PdfInkToolbar(
                         modifier = Modifier.size(18.dp)
                     )
                 }
+                Spacer(Modifier.width(2.dp))
                 FilledTonalButton(
                     onClick = onDone,
                     shape = RoundedCornerShape(12.dp),

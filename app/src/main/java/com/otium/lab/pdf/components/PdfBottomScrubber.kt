@@ -3,14 +3,17 @@ package com.otium.lab.pdf.components
 import android.graphics.Bitmap
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -62,8 +65,23 @@ fun PdfBottomScrubber(
     val interactionSource = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
     val lastTickPage = remember { mutableIntStateOf(currentPage) }
+    val highlightBg by animateColorAsState(
+        targetValue = if (isSelectionModeActive) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.08f),
+        animationSpec = tween(160),
+        label = "scrubber_highlight_bg"
+    )
+    val highlightTint by animateColorAsState(
+        targetValue = if (isSelectionModeActive) MaterialTheme.colorScheme.onPrimary else textColor,
+        animationSpec = tween(160),
+        label = "scrubber_highlight_tint"
+    )
 
-    AnimatedVisibility(visible = visible, enter = fadeIn(OtiumMotion.chromeTween()), exit = fadeOut(OtiumMotion.chromeTween()), modifier = modifier) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(OtiumMotion.chromeTween()) + slideInVertically(OtiumMotion.chromeTween()) { it / 3 },
+        exit = fadeOut(OtiumMotion.chromeTween()) + slideOutVertically(OtiumMotion.chromeTween()) { it / 3 },
+        modifier = modifier
+    ) {
         Column(
             modifier = Modifier
                 .widthIn(max = 580.dp)
@@ -82,27 +100,52 @@ fun PdfBottomScrubber(
                         previewBitmap = runCatching { renderer.renderThumbnail(activePage - 1, targetWidth = 140) }.getOrNull()
                     }
                 }
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.primary, shadowElevation = 8.dp) {
-                    val percent = ((activePage.toFloat() / pageCount.toFloat()) * 100).toInt()
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)),
+                    shadowElevation = 8.dp
+                ) {
+                    val percent = ((activePage.toFloat() / pageCount.toFloat()) * 100).toInt().coerceIn(0, 100)
                     val activeChapter = outline.lastOrNull { it.pageIndex <= activePage - 1 }?.title
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        modifier = Modifier.widthIn(max = 220.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         val bmp = previewBitmap
-                        if (bmp != null && !bmp.isRecycled) {
-                            Image(
-                                bitmap = bmp.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(64.dp)
-                                    .height(88.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                            )
-                            Spacer(modifier = Modifier.height(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(64.dp)
+                                .height(88.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.22f))
+                                .border(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.25f), RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (bmp != null && !bmp.isRecycled) {
+                                Image(
+                                    bitmap = bmp.asImageBitmap(),
+                                    contentDescription = stringResource(R.string.page_label, activePage),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            }
                         }
-                        Text(text = stringResource(R.string.page_percent_chapter, activePage, pageCount, percent), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.page_percent_chapter, activePage, pageCount, percent),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
                         if (!activeChapter.isNullOrBlank()) {
-                            Text(text = activeChapter, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = activeChapter,
+                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f),
+                                style = MaterialTheme.typography.labelSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -110,15 +153,18 @@ fun PdfBottomScrubber(
 
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = barBg.copy(alpha = 0.96f),
+                color = barBg.copy(alpha = 0.94f),
                 border = BorderStroke(1.dp, textColor.copy(alpha = 0.14f)),
                 modifier = Modifier.fillMaxWidth().shadow(10.dp, RoundedCornerShape(20.dp))
             ) {
-                Row(modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = textColor.copy(alpha = 0.08f),
-                        modifier = Modifier.clip(RoundedCornerShape(12.dp)).clickable(enabled = pageCount > 1, onClick = onOpenJumpDialog)
+                        modifier = Modifier
+                            .heightIn(min = 38.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(enabled = pageCount > 1, onClick = onOpenJumpDialog)
                     ) {
                         Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                             val displayNum = if (isDraggingSlider) sliderValue.toInt() else currentPage
@@ -167,16 +213,20 @@ fun PdfBottomScrubber(
                     }
 
                     Surface(
-                        onClick = onToggleSelectionMode,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onToggleSelectionMode()
+                        },
                         shape = RoundedCornerShape(12.dp),
-                        color = if (isSelectionModeActive) MaterialTheme.colorScheme.primary else textColor.copy(alpha = 0.08f),
+                        color = highlightBg,
+                        border = if (isSelectionModeActive) BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)) else null,
                         modifier = Modifier.size(40.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.Rounded.Highlight,
                                 contentDescription = stringResource(if (isSelectionModeActive) R.string.highlight_disable else R.string.highlight_enable),
-                                tint = if (isSelectionModeActive) MaterialTheme.colorScheme.onPrimary else textColor,
+                                tint = highlightTint,
                                 modifier = Modifier.size(19.dp)
                             )
                         }

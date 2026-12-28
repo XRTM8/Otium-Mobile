@@ -25,6 +25,8 @@ class PdfTtsController(
     private var pendingText: String? = null
     private var currentPageChunks: List<String> = emptyList()
     private var currentChunkIndex = 0
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var currentBatchPrefix: String? = null
     private var lastUtteranceId: String? = null
 
     var isSpeaking by mutableStateOf(false)
@@ -45,43 +47,63 @@ class PdfTtsController(
             return
         }
         tts = TextToSpeech(appContext) { status ->
-            isReady = status == TextToSpeech.SUCCESS
-            if (isReady) {
-                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) {
-                        mainHandler.post {
-                            isSpeaking = true
-                            isPaused = false
-                        }
-                    }
-
-                    override fun onDone(utteranceId: String?) {
-                        mainHandler.post {
-                            if (utteranceId != null && utteranceId == lastUtteranceId) {
-                                isSpeaking = false
-                                isPaused = false
-                                onPageFinished()
-                            } else {
-                                currentChunkIndex = (currentChunkIndex + 1).coerceAtMost(currentPageChunks.lastIndex.coerceAtLeast(0))
+            mainHandler.post {
+                isReady = status == TextToSpeech.SUCCESS
+                if (isReady && tts != null) {
+                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            mainHandler.post {
+                                val prefix = currentBatchPrefix
+                                if (prefix != null && utteranceId != null && utteranceId.startsWith(prefix)) {
+                                    isSpeaking = true
+                                    isPaused = false
+                                }
                             }
                         }
-                    }
 
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) {
-                        mainHandler.post { isSpeaking = false }
-                    }
+                        override fun onDone(utteranceId: String?) {
+                            mainHandler.post {
+                                val prefix = currentBatchPrefix
+                                if (prefix == null || utteranceId == null || !utteranceId.startsWith(prefix)) {
+                                    return@post
+                                }
+                                if (utteranceId == lastUtteranceId) {
+                                    isSpeaking = false
+                                    isPaused = false
+                                    currentBatchPrefix = null
+                                    lastUtteranceId = null
+                                    onPageFinished()
+                                } else {
+                                    currentChunkIndex = (currentChunkIndex + 1).coerceAtMost(currentPageChunks.lastIndex.coerceAtLeast(0))
+                                }
+                            }
+                        }
 
-                    override fun onError(utteranceId: String?, errorCode: Int) {
-                        mainHandler.post { isSpeaking = false }
+                        @Deprecated("Deprecated in Java")
+                        override fun onError(utteranceId: String?) {
+                            mainHandler.post {
+                                val prefix = currentBatchPrefix
+                                if (prefix != null && utteranceId != null && utteranceId.startsWith(prefix)) {
+                                    isSpeaking = false
+                                }
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?, errorCode: Int) {
+                            mainHandler.post {
+                                val prefix = currentBatchPrefix
+                                if (prefix != null && utteranceId != null && utteranceId.startsWith(prefix)) {
+                                    isSpeaking = false
+                                }
+                            }
+                        }
+                    })
+                    pendingText?.let { text ->
+                        pendingText = null
+                        speakNow(text)
                     }
-                })
-                pendingText?.let { text ->
-                    pendingText = null
-                    speakNow(text)
+                    onInitialized()
                 }
-                onInitialized()
             }
         }
     }
@@ -145,12 +167,13 @@ class PdfTtsController(
         currentPageChunks = chunks
         currentChunkIndex = 0
         val batchId = System.nanoTime()
-        lastUtteranceId = "otium_tts_${batchId}_${chunks.lastIndex}"
+        currentBatchPrefix = "otium_tts_${batchId}_"
+        lastUtteranceId = "${currentBatchPrefix}${chunks.lastIndex}"
         isSpeaking = true
         isPaused = false
         chunks.forEachIndexed { idx, chunk ->
             val mode = if (idx == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            engine.speak(chunk, mode, Bundle(), "otium_tts_${batchId}_$idx")
+            engine.speak(chunk, mode, Bundle(), "${currentBatchPrefix}$idx")
         }
     }
 
@@ -165,6 +188,8 @@ class PdfTtsController(
                 break
             }
             val splitAt = text.lastIndexOf('.', end).takeIf { it > start + maxLen / 2 }
+                ?: text.lastIndexOf('۔', end).takeIf { it > start + maxLen / 2 }
+                ?: text.lastIndexOf('؟', end).takeIf { it > start + maxLen / 2 }
                 ?: text.lastIndexOf(' ', end).takeIf { it > start + maxLen / 2 }
                 ?: end
             result.add(text.substring(start, splitAt).trim())
@@ -178,6 +203,7 @@ class PdfTtsController(
         pendingText = null
         currentPageChunks = emptyList()
         currentChunkIndex = 0
+        currentBatchPrefix = null
         lastUtteranceId = null
         isSpeaking = false
         isPaused = false

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
@@ -284,7 +285,13 @@ fun PdfViewerScreen(
         }
     }
 
-    BackHandler { state.handleBack(onClose) }
+    BackHandler {
+        when {
+            showBeamSendDialog -> showBeamSendDialog = false
+            state.showJumpDialog -> state.showJumpDialog = false
+            else -> state.handleBack(onClose)
+        }
+    }
     val volumeKeysPageTurn by themePreferences.volumeKeysPageTurn
     BindReaderVolumeKeys(volumeKeysPageTurn, currentPage, state.renderer.pageCount, { scrollTo(currentPage) }, { scrollTo(currentPage - 2) })
 
@@ -308,6 +315,7 @@ fun PdfViewerScreen(
             textExtractor = state.textExtractor, allHighlights = state.allHighlights,
             allInkStrokes = state.allInkStrokes,
             searchQuery = state.searchQuery, searchMatches = state.searchMatches,
+            activeSearchMatch = state.searchMatches.getOrNull(state.currentMatchIndex),
             isSelectionModeActive = state.isSelectionModeActive,
             isInkModeActive = state.isInkModeActive,
             inkColorArgb = state.inkColorArgb,
@@ -395,6 +403,7 @@ fun PdfViewerScreen(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .fillMaxWidth()
+                    .navigationBarsPadding()
                     .height(2.dp)
                     .background(mode.textColor.copy(alpha = 0.10f))
             ) {

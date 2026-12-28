@@ -2,13 +2,19 @@ package com.otium.lab.pdf.components
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 
@@ -19,36 +25,73 @@ fun PdfJumpDialog(
     onDismiss: () -> Unit,
     onConfirmJump: (Int) -> Unit
 ) {
-    var jumpInputText by remember { mutableStateOf("$initialPage") }
+    val initialText = initialPage.toString()
+    var jumpInput by remember {
+        mutableStateOf(TextFieldValue(text = initialText, selection = TextRange(0, initialText.length)))
+    }
+    val focusRequester = remember { FocusRequester() }
+    val parsedPage = jumpInput.text.toIntOrNull()
+    val isValid = parsedPage != null && parsedPage in 1..pageCount
+    val isOutOfRange = jumpInput.text.isNotEmpty() && !isValid
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(20.dp),
         title = {
-            Text(text = stringResource(R.string.jump_dialog_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                text = stringResource(R.string.jump_dialog_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
         },
         text = {
             Column {
-                Text(text = stringResource(R.string.jump_dialog_prompt, pageCount), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = stringResource(R.string.jump_dialog_prompt, pageCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
-                    value = jumpInputText,
-                    onValueChange = { jumpInputText = it.filter { char -> char.isDigit() } },
+                    value = jumpInput,
+                    onValueChange = { next ->
+                        val digits = next.text.filter { it.isDigit() }
+                        jumpInput = TextFieldValue(digits, TextRange(digits.length))
+                    },
                     singleLine = true,
+                    isError = isOutOfRange,
                     shape = RoundedCornerShape(12.dp),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Number,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (parsedPage != null && parsedPage in 1..pageCount) onConfirmJump(parsedPage)
+                        }
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(focusRequester)
                 )
                 Spacer(modifier = Modifier.height(14.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { jumpInputText = "1" }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                    val setQuickPage: (Int) -> Unit = { p ->
+                        val txt = p.toString()
+                        jumpInput = TextFieldValue(txt, TextRange(0, txt.length))
+                    }
+                    OutlinedButton(onClick = { setQuickPage(1) }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.jump_first), style = MaterialTheme.typography.labelMedium)
                     }
-                    OutlinedButton(onClick = { jumpInputText = "${(pageCount / 2).coerceAtLeast(1)}" }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { setQuickPage((pageCount / 2).coerceAtLeast(1)) }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.jump_middle), style = MaterialTheme.typography.labelMedium)
                     }
-                    OutlinedButton(onClick = { jumpInputText = "$pageCount" }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { setQuickPage(pageCount) }, shape = RoundedCornerShape(10.dp), modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.jump_last), style = MaterialTheme.typography.labelMedium)
                     }
                 }
@@ -57,9 +100,9 @@ fun PdfJumpDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    val target = jumpInputText.toIntOrNull()
-                    if (target != null && target in 1..pageCount) onConfirmJump(target)
+                    if (parsedPage != null && parsedPage in 1..pageCount) onConfirmJump(parsedPage)
                 },
+                enabled = isValid,
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
             ) {

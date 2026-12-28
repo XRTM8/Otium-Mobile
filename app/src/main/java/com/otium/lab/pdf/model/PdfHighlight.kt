@@ -9,6 +9,16 @@ data class NormalizedRect(
     val right: Float,
     val bottom: Float
 ) {
+    val width: Float get() = (right - left).coerceAtLeast(0f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0f)
+    val centerY: Float get() = (top + bottom) * 0.5f
+
+    fun contains(normX: Float, normY: Float, toleranceX: Float = 0f, toleranceY: Float = 0f): Boolean =
+        normX >= (left - toleranceX) &&
+            normX <= (right + toleranceX) &&
+            normY >= (top - toleranceY) &&
+            normY <= (bottom + toleranceY)
+
     fun toJson(): JSONObject = JSONObject().apply {
         put("left", left.toDouble())
         put("top", top.toDouble())

@@ -42,6 +42,10 @@ fun LibraryScreen(
     var folderToManage by remember { mutableStateOf<String?>(null) }
 
     BackHandler(enabled = uiState.selectedUris.isNotEmpty()) { viewModel.clearSelection() }
+    BackHandler(enabled = uiState.selectedUris.isEmpty() && (uiState.isSearchExpanded || uiState.searchQuery.isNotEmpty())) {
+        if (uiState.searchQuery.isNotEmpty()) viewModel.setSearchQuery("")
+        if (uiState.isSearchExpanded) viewModel.toggleSearchExpanded()
+    }
 
     val openPdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) {

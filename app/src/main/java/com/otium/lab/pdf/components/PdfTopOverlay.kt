@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -12,6 +14,7 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.LibraryAdd
+import androidx.compose.material.icons.rounded.ScreenLockRotation
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Tune
@@ -41,6 +44,7 @@ fun PdfTopOverlay(
     textColor: Color,
     isBookmarked: Boolean = false,
     isSavedToLibrary: Boolean = true,
+    isOrientationLocked: Boolean = false,
     onSaveToLibrary: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
@@ -59,16 +63,16 @@ fun PdfTopOverlay(
     )
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(OtiumMotion.chromeTween()),
-        exit = fadeOut(OtiumMotion.chromeTween()),
+        enter = fadeIn(OtiumMotion.chromeTween()) + slideInVertically(OtiumMotion.chromeTween()) { -it / 3 },
+        exit = fadeOut(OtiumMotion.chromeTween()) + slideOutVertically(OtiumMotion.chromeTween()) { -it / 3 },
         modifier = modifier
     ) {
         val topSafeInsets = WindowInsets.statusBarsIgnoringVisibility
-            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
+            .union(WindowInsets.displayCutout.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(barBg.copy(alpha = 0.96f))
+                .background(barBg.copy(alpha = 0.94f))
                 .windowInsetsPadding(topSafeInsets)
         ) {
             TopAppBar(
@@ -84,16 +88,23 @@ fun PdfTopOverlay(
                             color = textColor
                         )
                         if (pageCount > 0) {
+                            val percent = ((currentPage.toFloat() / pageCount.toFloat()) * 100f).toInt().coerceIn(0, 100)
                             Text(
-                                text = stringResource(R.string.page_of_total, currentPage, pageCount),
+                                text = if (pageCount > 1) {
+                                    stringResource(R.string.page_percent_chapter, currentPage, pageCount, percent)
+                                } else {
+                                    stringResource(R.string.page_of_total, currentPage, pageCount)
+                                },
                                 style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = textColor.copy(alpha = 0.72f)
                             )
                         }
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -137,11 +148,15 @@ fun PdfTopOverlay(
                             tint = textColor
                         )
                     }
-                    IconButton(onClick = { onInteraction(); onToggleScreenOrientation() }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onInteraction()
+                        onToggleScreenOrientation()
+                    }, modifier = Modifier.size(44.dp)) {
                         Icon(
-                            imageVector = Icons.Rounded.ScreenRotation,
+                            imageVector = if (isOrientationLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
                             contentDescription = stringResource(R.string.orientation_lock_title),
-                            tint = textColor
+                            tint = if (isOrientationLocked) MaterialTheme.colorScheme.primary else textColor
                         )
                     }
                     IconButton(onClick = { onInteraction(); onOpenDisplayOptions() }, modifier = Modifier.size(44.dp)) {

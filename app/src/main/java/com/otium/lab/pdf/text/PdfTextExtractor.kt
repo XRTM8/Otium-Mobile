@@ -283,24 +283,30 @@ class PdfTextExtractor(private val context: Context) : PdfTextBackend {
                                     val left = min(minX, maxX); val right = max(minX, maxX)
                                     val top = min(minY, maxY); val bottom = max(minY, maxY)
 
-                                    val relIdx = if (rawChunk.isNotEmpty()) rawChunk.indexOf(word, searchCursor) else -1
-                                    val cStart = if (relIdx >= 0) baseOffset + relIdx else -1
-                                    val cEnd = if (relIdx >= 0) cStart + word.length else -1
-                                    if (relIdx >= 0) searchCursor = relIdx + word.length
+                                    val nLeft = (left / pWidth).coerceIn(0f, 1f)
+                                    val nTop = (top / pHeight).coerceIn(0f, 1f)
+                                    val nRight = (right / pWidth).coerceIn(0f, 1f)
+                                    val nBottom = (bottom / pHeight).coerceIn(0f, 1f)
+                                    if (nRight > nLeft && nBottom > nTop) {
+                                        val relIdx = if (rawChunk.isNotEmpty()) rawChunk.indexOf(word, searchCursor) else -1
+                                        val cStart = if (relIdx >= 0) baseOffset + relIdx else -1
+                                        val cEnd = if (relIdx >= 0) cStart + word.length else -1
+                                        if (relIdx >= 0) searchCursor = relIdx + word.length
 
-                                    spans.add(
-                                        PdfTextSpan(
-                                            text = word,
-                                            pageIndex = pageIndex,
-                                            normLeft = (left / pWidth).coerceIn(0f, 1f),
-                                            normTop = (top / pHeight).coerceIn(0f, 1f),
-                                            normRight = (right / pWidth).coerceIn(0f, 1f),
-                                            normBottom = (bottom / pHeight).coerceIn(0f, 1f),
-                                            lineIndex = currentLine,
-                                            charStart = cStart,
-                                            charEnd = cEnd
+                                        spans.add(
+                                            PdfTextSpan(
+                                                text = word,
+                                                pageIndex = pageIndex,
+                                                normLeft = nLeft,
+                                                normTop = nTop,
+                                                normRight = nRight,
+                                                normBottom = nBottom,
+                                                lineIndex = currentLine,
+                                                charStart = cStart,
+                                                charEnd = cEnd
+                                            )
                                         )
-                                    )
+                                    }
                                 }
                                 currentWord.clear()
                                 currentPositions.clear()

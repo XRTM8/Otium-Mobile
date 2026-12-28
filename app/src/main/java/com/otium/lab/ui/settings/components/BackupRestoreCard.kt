@@ -53,7 +53,7 @@ fun BackupRestoreCard(
                     FilledTonalButton(
                         onClick = { showExportMenu = true },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)
                     ) {
                         Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
@@ -61,7 +61,8 @@ fun BackupRestoreCard(
                     }
                     DropdownMenu(
                         expanded = showExportMenu,
-                        onDismissRequest = { showExportMenu = false }
+                        onDismissRequest = { showExportMenu = false },
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                     ) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.backup_export_zip)) },
@@ -76,7 +77,7 @@ fun BackupRestoreCard(
                 OutlinedButton(
                     onClick = onImportBackup,
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                 ) {
                     Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(6.dp))

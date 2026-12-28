@@ -50,9 +50,9 @@ fun PdfTtsMiniPlayer(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 IconButton(onClick = onTogglePlayPause, modifier = Modifier.size(40.dp)) {
                     Icon(
@@ -67,18 +67,18 @@ fun PdfTtsMiniPlayer(
                     color = MaterialTheme.colorScheme.inverseOnSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 150.dp)
+                    modifier = Modifier.widthIn(max = 156.dp)
                 )
                 TextButton(
                     onClick = onCycleSpeed,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                    modifier = Modifier.height(34.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                    modifier = Modifier.height(36.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.tts_speed, speechRate),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.inversePrimary
                     )
                 }
                 IconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {

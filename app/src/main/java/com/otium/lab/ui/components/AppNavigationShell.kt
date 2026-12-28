@@ -35,7 +35,8 @@ fun AppNavigationShell(
         ) {
             NavigationRail(
                 containerColor = MaterialTheme.colorScheme.surface,
-                header = { Spacer(modifier = Modifier.height(8.dp)) }
+                header = { Spacer(modifier = Modifier.height(12.dp)) },
+                modifier = Modifier.widthIn(min = 76.dp)
             ) {
                 AppDestination.entries.forEach { destination ->
                     val isSelected = currentDestination == destination
@@ -43,6 +44,7 @@ fun AppNavigationShell(
                     NavigationRailItem(
                         selected = isSelected,
                         onClick = { onSelectDestination(destination) },
+                        alwaysShowLabel = true,
                         icon = {
                             Icon(
                                 imageVector = destination.icon,
@@ -54,12 +56,13 @@ fun AppNavigationShell(
                             Text(
                                 text = labelText,
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
                             )
                         },
                         colors = NavigationRailItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
                             indicatorColor = MaterialTheme.colorScheme.primaryContainer,
                             unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
@@ -67,7 +70,7 @@ fun AppNavigationShell(
                     )
                 }
             }
-            VerticalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
+            VerticalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) { content() }
         }
     } else {

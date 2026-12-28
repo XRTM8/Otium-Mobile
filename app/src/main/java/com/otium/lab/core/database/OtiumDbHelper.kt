@@ -332,7 +332,9 @@ class OtiumDbHelper(private val context: Context) :
                     )
                     for (i in 0 until arr.length()) {
                         val obj = arr.getJSONObject(i)
-                        stmt.bindString(1, obj.optString("uri", ""))
+                        val uri = obj.optString("uri", "")
+                        if (uri.isBlank()) continue
+                        stmt.bindString(1, uri)
                         stmt.bindString(2, obj.optString("title", "مستند PDF"))
                         stmt.bindLong(3, if (obj.optBoolean("isScanned", false)) 1L else 0L)
                         stmt.bindLong(4, obj.optLong("timestamp", System.currentTimeMillis()))

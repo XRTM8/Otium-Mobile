@@ -1,6 +1,9 @@
 package com.otium.lab.beam
 
+import com.otium.shared.protocol.BeamSecurity
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.net.DatagramPacket
@@ -38,7 +41,7 @@ object BeamLanDiscovery {
 
                 val deadline = System.currentTimeMillis() + timeoutMs
                 val buf = ByteArray(1024)
-                while (System.currentTimeMillis() < deadline) {
+                while (currentCoroutineContext().isActive && System.currentTimeMillis() < deadline) {
                     val packet = DatagramPacket(buf, buf.size)
                     val received = runCatching { socket.receive(packet); true }.getOrDefault(false)
                     if (!received) continue
@@ -48,7 +51,7 @@ object BeamLanDiscovery {
                         val name = obj.optString("deviceName", "Otium Desktop")
                         val ip = obj.optString("ip", packet.address.hostAddress ?: "").trim()
                         val port = obj.optInt("port", 8765)
-                        val fp = obj.optString("fp", "").trim().lowercase()
+                        val fp = BeamSecurity.normalizeFingerprint(obj.optString("fp", ""))
                         val tls = obj.optBoolean("tls", fp.length == 64)
                         if (ip.isNotBlank() && port in 1..65535) {
                             found["$ip:$port"] = DiscoveredDesktop(

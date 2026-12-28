@@ -17,7 +17,7 @@ object PdfSearchEngine {
         onProgress: ((List<PdfSearchMatch>) -> Unit)? = null
     ): List<PdfSearchMatch> = withContext(Dispatchers.IO) {
         val trimmed = query.trim()
-        if (trimmed.isEmpty() || pageCount <= 0) return@withContext emptyList()
+        if (trimmed.isEmpty() || pageCount <= 0 || maxResults <= 0) return@withContext emptyList()
 
         val bulkCached = runCatching { extractor.getBulkCachedTexts(uri) }.getOrDefault(emptyMap())
         val results = mutableListOf<PdfSearchMatch>()
@@ -59,15 +59,31 @@ object PdfSearchEngine {
         val cleanSpan = spanText.trim()
         if (cleanSpan.isEmpty()) return false
 
-        if (cleanSpan.contains(q, ignoreCase = true)) return true
+        val normSpan = ArabicSearchMatcher.normalizeArabicText(cleanSpan)
+        val normQ = ArabicSearchMatcher.normalizeArabicText(q)
+        if (cleanSpan.contains(q, ignoreCase = true) || (normQ.isNotEmpty() && normSpan.contains(normQ, ignoreCase = true))) {
+            return true
+        }
+        val strippedSpan = normSpan.trim { it in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:" }
         if (!matchedSnippet.isNullOrBlank()) {
             val tokens = matchedSnippet.split(Regex("\\s+")).filter { it.isNotBlank() }
-            if (tokens.any { t -> cleanSpan.contains(t, ignoreCase = true) || t.contains(cleanSpan, ignoreCase = true) }) {
+            if (tokens.any { t ->
+                    val normT = ArabicSearchMatcher.normalizeArabicText(t).trim { it in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:" }
+                    cleanSpan.contains(t, ignoreCase = true) ||
+                        (normT.isNotEmpty() && strippedSpan.contains(normT, ignoreCase = true)) ||
+                        (cleanSpan.length >= 2 && t.contains(cleanSpan, ignoreCase = true)) ||
+                        (strippedSpan.length >= 2 && normT.contains(strippedSpan, ignoreCase = true)) ||
+                        (strippedSpan.isNotEmpty() && strippedSpan.equals(normT, ignoreCase = true))
+                }
+            ) {
                 return true
             }
         }
         val qTokens = q.split(Regex("\\s+")).filter { it.isNotBlank() }
-        val spanStem = ArabicSearchMatcher.arabicLightStem(cleanSpan)
-        return spanStem.isNotEmpty() && qTokens.any { ArabicSearchMatcher.arabicLightStem(it) == spanStem }
+        val spanStem = ArabicSearchMatcher.arabicLightStem(strippedSpan.ifEmpty { cleanSpan })
+        return spanStem.isNotEmpty() && qTokens.any {
+            val qStem = ArabicSearchMatcher.arabicLightStem(it.trim { c -> c in "،؛؟«»()[]{}—–.-:\"'“”‘’/\\﴿﴾…•,!?;:" })
+            qStem.isNotEmpty() && qStem == spanStem
+        }
     }
 }

@@ -57,9 +57,10 @@ class BeamClient {
     private val _transferState = MutableStateFlow<BeamTransferState>(BeamTransferState.Idle)
     val transferState: StateFlow<BeamTransferState> = _transferState
 
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
+    @Volatile private var connectGeneration: Long = 0L
 
-    private var activeFingerprint: String = ""
+    @Volatile private var activeFingerprint: String = ""
     @Volatile private var pinnedClient: OkHttpClient? = null
     @Volatile private var pinnedClientFingerprint: String = ""
 
@@ -123,24 +124,32 @@ class BeamClient {
         val wsUrl = beamUri
             .replace(Regex("^otium-beams://", RegexOption.IGNORE_CASE), "wss://")
             .replace(Regex("^otium-beam://", RegexOption.IGNORE_CASE), if (isTls) "wss://" else "ws://")
-        val request = Request.Builder().url(wsUrl).build()
+        val request = runCatching { Request.Builder().url(wsUrl).build() }.getOrElse {
+            _connected.value = false
+            return
+        }
+        val gen = ++connectGeneration
         val wsClient = if (isTls && fp.length == 64) getClientForFingerprint(fp) else client
         socket = wsClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                _connected.value = true
+                if (gen == connectGeneration) {
+                    _connected.value = true
+                }
                 webSocket.send(BeamCodec.encode(BeamMessage.SessionHello(deviceName, BEAM_PROTOCOL_VERSION)))
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                BeamCodec.decode(text)?.let { _incoming.tryEmit(it) }
+                if (gen == connectGeneration) {
+                    BeamCodec.decode(text)?.let { _incoming.tryEmit(it) }
+                }
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                _connected.value = false
+                if (gen == connectGeneration) _connected.value = false
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                _connected.value = false
+                if (gen == connectGeneration) _connected.value = false
             }
         })
     }
@@ -150,6 +159,7 @@ class BeamClient {
     }
 
     fun disconnect() {
+        connectGeneration++
         socket?.close(1000, "Disconnected")
         socket = null
         synchronized(this) {
@@ -259,7 +269,7 @@ class BeamClient {
                 }
             }
 
-            val fp = certFingerprintSha256.trim().lowercase().ifEmpty { activeFingerprint }
+            val fp = BeamSecurity.normalizeFingerprint(certFingerprintSha256).ifEmpty { activeFingerprint }
             val scheme = if (fp.length == 64) "https" else "http"
             val httpClient = if (fp.length == 64) getClientForFingerprint(fp) else client
             val reqBuilder = Request.Builder()
@@ -268,10 +278,11 @@ class BeamClient {
                 .header("X-File-Sha256", sha256)
                 .header("X-Last-Page", lastPage.coerceAtLeast(1).toString())
                 .post(body)
-            if (pin.isNotBlank()) reqBuilder.header("X-Beam-Pin", pin.trim())
-            if (deviceId.isNotBlank()) reqBuilder.header("X-Beam-Device-Id", deviceId.trim())
-            if (deviceToken.isNotBlank()) reqBuilder.header("X-Beam-Token", deviceToken.trim())
-            if (deviceName.isNotBlank()) reqBuilder.header("X-Beam-Device-Name", deviceName.trim())
+            if (pin.isNotBlank()) reqBuilder.header("X-Beam-Pin", sanitizeHeaderValue(pin))
+            if (deviceId.isNotBlank()) reqBuilder.header("X-Beam-Device-Id", sanitizeHeaderValue(deviceId))
+            if (deviceToken.isNotBlank()) reqBuilder.header("X-Beam-Token", sanitizeHeaderValue(deviceToken))
+            val safeDeviceName = sanitizeHeaderValue(deviceName)
+            if (safeDeviceName.isNotBlank()) reqBuilder.header("X-Beam-Device-Name", safeDeviceName)
             val req = reqBuilder.build()
 
             httpClient.newCall(req).execute().use { resp ->
@@ -293,6 +304,9 @@ class BeamClient {
             contentCopyTemp?.delete()
         }
     }
+
+    private fun sanitizeHeaderValue(raw: String): String =
+        raw.trim().filter { it.code in 0x20..0x7E }
 
     suspend fun downloadOfferedPdf(
         context: Context,

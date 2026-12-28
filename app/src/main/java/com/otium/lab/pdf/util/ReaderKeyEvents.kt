@@ -17,13 +17,15 @@ fun BindReaderVolumeKeys(
     onPrev: () -> Unit
 ) {
     DisposableEffect(enabled, currentPage, pageCount) {
+        val nextCb: () -> Unit = { if (currentPage < pageCount) onNext() }
+        val prevCb: () -> Unit = { if (currentPage > 1) onPrev() }
         if (enabled) {
-            ReaderKeyEvents.onNextPage = { if (currentPage < pageCount) onNext() }
-            ReaderKeyEvents.onPrevPage = { if (currentPage > 1) onPrev() }
+            ReaderKeyEvents.onNextPage = nextCb
+            ReaderKeyEvents.onPrevPage = prevCb
         }
         onDispose {
-            ReaderKeyEvents.onNextPage = null
-            ReaderKeyEvents.onPrevPage = null
+            if (ReaderKeyEvents.onNextPage === nextCb) ReaderKeyEvents.onNextPage = null
+            if (ReaderKeyEvents.onPrevPage === prevCb) ReaderKeyEvents.onPrevPage = null
         }
     }
 }

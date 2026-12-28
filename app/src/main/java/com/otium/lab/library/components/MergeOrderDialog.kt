@@ -12,10 +12,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.otium.lab.R
 import com.otium.lab.library.StoredDocument
+import com.otium.shared.theme.contentOrRtl
 
 @Composable
 fun MergeOrderDialog(
@@ -30,13 +32,16 @@ fun MergeOrderDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.merge_order_title, orderedDocs.size)) },
+        shape = RoundedCornerShape(20.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        title = { Text(stringResource(R.string.merge_order_title, orderedDocs.size), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = outputName,
                     onValueChange = { outputName = it },
                     singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyMedium.contentOrRtl(),
                     label = { Text(stringResource(R.string.merge_filename_label)) },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
@@ -61,7 +66,7 @@ fun MergeOrderDialog(
                             ) {
                                 Text(
                                     text = "${idx + 1}. ${doc.title}",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.bodySmall.contentOrRtl(),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)

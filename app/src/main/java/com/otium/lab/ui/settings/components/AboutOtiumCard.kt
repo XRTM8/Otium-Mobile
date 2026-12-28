@@ -177,8 +177,9 @@ fun AboutOtiumCard(
     if (showAppInfo) {
         AlertDialog(
             onDismissRequest = { showAppInfo = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text(stringResource(R.string.tech_specs_title), style = MaterialTheme.typography.titleMedium) },
+            shape = RoundedCornerShape(20.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.tech_specs_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AppInfoRow(stringResource(R.string.spec_version), "v${BuildConfig.VERSION_NAME}")

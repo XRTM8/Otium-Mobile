@@ -1,7 +1,9 @@
 package com.otium.lab.pdf.components
 
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,6 +33,7 @@ fun PdfTwoPageSpreadItem(
     selectedHighlight: PdfHighlight?,
     selectedPage: Int,
     searchQuery: String,
+    activeSearchMatch: PdfSearchMatch? = null,
     renderTargetWidth: Int,
     zoomScale: Float = 1f,
     zoomOffsetX: Float = 0f,
@@ -77,6 +80,7 @@ fun PdfTwoPageSpreadItem(
                 selectedHighlight = if (selectedHighlight?.pageIndex == leftPage) selectedHighlight else null,
                 searchQuery = searchQuery,
                 pageSearchMatches = matchesByPage[leftPage] ?: emptyList(),
+                activeSearchMatch = activeSearchMatch?.takeIf { it.pageIndex == leftPage },
                 renderTargetWidth = (renderTargetWidth / 2).coerceAtLeast(720),
                 zoomScale = zoomScale,
                 zoomOffsetX = zoomOffsetX,
@@ -98,6 +102,12 @@ fun PdfTwoPageSpreadItem(
             )
         }
         if (rightPage >= 0) {
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight(0.92f)
+                    .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+            )
             Box(modifier = Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 PdfPageItem(
                     renderer = renderer,
@@ -113,6 +123,7 @@ fun PdfTwoPageSpreadItem(
                     selectedHighlight = if (selectedHighlight?.pageIndex == rightPage) selectedHighlight else null,
                     searchQuery = searchQuery,
                     pageSearchMatches = matchesByPage[rightPage] ?: emptyList(),
+                    activeSearchMatch = activeSearchMatch?.takeIf { it.pageIndex == rightPage },
                     renderTargetWidth = (renderTargetWidth / 2).coerceAtLeast(720),
                     zoomScale = zoomScale,
                     zoomOffsetX = zoomOffsetX,
