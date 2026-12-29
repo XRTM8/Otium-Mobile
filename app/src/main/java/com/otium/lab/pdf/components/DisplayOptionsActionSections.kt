@@ -5,11 +5,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.LibraryBooks
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.RotateRight
 import androidx.compose.material.icons.rounded.*
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -98,27 +96,6 @@ internal fun DisplayReadingLayoutSection(
 }
 
 @Composable
-private fun OptionsGroupCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
-    }
-}
-
-@Composable
-private fun OptionsGroupDivider() {
-    HorizontalDivider(
-        thickness = 0.5.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
-        modifier = Modifier.padding(start = 48.dp)
-    )
-}
-
-@Composable
 internal fun DisplayToolsAndActionsSection(
     cropMargins: Boolean,
     isSelectionModeActive: Boolean,
@@ -200,47 +177,12 @@ internal fun DisplayToolsAndActionsSection(
         )
     }
 
-    OptionsGroupCard {
-        SheetActionRow(
-            icon = Icons.Rounded.Download,
-            title = stringResource(R.string.export_annotated_title),
-            subtitle = stringResource(R.string.export_annotated_subtitle),
-            active = false,
-            onClick = { onDismiss(); onExportToDownloads() }
-        )
-        OptionsGroupDivider()
-        SheetActionRow(
-            icon = Icons.Rounded.Cast,
-            title = stringResource(R.string.beam_send_to_pc_title),
-            subtitle = stringResource(R.string.beam_send_to_pc_subtitle),
-            active = false,
-            onClick = { onDismiss(); onSendToPc() }
-        )
-        OptionsGroupDivider()
-        SheetActionRow(
-            icon = Icons.Rounded.Print,
-            title = stringResource(R.string.print_document),
-            subtitle = stringResource(R.string.print_doc_subtitle),
-            active = false,
-            onClick = { onDismiss(); onPrintDocument() }
-        )
-        OptionsGroupDivider()
-        SheetActionRow(
-            icon = Icons.Rounded.Share,
-            title = stringResource(R.string.share_document),
-            subtitle = stringResource(R.string.share_doc_subtitle),
-            active = false,
-            onClick = { onDismiss(); onShareDocument() }
-        )
-        if (onOpenInLibrary != null) {
-            OptionsGroupDivider()
-            SheetActionRow(
-                icon = Icons.AutoMirrored.Rounded.LibraryBooks,
-                title = stringResource(R.string.open_in_library),
-                subtitle = stringResource(R.string.library),
-                active = false,
-                onClick = { onDismiss(); onOpenInLibrary() }
-            )
-        }
-    }
+    DisplayDocActionsCard(
+        onExportToDownloads = onExportToDownloads,
+        onSendToPc = onSendToPc,
+        onPrintDocument = onPrintDocument,
+        onShareDocument = onShareDocument,
+        onOpenInLibrary = onOpenInLibrary,
+        onDismiss = onDismiss
+    )
 }

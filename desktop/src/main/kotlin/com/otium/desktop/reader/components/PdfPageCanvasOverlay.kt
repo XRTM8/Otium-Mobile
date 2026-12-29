@@ -39,9 +39,9 @@ internal fun highlightFillColorFor(
     val parsed = OtiumHighlightColor.fromHex(colorHex)
     val base = Color(parsed.badgeArgb)
     return when (pageColorMode) {
-        PageColorMode.NORMAL -> base.copy(alpha = if (emphasized) 0.44f else 0.30f)
-        PageColorMode.CREAM -> lerp(base, Color(0xFFFFF8E1), 0.10f).copy(alpha = if (emphasized) 0.46f else 0.33f)
-        PageColorMode.DARK -> lerp(base, Color.White, 0.18f).copy(alpha = if (emphasized) 0.44f else 0.30f)
+        PageColorMode.NORMAL -> base.copy(alpha = if (emphasized) 0.44f else 0.34f)
+        PageColorMode.CREAM -> lerp(base, Color(0xFFFFF8E1), 0.08f).copy(alpha = if (emphasized) 0.46f else 0.35f)
+        PageColorMode.DARK -> lerp(base, Color.White, 0.22f).copy(alpha = if (emphasized) 0.44f else 0.30f)
     }
 }
 
@@ -57,7 +57,8 @@ internal fun PageAnnotationsOverlay(
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
     onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     if (highlights.isEmpty() && laserPoint == null) return
 
@@ -100,23 +101,30 @@ internal fun PageAnnotationsOverlay(
     ) {
         val containerW = constraints.maxWidth.toFloat().coerceAtLeast(1f)
         val containerH = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+        val badgeRingColor = if (pageColorMode == PageColorMode.DARK) Color(0xFF1A1A1A) else Color.White
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             highlights.forEach { hl ->
                 val hlKey = if (hl.textSnippet.isNotBlank()) "${hl.page}#${hl.textSnippet}" else hl.id
                 val isEmphasized = activeKey != null && activeKey == hlKey
-                val stroke = if (isEmphasized) {
-                    Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb).copy(alpha = 0.88f)
-                } else null
+                val badge = Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb)
                 drawRoundedHighlightBand(
                     xFraction = hl.xFraction,
                     yFraction = hl.yFraction,
                     wFraction = hl.wFraction,
                     hFraction = hl.hFraction,
                     fillColor = highlightFillColorFor(hl.colorHex, pageColorMode, emphasized = isEmphasized),
-                    strokeColor = stroke,
-                    strokeWidth = 1.6f
+                    strokeColor = if (isEmphasized) badge.copy(alpha = 0.88f) else null,
+                    strokeWidth = 1.6f,
+                    glowColor = if (isEmphasized) badge.copy(alpha = 0.18f) else null
                 )
+                if (hl.id in annotatedHighlightIds) {
+                    val isRtl = PdfHighlightGeometry.isRtlText(hl.textSnippet)
+                    val cx = if (isRtl) hl.xFraction * size.width else (hl.xFraction + hl.wFraction) * size.width
+                    val cy = hl.yFraction * size.height
+                    drawCircle(color = badgeRingColor, radius = 5.5f, center = Offset(cx, cy))
+                    drawCircle(color = badge, radius = 3.8f, center = Offset(cx, cy))
+                }
             }
 
             laserPoint?.let { pt ->

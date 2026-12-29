@@ -83,18 +83,13 @@ fun PdfSelectionActionBar(
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         ) {
             Row(
-                modifier = Modifier
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 val activeColor = selectedHighlight?.colorArgb ?: HighlightPalette.first()
                 IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onHighlight(activeColor)
-                    },
+                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onHighlight(activeColor) },
                     modifier = Modifier.size(38.dp)
                 ) {
                     Icon(Icons.Rounded.Highlight, contentDescription = highlightLabel, tint = Color(activeColor), modifier = Modifier.size(19.dp))
@@ -106,14 +101,9 @@ fun PdfSelectionActionBar(
                     HighlightStyle.UNDERLINE -> Icons.Rounded.FormatUnderlined
                     HighlightStyle.STRIKETHROUGH -> Icons.Rounded.FormatStrikethrough
                 }
-                val styleActiveBg = if (shownStyle != HighlightStyle.HIGHLIGHT) {
-                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
-                } else Color.Transparent
+                val styleActiveBg = if (shownStyle != HighlightStyle.HIGHLIGHT) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f) else Color.Transparent
                 IconButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onCycleStyle()
-                    },
+                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onCycleStyle() },
                     modifier = Modifier.size(38.dp).clip(CircleShape).background(styleActiveBg)
                 ) {
                     Icon(styleIcon, contentDescription = shownStyle.name, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))

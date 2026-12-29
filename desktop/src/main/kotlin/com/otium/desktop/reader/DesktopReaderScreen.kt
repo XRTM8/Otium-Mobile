@@ -111,42 +111,30 @@ fun DesktopReaderScreen(
     }
     fun jumpBack() { jumpHistory.goBack(document.lastPage)?.let { jumpHistoryVersion++; onPageChange(it) } }
     fun jumpForward() { jumpHistory.goForward(document.lastPage)?.let { jumpHistoryVersion++; onPageChange(it) } }
-    fun openNote(docId: String, page: Int, quote: String) {
-        noteTargetDocId = docId; noteTargetPage = page; noteQuoteSnippet = quote; showNoteDialog = true
-    }
-    fun deleteHighlightWithNotice(id: String) {
-        onDeleteHighlight(id); statusNotice = if (strings.isArabic) "تم حذف التظليل" else "Highlight deleted"
-    }
+    fun openNote(docId: String, page: Int, quote: String) { noteTargetDocId = docId; noteTargetPage = page; noteQuoteSnippet = quote; showNoteDialog = true }
+    fun deleteHighlightWithNotice(id: String) { onDeleteHighlight(id); statusNotice = if (strings.isArabic) "تم حذف التظليل" else "Highlight deleted" }
     fun recolorHighlight(id: String, colorHex: String) {
         val recolored = buildRecoloredHighlights(document.highlights, id, colorHex) ?: return
-        onDeleteHighlight(id); onAddHighlights(recolored)
-        statusNotice = if (strings.isArabic) "تم تحديث لون التظليل" else "Highlight color updated"
+        onDeleteHighlight(id); onAddHighlights(recolored); statusNotice = if (strings.isArabic) "تم تحديث لون التظليل" else "Highlight color updated"
     }
     fun exportMarkdown() = scope.launch {
         val ok = exportMarkdownFile(document, strings) ?: return@launch
-        statusNotice = if (ok) (if (strings.isArabic) "تم تصدير الملاحظات بصيغة Markdown" else "Notes exported to Markdown")
-        else (if (strings.isArabic) "فشل تصدير الملاحظات" else "Failed to export Markdown")
+        statusNotice = if (ok) (if (strings.isArabic) "تم تصدير الملاحظات بصيغة \u2066Markdown\u2069" else "Notes exported to Markdown") else (if (strings.isArabic) "فشل تصدير الملاحظات" else "Failed to export Markdown")
     }
     fun exportAnnotatedPdf() = scope.launch {
         val ok = exportAnnotatedPdfFile(document, strings) ?: return@launch
-        statusNotice = if (ok) (if (strings.isArabic) "تم تصدير نسخة PDF مع التظليلات" else "Annotated PDF exported")
-        else (if (strings.isArabic) "تعذر تصدير ملف PDF بالتظليلات" else "Failed to export annotated PDF")
+        statusNotice = if (ok) (if (strings.isArabic) "تم تصدير نسخة \u2066PDF\u2069 مع التظليلات" else "Annotated PDF exported") else (if (strings.isArabic) "تعذر تصدير ملف \u2066PDF\u2069 بالتظليلات" else "Failed to export annotated PDF")
     }
 
     val readerFocusRequester = remember { FocusRequester() }
     LaunchedEffect(showSearchBar, showJumpDialog, showPageTextDialog, showNoteDialog) {
-        if (!showSearchBar && !showJumpDialog && !showPageTextDialog && !showNoteDialog) {
-            runCatching { readerFocusRequester.requestFocus() }
-        }
+        if (!showSearchBar && !showJumpDialog && !showPageTextDialog && !showNoteDialog) runCatching { readerFocusRequester.requestFocus() }
     }
-
     Column(
         modifier = modifier.fillMaxSize().focusRequester(readerFocusRequester).focusable().onPreviewKeyEvent { event ->
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             when {
-                event.isCtrlPressed && (event.key == Key.Zero || event.key == Key.NumPad0) -> {
-                    onFitModeChange(ZoomFitMode.FIT_WIDTH); true
-                }
+                event.isCtrlPressed && (event.key == Key.Zero || event.key == Key.NumPad0) -> { onFitModeChange(ZoomFitMode.FIT_WIDTH); true }
                 event.key == Key.Escape -> when {
                     showJumpDialog || showPageTextDialog || showNoteDialog -> false
                     showSearchBar -> { onShowSearchBar(false); true }

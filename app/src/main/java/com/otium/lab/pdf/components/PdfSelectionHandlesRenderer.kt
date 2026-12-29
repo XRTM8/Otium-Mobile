@@ -14,10 +14,39 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Pure Canvas drawing routines for active text selection handles
- * (RTL/LTR aware) and the freehand drag marquee rectangle.
+ * Pure Canvas drawing routines for optical teardrop text selection handles
+ * (RTL/LTR aware with subtle shadow depth & contrast halo) and the fallback
+ * drag marquee rectangle for image-only pages.
  */
 internal object PdfSelectionHandlesRenderer {
+
+    private fun DrawScope.drawSingleHandle(
+        anchorX: Float,
+        topY: Float,
+        botY: Float,
+        handleColor: Color,
+        haloColor: Color,
+        shadowColor: Color,
+        handleRadius: Float,
+        stemWidth: Float
+    ) {
+        drawLine(
+            color = handleColor,
+            start = Offset(anchorX, topY),
+            end = Offset(anchorX, botY),
+            strokeWidth = stemWidth,
+            cap = StrokeCap.Round
+        )
+        val center = Offset(anchorX, botY + handleRadius * 0.72f)
+        drawCircle(
+            color = shadowColor,
+            radius = handleRadius + 1.8.dp.toPx(),
+            center = center + Offset(0f, 1.dp.toPx())
+        )
+        drawCircle(color = haloColor, radius = handleRadius + 1.4.dp.toPx(), center = center)
+        drawCircle(color = handleColor, radius = handleRadius, center = center)
+        drawCircle(color = haloColor.copy(alpha = 0.65f), radius = handleRadius * 0.30f, center = center)
+    }
 
     fun DrawScope.drawSelectionHandles(
         first: PdfTextSpan,
@@ -28,39 +57,16 @@ internal object PdfSelectionHandlesRenderer {
         val w = size.width
         val h = size.height
         val handleColor = if (isDarkPage) Color(0xFF38BDF8) else Color(0xFF0284C7)
-        val haloColor = if (isDarkPage) Color(0xFF0F172A).copy(alpha = 0.85f) else Color.White.copy(alpha = 0.92f)
-        val handleRadius = 7.dp.toPx()
+        val haloColor = if (isDarkPage) Color(0xFF09090B).copy(alpha = 0.90f) else Color.White.copy(alpha = 0.95f)
+        val shadowColor = Color.Black.copy(alpha = if (isDarkPage) 0.45f else 0.16f)
+        val handleRadius = 6.8.dp.toPx()
         val stemWidth = 2.dp.toPx()
 
         val startX = (if (isRtlSelection) first.normRight else first.normLeft) * w
-        val startTopY = first.normTop * h
-        val startBotY = first.normBottom * h
-
         val endX = (if (isRtlSelection) last.normLeft else last.normRight) * w
-        val endTopY = last.normTop * h
-        val endBotY = last.normBottom * h
 
-        drawLine(
-            color = handleColor,
-            start = Offset(startX, startTopY),
-            end = Offset(startX, startBotY),
-            strokeWidth = stemWidth,
-            cap = StrokeCap.Round
-        )
-        val startCenter = Offset(startX, startBotY + handleRadius * 0.65f)
-        drawCircle(color = haloColor, radius = handleRadius + 1.5.dp.toPx(), center = startCenter)
-        drawCircle(color = handleColor, radius = handleRadius, center = startCenter)
-
-        drawLine(
-            color = handleColor,
-            start = Offset(endX, endTopY),
-            end = Offset(endX, endBotY),
-            strokeWidth = stemWidth,
-            cap = StrokeCap.Round
-        )
-        val endCenter = Offset(endX, endBotY + handleRadius * 0.65f)
-        drawCircle(color = haloColor, radius = handleRadius + 1.5.dp.toPx(), center = endCenter)
-        drawCircle(color = handleColor, radius = handleRadius, center = endCenter)
+        drawSingleHandle(startX, first.normTop * h, first.normBottom * h, handleColor, haloColor, shadowColor, handleRadius, stemWidth)
+        drawSingleHandle(endX, last.normTop * h, last.normBottom * h, handleColor, haloColor, shadowColor, handleRadius, stemWidth)
     }
 
     fun DrawScope.drawDragMarquee(start: Offset?, end: Offset?) {

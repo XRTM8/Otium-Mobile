@@ -214,124 +214,31 @@ fun LibraryScreen(
             )
         }
 
-        documentToRename?.let { doc ->
-            DocumentRenameDialog(
-                initialTitle = doc.title,
-                onConfirm = {
-                    viewModel.renameDocument(doc, it)
-                    documentToRename = null
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.document_renamed_toast)) }
-                },
-                onDismiss = { documentToRename = null }
-            )
-        }
-        documentToDelete?.let { doc ->
-            DocumentDeleteDialog(
-                documentTitle = doc.title,
-                onConfirm = {
-                    viewModel.deleteDocument(doc)
-                    documentToDelete = null
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.document_deleted_toast)) }
-                },
-                onDismiss = { documentToDelete = null }
-            )
-        }
-        documentToBeam?.let { doc ->
-            com.otium.lab.beam.BeamSendDialog(
-                uri = doc.uri,
-                title = doc.title,
-                lastPage = doc.lastPage,
-                onDismiss = { documentToBeam = null }
-            )
-        }
-        if (showBatchBeamDialog) {
-            val selectedDocs = filtered.filter { it.uriString in uiState.selectedUris }
-            val first = selectedDocs.firstOrNull()
-            if (first != null) {
-                com.otium.lab.beam.BeamSendDialog(
-                    uri = first.uri,
-                    title = first.title,
-                    lastPage = first.lastPage,
-                    extraDocs = selectedDocs.map { Triple(it.uri, it.title, it.lastPage) },
-                    onDismiss = { showBatchBeamDialog = false; viewModel.clearSelection() }
-                )
-            } else {
-                showBatchBeamDialog = false
-            }
-        }
-        documentToFolder?.let { doc ->
-            DocumentFolderDialog(
-                initialFolder = doc.folder,
-                existingFolders = uiState.existingFolders,
-                onConfirm = {
-                    viewModel.updateFolder(doc, it)
-                    documentToFolder = null
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
-                },
-                onDismiss = { documentToFolder = null }
-            )
-        }
-        if (showBatchFolderDialog) {
-            DocumentFolderDialog(
-                initialFolder = "",
-                existingFolders = uiState.existingFolders,
-                onConfirm = {
-                    viewModel.updateSelectedFolders(it)
-                    showBatchFolderDialog = false
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
-                },
-                onDismiss = { showBatchFolderDialog = false }
-            )
-        }
-        if (showBatchDeleteConfirm) {
-            val count = uiState.selectedUris.size
-            AlertDialog(
-                onDismissRequest = { showBatchDeleteConfirm = false },
-                title = { Text(pluralStringResource(R.plurals.delete_selected_plural, count, count)) },
-                text = { Text(stringResource(R.string.delete_selected_confirm)) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        showBatchDeleteConfirm = false
-                        viewModel.deleteSelected()
-                    }) {
-                        Text(stringResource(R.string.delete_action), color = MaterialTheme.colorScheme.error)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showBatchDeleteConfirm = false }) { Text(stringResource(R.string.cancel)) }
-                }
-            )
-        }
-        if (showMergeOrderDialog) {
-            val selectedDocs = uiState.documents.filter { it.uriString in uiState.selectedUris }
-            MergeOrderDialog(
-                initialDocs = selectedDocs,
-                onConfirm = { ordered, name ->
-                    showMergeOrderDialog = false
-                    viewModel.mergeOrdered(context, ordered, name) { res ->
-                        val msg = if (res.isSuccess) context.getString(R.string.merge_success)
-                        else context.getString(R.string.merge_failed, res.exceptionOrNull()?.localizedMessage ?: "")
-                        scope.launch { snackbarHostState.showSnackbar(msg) }
-                    }
-                },
-                onDismiss = { showMergeOrderDialog = false }
-            )
-        }
-        folderToManage?.let { folder ->
-            FolderManageDialog(
-                folderName = folder,
-                onRename = { newName ->
-                    folderToManage = null
-                    viewModel.renameFolder(folder, newName)
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
-                },
-                onRemoveFolder = {
-                    folderToManage = null
-                    viewModel.renameFolder(folder, "")
-                    scope.launch { snackbarHostState.showSnackbar(context.getString(R.string.folder_updated_toast)) }
-                },
-                onDismiss = { folderToManage = null }
-            )
-        }
+        LibraryDialogsHost(
+            context = context,
+            viewModel = viewModel,
+            uiState = uiState,
+            filtered = filtered,
+            snackbarHostState = snackbarHostState,
+            scope = scope,
+            documentToRename = documentToRename,
+            documentToDelete = documentToDelete,
+            documentToBeam = documentToBeam,
+            documentToFolder = documentToFolder,
+            showBatchFolderDialog = showBatchFolderDialog,
+            showBatchDeleteConfirm = showBatchDeleteConfirm,
+            showBatchBeamDialog = showBatchBeamDialog,
+            showMergeOrderDialog = showMergeOrderDialog,
+            folderToManage = folderToManage,
+            onClearRename = { documentToRename = null },
+            onClearDelete = { documentToDelete = null },
+            onClearBeam = { documentToBeam = null },
+            onClearFolder = { documentToFolder = null },
+            onDismissBatchFolder = { showBatchFolderDialog = false },
+            onDismissBatchDelete = { showBatchDeleteConfirm = false },
+            onDismissBatchBeam = { showBatchBeamDialog = false },
+            onDismissMergeOrder = { showMergeOrderDialog = false },
+            onClearManageFolder = { folderToManage = null }
+        )
     }
 }

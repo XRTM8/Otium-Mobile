@@ -144,118 +144,38 @@ fun BeamSyncCard() {
             }
 
             if (!connected) {
-                if (discovered.isNotEmpty() && !showManualUri) {
-                    discovered.forEach { pc ->
-                        val isSelected = selectedPc?.ip == pc.ip && selectedPc?.port == pc.port
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedPc = pc }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Rounded.Computer, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text(
-                                    text = "${pc.deviceName} (${pc.ip}:${pc.port})",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (pc.tlsEnabled) {
-                                    Icon(
-                                        Icons.Rounded.Lock,
-                                        contentDescription = "TLS",
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                            }
-                        }
+                BeamPairingForm(
+                    discovered = discovered,
+                    selectedPc = selectedPc,
+                    pinInput = pinInput,
+                    uriInput = uriInput,
+                    showManualUri = showManualUri,
+                    onSelectPc = { selectedPc = it },
+                    onPinChange = { pinInput = it },
+                    onUriChange = { uriInput = it },
+                    onToggleManualUri = { showManualUri = !showManualUri },
+                    onConnectSelected = {
+                        val pc = selectedPc ?: return@BeamPairingForm
+                        val scheme = if (pc.tlsEnabled) "otium-beams" else "otium-beam"
+                        val params = buildList {
+                            add("pin=${pinInput.trim()}")
+                            if (pc.certFingerprintSha256.length == 64) add("fp=${pc.certFingerprintSha256}")
+                        }.joinToString("&")
+                        prefs.edit().putString("last_ip", pc.ip).putString("last_port", pc.port.toString()).apply()
+                        beamClient.connect("$scheme://${pc.ip}:${pc.port}?$params")
+                    },
+                    onConnectUri = {
+                        val clean = uriInput.trim()
+                        if (clean.isNotBlank()) beamClient.connect(clean)
                     }
-
-                    OutlinedTextField(
-                        value = pinInput,
-                        onValueChange = { pinInput = it.filter { ch -> ch.isDigit() }.take(8) },
-                        label = { Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_pin_label)) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Button(
-                        onClick = {
-                            val pc = selectedPc ?: return@Button
-                            val scheme = if (pc.tlsEnabled) "otium-beams" else "otium-beam"
-                            val params = buildList {
-                                add("pin=${pinInput.trim()}")
-                                if (pc.certFingerprintSha256.length == 64) add("fp=${pc.certFingerprintSha256}")
-                            }.joinToString("&")
-                            prefs.edit().putString("last_ip", pc.ip).putString("last_port", pc.port.toString()).apply()
-                            beamClient.connect("$scheme://${pc.ip}:${pc.port}?$params")
-                        },
-                        enabled = selectedPc != null && pinInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.beam_connect))
-                    }
-                } else {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        OutlinedTextField(
-                            value = uriInput,
-                            onValueChange = { uriInput = it },
-                            placeholder = { Text("otium-beams://192.168.x.x:8765?pin=...&fp=...", maxLines = 1) },
-                            textStyle = LocalTextStyle.current.copy(textDirection = TextDirection.Ltr),
-                            singleLine = true,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                    Button(
-                        onClick = {
-                            val clean = uriInput.trim()
-                            if (clean.isNotBlank()) beamClient.connect(clean)
-                        },
-                        enabled = uriInput.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(
-                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
-                        ),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(stringResource(R.string.beam_connect))
-                    }
-                }
-
-                if (discovered.isNotEmpty()) {
-                    TextButton(
-                        onClick = { showManualUri = !showManualUri },
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
-                    ) {
-                        Text(
-                            if (showManualUri) "العودة للاكتشاف التلقائي" else "لصق رابط يدويًا",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
-                }
+                )
             } else {
                 OutlinedButton(
                     onClick = { beamClient.disconnect() },
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_disconnect))
+                    Text(stringResource(R.string.beam_disconnect))
                 }
             }
         }

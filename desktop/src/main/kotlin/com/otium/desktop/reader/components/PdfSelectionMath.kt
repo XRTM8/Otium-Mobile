@@ -85,8 +85,8 @@ internal object PdfSelectionMath {
 }
 
 /**
- * Draws a soft rounded translucent highlight band with optional crisp accent stroke.
- * Conservative vertical padding keeps dense multi-line highlights clean without smearing.
+ * Draws a soft organic rounded highlight band with optical horizontal end-caps,
+ * optional luminous glow halo (on hover/active), and crisp accent border.
  */
 internal fun DrawScope.drawRoundedHighlightBand(
     xFraction: Float,
@@ -95,17 +95,30 @@ internal fun DrawScope.drawRoundedHighlightBand(
     hFraction: Float,
     fillColor: Color,
     strokeColor: Color? = null,
-    strokeWidth: Float = 1.4f
+    strokeWidth: Float = 1.4f,
+    glowColor: Color? = null
 ) {
     val h = hFraction * size.height
-    val padX = (h * 0.12f).coerceIn(1.5f, 3.5f)
-    val padY = (h * 0.04f).coerceIn(0.4f, 1.4f)
+    val padX = (h * 0.14f).coerceIn(2f, 4.5f)
+    val padY = (h * 0.05f).coerceIn(0.5f, 1.8f)
     val left = (xFraction * size.width - padX).coerceAtLeast(0f)
     val top = (yFraction * size.height - padY).coerceAtLeast(0f)
     val right = (xFraction * size.width + wFraction * size.width + padX).coerceAtMost(size.width)
     val bottom = (top + h + padY * 2f).coerceAtMost(size.height)
-    val radius = CornerRadius((h * 0.22f).coerceIn(2f, 5.5f))
-    val rectSize = Size((right - left).coerceAtLeast(2f), (bottom - top).coerceAtLeast(2f))
+    val bandW = (right - left).coerceAtLeast(2f)
+    val bandH = (bottom - top).coerceAtLeast(2f)
+    val radiusPx = (bandH * 0.24f).coerceIn(2.5f, 5.5f).coerceAtMost(bandH * 0.5f)
+    val radius = CornerRadius(radiusPx)
+    val rectSize = Size(bandW, bandH)
+
+    if (glowColor != null) {
+        drawRoundRect(
+            color = glowColor,
+            topLeft = Offset((left - 2f).coerceAtLeast(0f), (top - 2f).coerceAtLeast(0f)),
+            size = Size((bandW + 4f).coerceAtMost(size.width), (bandH + 4f).coerceAtMost(size.height)),
+            cornerRadius = CornerRadius(radiusPx + 2f)
+        )
+    }
 
     drawRoundRect(
         color = fillColor,

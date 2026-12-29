@@ -93,4 +93,56 @@ class SharedHighlightGeometryTest {
         assertEquals(0.5f, fx, 0.001f)
         assertEquals(0.5f, fy, 0.001f)
     }
+
+    @Test
+    fun normalizeHighlightBoundsClampsSortsFiltersAndDeduplicates() {
+        val normalized = SharedHighlightGeometry.normalizeHighlightBounds(
+            listOf(
+                SharedRect(0.10f, 0.40f, 0.50f, 0.43f),
+                SharedRect(-0.05f, 0.10f, 0.30f, 0.14f),
+                // Nearly identical duplicate of second rect (after clamping -0.05 -> 0f)
+                SharedRect(0.001f, 0.101f, 0.301f, 0.140f),
+                // Degenerate / NaN rects
+                SharedRect(0.20f, 0.20f, 0.20f, 0.25f),
+                SharedRect(Float.NaN, 0.1f, 0.3f, 0.2f)
+            )
+        )
+        assertEquals(2, normalized.size)
+        assertEquals(0f, normalized[0].left, 0.002f)
+        assertEquals(0.10f, normalized[0].top, 0.002f)
+        assertEquals(0.40f, normalized[1].top, 0.002f)
+    }
+
+    @Test
+    fun opticalPaddingBaselinesAndContrastPaletteWorkAcrossThemes() {
+        val line = SharedRect(0.10f, 0.20f, 0.70f, 0.23f)
+        val (hPad, vPad) = SharedHighlightGeometry.computeOpticalLinePadding(line)
+        assertTrue(hPad in 0.001f..0.012f)
+        assertTrue(vPad in 0.001f..0.008f)
+        assertEquals(0f to 0f, SharedHighlightGeometry.computeOpticalLinePadding(SharedRect(0.1f, 0.2f, 0.3f, 0.2f)))
+
+        val underlineY = SharedHighlightGeometry.computeUnderlineBaselineY(line, canvasHeight = 1000f)
+        val strikeY = SharedHighlightGeometry.computeStrikethroughY(line, canvasHeight = 1000f)
+        val geoCenterY = line.centerY * 1000f
+        assertTrue(underlineY > line.bottom * 1000f, "Underline should sit below descender bottom")
+        assertTrue(strikeY < geoCenterY, "Strikethrough should sit slightly above geometric center")
+        assertTrue(strikeY > line.top * 1000f, "Strikethrough should stay inside band")
+
+        assertTrue(SharedHighlightGeometry.contrastCheckTintIsDark("#FFD54F")) // Yellow
+        assertTrue(SharedHighlightGeometry.contrastCheckTintIsDark("#81C784")) // Green
+        assertTrue(SharedHighlightGeometry.contrastCheckTintIsDark("#F48FB1")) // Pink
+        assertTrue(SharedHighlightGeometry.contrastCheckTintIsDark("#64B5F6")) // Blue
+        assertFalse(SharedHighlightGeometry.contrastCheckTintIsDark("#A855F7")) // Violet
+        assertFalse(SharedHighlightGeometry.contrastCheckTintIsDark("#881337")) // Burgundy
+
+        val light = SharedHighlightGeometry.resolveHighlightBlendPalette("#FFD54F", isDarkSurface = false)
+        val dark = SharedHighlightGeometry.resolveHighlightBlendPalette("#881337", isDarkSurface = true)
+        assertEquals(0.34f, light.fillAlpha, 0.001f)
+        assertEquals(0f, light.edgeGlowAlpha, 0.001f)
+        assertTrue(light.useDarkCheckTint)
+        assertEquals(0.30f, dark.fillAlpha, 0.001f)
+        assertTrue(dark.edgeGlowAlpha > 0f)
+        assertFalse(dark.useDarkCheckTint)
+        assertEquals("#FFD54F", SharedHighlightGeometry.resolveHighlightBlendPalette("invalid", false).colorHex)
+    }
 }

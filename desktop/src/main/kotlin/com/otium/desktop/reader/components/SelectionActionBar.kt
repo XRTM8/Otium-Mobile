@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.otium.desktop.i18n.DesktopStrings
 import com.otium.shared.core.OtiumHighlightColor
+import com.otium.shared.core.SharedHighlightGeometry
 
 internal fun highlightColorLabel(color: OtiumHighlightColor, isArabic: Boolean): String = when (color) {
     OtiumHighlightColor.YELLOW -> if (isArabic) "أصفر" else "Yellow"
@@ -90,10 +91,10 @@ internal fun HighlightColorSwatches(
                     contentAlignment = Alignment.Center
                 ) {
                     if (isSelected) {
-                        val checkTint = if (hlColor == OtiumHighlightColor.BURGUNDY || hlColor == OtiumHighlightColor.VIOLET) {
-                            Color.White
-                        } else {
+                        val checkTint = if (SharedHighlightGeometry.contrastCheckTintIsDark(hlColor.hex)) {
                             Color(0xFF1F1F1F)
+                        } else {
+                            Color.White
                         }
                         Icon(
                             Icons.Rounded.Check,

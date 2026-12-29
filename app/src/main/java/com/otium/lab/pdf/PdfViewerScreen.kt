@@ -4,36 +4,23 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ZoomOutMap
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.otium.lab.beam.BeamSendDialog
 import com.otium.lab.pdf.components.BindPdfViewerSideEffects
 import com.otium.lab.pdf.components.PdfContentCanvas
 import com.otium.lab.pdf.components.PdfViewerOverlaysHost
+import com.otium.lab.pdf.components.PdfZoomIndicatorPill
 import com.otium.lab.pdf.model.ReadingLayout
 import com.otium.lab.pdf.model.rememberPdfViewerState
 import com.otium.lab.pdf.store.PdfPasswordStore
@@ -47,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Locale
 import kotlin.math.abs
 
 @Composable
@@ -240,48 +226,16 @@ fun PdfViewerScreen(
         PdfViewerOverlaysHost(
             state = state, scope = scope, title = title, currentPage = currentPage, isBookmarked = isCurrentBookmarked,
             effectiveKeepScreenOn = effectiveKeepScreenOn, ttsController = ttsController,
-            onPendingLayoutRestore = { pendingLayoutRestorePage = it },
-            onScrollTo = { idx, record -> scrollTo(idx, record) },
-            onMarkSavedToLibrary = onMarkSavedToLibrary,
-            onShowBeamSendDialog = { showBeamSendDialog = true },
-            onOpenInLibrary = onOpenInLibrary,
-            onClose = onClose
+            onPendingLayoutRestore = { pendingLayoutRestorePage = it }, onScrollTo = { idx, record -> scrollTo(idx, record) },
+            onMarkSavedToLibrary = onMarkSavedToLibrary, onShowBeamSendDialog = { showBeamSendDialog = true },
+            onOpenInLibrary = onOpenInLibrary, onClose = onClose
         )
 
-        AnimatedVisibility(
-            visible = state.targetScale > 1.05f && !state.showSearch,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(150)),
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .statusBarsPadding()
-                .displayCutoutPadding()
-                .padding(top = if (state.showControls) 72.dp else 12.dp, end = 14.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = mode.barBg.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, mode.textColor.copy(alpha = 0.16f)),
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { animateZoomTo(ZoomPanState(1f, 0f, 0f)) }
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Rounded.ZoomOutMap, contentDescription = null, tint = mode.textColor, modifier = Modifier.size(14.dp))
-                    Text(
-                        text = "\u200E${String.format(Locale.US, "%.1fx", state.targetScale)}\u200E",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = mode.textColor
-                    )
-                }
-            }
-        }
+        PdfZoomIndicatorPill(
+            visible = state.targetScale > 1.05f && !state.showSearch, scale = state.targetScale,
+            showControls = state.showControls, barBg = mode.barBg, textColor = mode.textColor,
+            onResetZoom = { animateZoomTo(ZoomPanState(1f, 0f, 0f)) }, modifier = Modifier.align(Alignment.TopEnd)
+        )
 
         if (showBeamSendDialog) {
             BeamSendDialog(uri = state.effectiveUri, title = title, lastPage = currentPage, onDismiss = { showBeamSendDialog = false })
