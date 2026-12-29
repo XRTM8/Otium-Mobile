@@ -41,8 +41,9 @@ fun PdfHighlightBanner(
     ) {
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.96f),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
             modifier = Modifier.shadow(10.dp, RoundedCornerShape(22.dp))
         ) {
             Row(
@@ -53,17 +54,17 @@ fun PdfHighlightBanner(
                 Icon(Icons.Rounded.Highlight, contentDescription = null, tint = Color(0xFFFACC15), modifier = Modifier.size(18.dp))
                 Text(
                     text = stringResource(R.string.highlight_banner_prompt),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge
                 )
                 Text(
                     text = stringResource(R.string.cancel),
-                    color = MaterialTheme.colorScheme.inverseOnSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.14f))
+                        .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))
                         .clickable(onClick = onCancel)
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 )

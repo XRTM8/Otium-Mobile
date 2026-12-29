@@ -138,6 +138,19 @@ class GoldenPdfFixturesTest {
             assertEquals("Expected header + 2 left + 2 right lines without merging across gutter", 5, mergedLines.size)
             val bodyBands = mergedLines.drop(1)
             assertTrue("All body bands must stay strictly on left or right of gutter", bodyBands.all { it.right < 0.50f || it.left > 0.50f })
+
+            // Verify Desktop PdfHighlightGeometry.mergeWordsIntoLineHighlights also preserves the gutter
+            val desktopHighlights = PdfHighlightGeometry.mergeWordsIntoLineHighlights(
+                words = words,
+                pageNumber = 1,
+                colorHex = "#FFD54F"
+            )
+            assertEquals("Desktop mergeWordsIntoLineHighlights must preserve 2-column gutter", 5, desktopHighlights.size)
+            val desktopBody = desktopHighlights.drop(1)
+            assertTrue(
+                "No Desktop highlight band may bridge the center column gutter",
+                desktopBody.all { (it.xFraction + it.wFraction) < 0.50f || it.xFraction > 0.50f }
+            )
         } finally {
             DesktopPdfRenderer.evictDocument(pdf.absolutePath)
             pdf.delete()

@@ -147,9 +147,9 @@ fun ReaderTopBar(
                     ToolbarTipButton(
                         icon = Icons.Rounded.SwapHoriz,
                         tooltip = if (isRtlReading) {
-                            if (strings.isArabic) "اتجاه القراءة: من اليمين لليسار (RTL)" else "Reading direction: RTL"
+                            if (strings.isArabic) "اتجاه القراءة: من اليمين لليسار (\u2066RTL\u2069)" else "Reading direction: RTL"
                         } else {
-                            if (strings.isArabic) "اتجاه القراءة: من اليسار لليمين (LTR)" else "Reading direction: LTR"
+                            if (strings.isArabic) "اتجاه القراءة: من اليسار لليمين (\u2066LTR\u2069)" else "Reading direction: LTR"
                         },
                         active = isRtlReading,
                         onClick = onToggleReadingDirection
@@ -158,7 +158,7 @@ fun ReaderTopBar(
                     if (hasHighlights) {
                         ToolbarTipButton(
                             icon = Icons.Rounded.SaveAs,
-                            tooltip = if (strings.isArabic) "تصدير PDF بالهايلايت المدمج" else "Export PDF with embedded highlights",
+                            tooltip = if (strings.isArabic) "تصدير \u2066PDF\u2069 بالهايلايت المدمج" else "Export PDF with embedded highlights",
                             onClick = onExportAnnotatedPdf
                         )
                     }

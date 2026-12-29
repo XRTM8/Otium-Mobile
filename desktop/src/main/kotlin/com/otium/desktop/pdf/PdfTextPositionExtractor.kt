@@ -45,8 +45,8 @@ object PdfHighlightGeometry {
         SharedHighlightGeometry.buildOrderedSnippet(words.map { it.toSharedSpan() }, maxChars = maxChars)
 
     /**
-     * Merges selected word boxes into at most one [DesktopHighlight] per visual line,
-     * eliminating overlapping word gaps and record bloat.
+     * Merges selected word boxes into visual-line highlight bands while respecting
+     * horizontal column gutters (never bridging across 2-column gaps).
      */
     fun mergeWordsIntoLineHighlights(
         words: List<PdfWordBox>,
@@ -55,12 +55,12 @@ object PdfHighlightGeometry {
         snippet: String = buildOrderedSnippet(words)
     ): List<DesktopHighlight> {
         if (words.isEmpty()) return emptyList()
-        val lines = SharedHighlightGeometry.groupSpansIntoLines(words.map { it.toSharedSpan() })
-        return lines.map { line ->
-            val minX = line.minOf { it.bounds.left }.coerceIn(0f, 1f)
-            val minY = line.minOf { it.bounds.top }.coerceIn(0f, 1f)
-            val maxX = line.maxOf { it.bounds.right }.coerceIn(minX, 1f)
-            val maxY = line.maxOf { it.bounds.bottom }.coerceIn(minY, 1f)
+        val bands = SharedHighlightGeometry.mergeSpansIntoLines(words.map { it.toSharedSpan() })
+        return bands.map { rect ->
+            val minX = rect.left.coerceIn(0f, 1f)
+            val minY = rect.top.coerceIn(0f, 1f)
+            val maxX = rect.right.coerceIn(minX, 1f)
+            val maxY = rect.bottom.coerceIn(minY, 1f)
             DesktopHighlight(
                 id = UUID.randomUUID().toString(),
                 page = pageNumber,

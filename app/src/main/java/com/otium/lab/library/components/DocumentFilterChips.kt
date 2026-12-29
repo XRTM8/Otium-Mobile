@@ -94,6 +94,11 @@ fun DocumentFilterChips(
                 }
             }
             if (showSortChip) {
+                VerticalDivider(
+                    modifier = Modifier.height(20.dp),
+                    thickness = 1.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant
+                )
                 Box {
                     val isCustomSort = sortMode != LibrarySortMode.RECENT_DESC
                     Surface(

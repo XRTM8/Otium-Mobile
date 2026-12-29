@@ -51,7 +51,6 @@ internal fun InspectorAnnotationsTab(
 
     val groupedHighlights = remember(highlights) { PdfHighlightGeometry.groupHighlightsByPassage(highlights) }
     val presentColors = remember(groupedHighlights) { groupedHighlights.map { OtiumHighlightColor.fromHex(it.colorHex) }.distinct() }
-
     val filteredHighlights = remember(groupedHighlights, filterMode, colorFilter, query) {
         if (filterMode == AnnotationFilterMode.NOTES_ONLY) emptyList()
         else groupedHighlights.filter { hl ->
@@ -59,7 +58,6 @@ internal fun InspectorAnnotationsTab(
                 (query.isBlank() || hl.textSnippet.contains(query, ignoreCase = true))
         }
     }
-
     val filteredNotes = remember(notes, filterMode, colorFilter, query) {
         if (filterMode == AnnotationFilterMode.HIGHLIGHTS_ONLY || colorFilter != null) emptyList()
         else notes.filter { n -> query.isBlank() || n.text.contains(query, ignoreCase = true) }.sortedBy { it.page }
@@ -80,10 +78,7 @@ internal fun InspectorAnnotationsTab(
                     value = query,
                     onValueChange = { query = it },
                     placeholder = {
-                        Text(
-                            if (strings.isArabic) "تصفية الملاحظات والتظليلات..." else "Filter notes & highlights...",
-                            style = MaterialTheme.typography.bodySmall
-                        )
+                        Text(if (strings.isArabic) "تصفية الملاحظات والتظليلات..." else "Filter notes & highlights...", style = MaterialTheme.typography.bodySmall)
                     },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(15.dp)) },
                     trailingIcon = if (query.isNotEmpty()) {
@@ -99,12 +94,7 @@ internal fun InspectorAnnotationsTab(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CountChip(
                     label = "${strings.tabNotes}: ${notes.size}",
                     selected = filterMode == AnnotationFilterMode.NOTES_ONLY && colorFilter == null,
@@ -126,32 +116,24 @@ internal fun InspectorAnnotationsTab(
                     IconButton(onClick = onExportMarkdown, modifier = Modifier.size(28.dp)) {
                         Icon(
                             Icons.Rounded.Download,
-                            contentDescription = if (strings.isArabic) "تصدير Markdown" else "Export Markdown",
+                            contentDescription = if (strings.isArabic) "تصدير \u2066Markdown\u2069" else "Export Markdown",
                             modifier = Modifier.size(16.dp),
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
             }
-
             if (presentColors.size > 1) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     presentColors.forEach { c ->
                         val isActive = colorFilter == c
                         Box(
-                            modifier = Modifier
+                            Modifier
                                 .size(18.dp)
                                 .clip(CircleShape)
                                 .background(Color(c.badgeArgb))
-                                .border(
-                                    width = if (isActive) 2.dp else 1.dp,
-                                    color = if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant,
-                                    shape = CircleShape
-                                )
-                                .clickable {
-                                    filterMode = AnnotationFilterMode.HIGHLIGHTS_ONLY
-                                    colorFilter = if (isActive) null else c
-                                }
+                                .border(if (isActive) 2.dp else 1.dp, if (isActive) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                .clickable { filterMode = AnnotationFilterMode.HIGHLIGHTS_ONLY; colorFilter = if (isActive) null else c }
                         )
                     }
                     if (colorFilter != null || filterMode != AnnotationFilterMode.ALL || query.isNotBlank()) {
@@ -159,24 +141,16 @@ internal fun InspectorAnnotationsTab(
                             onClick = { colorFilter = null; filterMode = AnnotationFilterMode.ALL; query = "" },
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             modifier = Modifier.height(22.dp)
-                        ) {
-                            Text(strings.filterAll, style = MaterialTheme.typography.labelSmall)
-                        }
+                        ) { Text(strings.filterAll, style = MaterialTheme.typography.labelSmall) }
                     }
                 }
             }
         }
-
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
         if (filteredNotes.isEmpty() && filteredHighlights.isEmpty()) {
             InspectorEmptyState(Icons.Rounded.BorderColor, strings.noSearchResults)
         } else {
-            LazyColumn(
-                contentPadding = PaddingValues(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
+            LazyColumn(contentPadding = PaddingValues(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxSize()) {
                 items(filteredNotes, key = { "note_${it.id}" }) { note ->
                     AnnotationCard(
                         accentColor = MaterialTheme.colorScheme.primary,
@@ -191,20 +165,14 @@ internal fun InspectorAnnotationsTab(
                 }
                 if (filteredHighlights.isNotEmpty() && filteredNotes.isNotEmpty()) {
                     item {
-                        Text(
-                            strings.highlightsTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 6.dp, start = 4.dp)
-                        )
+                        Text(strings.highlightsTitle, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp, start = 4.dp))
                     }
                 }
                 items(filteredHighlights, key = { "hl_${it.id}" }) { hl ->
-                    val displayText = hl.textSnippet.ifBlank { strings.pageOf(hl.page, totalPages) }
                     AnnotationCard(
                         accentColor = Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb),
                         pageLabel = strings.pageShort(hl.page),
-                        bodyText = displayText,
+                        bodyText = hl.textSnippet.ifBlank { strings.pageOf(hl.page, totalPages) },
                         icon = Icons.Rounded.BorderColor,
                         strings = strings,
                         onClick = { onSelectPage(hl.page) },

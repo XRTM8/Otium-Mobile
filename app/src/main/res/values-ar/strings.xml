@@ -190,16 +190,16 @@
     <!-- Updates -->
     <string name="check_updates">فحص التحديثات</string>
     <string name="update_checking">جارٍ التحقق من وجود تحديثات...</string>
-    <string name="update_up_to_date">أنت تستخدم أحدث إصدار (v%1$s)</string>
-    <string name="update_available_toast">يتوفر تحديث جديد v%1$s</string>
-    <string name="update_available_title">تحديث متوفر (v%1$s)</string>
+    <string name="update_up_to_date">أنت تستخدم أحدث إصدار (&#x2066;v%1$s&#x2069;)</string>
+    <string name="update_available_toast">يتوفر تحديث جديد &#x2066;v%1$s&#x2069;</string>
+    <string name="update_available_title">تحديث متوفر (&#x2066;v%1$s&#x2069;)</string>
     <string name="update_download_btn">تنزيل</string>
     <string name="update_downloading">جارٍ تنزيل التحديث...</string>
     <string name="update_ready_title">اكتمل التنزيل وجاهز للتثبيت</string>
     <string name="update_ready_sub">اضغط لتطبيق التحديث الجديد فوراً</string>
     <string name="update_install_btn">تثبيت الآن</string>
     <string name="update_check_failed">فشل فحص التحديثات</string>
-    <string name="update_hash_missing">تم رفض التحديث: بصمة SHA-256 غير متوفرة</string>
+    <string name="update_hash_missing">تم رفض التحديث: بصمة &#x2066;SHA-256&#x2069; غير متوفرة</string>
     <string name="update_download_failed_code">فشل تحميل التحديث: رمز الاستجابة %1$d</string>
     <string name="update_hash_mismatch">فشل التحقق من أمان التحديث: البصمة المشفرة غير متطابقة</string>
     <string name="update_signature_mismatch">فشل التحقق من أمان التحديث: شهادة التوقيع غير متطابقة</string>
@@ -232,7 +232,7 @@
     <string name="tts_no_text">لا يوجد نص مقروء في هذه الصفحة</string>
     <string name="cleanup_imported_btn">تنظيف غير المظلّلة</string>
     <string name="cleanup_imported_done">تم حذف %1$d ملفاً</string>
-    <string name="reflow_mode_title">وضع القراءة النصية (Reflow)</string>
+    <string name="reflow_mode_title">وضع القراءة النصية (&#x2066;Reflow&#x2069;)</string>
     <string name="reflow_mode_subtitle">قراءة النص معاد ترتيبه ككتاب إلكتروني</string>
     <string name="filter_reading">قيد القراءة</string>
     <string name="filter_completed">مكتمل</string>
@@ -327,7 +327,7 @@
     <string name="ink_eraser_toggle">تبديل الممحاة</string>
     <string name="tts_pause">إيقاف مؤقت</string>
     <string name="tts_resume">استئناف</string>
-    <string name="tts_speed">السرعة %1$.1fx</string>
+    <string name="tts_speed">السرعة &#x2066;%1$.1fx&#x2069;</string>
     <string name="tts_reading_page">قراءة صفحة %1$d من %2$d</string>
     <string name="search_no_matches">لا توجد نتائج مطابقة</string>
     <string name="search_toc_hint">تصفية الفهرس…</string>
@@ -374,8 +374,8 @@
     <string name="remember_password_label">تذكر كلمة المرور على هذا الجهاز</string>
     <string name="clear_page_ink">مسح الصفحة</string>
     <string name="filter_all_colors">الكل</string>
-    <string name="backup_export_zip">نسخة كاملة ZIP (مع الملفات)</string>
-    <string name="backup_export_db">البيانات فقط (JSON)</string>
+    <string name="backup_export_zip">نسخة كاملة &#x2066;ZIP&#x2069; (مع الملفات)</string>
+    <string name="backup_export_db">البيانات فقط (&#x2066;JSON&#x2069;)</string>
     <string name="pull_to_refresh">تحديث المكتبة</string>
     <string name="beam_title">أوتيوم بيم (&#x2066;Beam&#x2069;)</string>
     <string name="beam_send_title">إرسال إلى الحاسب (&#x2066;Otium Beam&#x2069;)</string>
@@ -387,9 +387,9 @@
     <string name="beam_scanning_lan">جاري البحث في الشبكة المحلية…</string>
     <string name="beam_nearby_pcs">الأجهزة القريبة (%1$d)</string>
     <string name="beam_refresh_lan">تحديث الأجهزة القريبة</string>
-    <string name="beam_ip_label">عنوان IP</string>
+    <string name="beam_ip_label">عنوان &#x2066;IP&#x2069;</string>
     <string name="beam_port_label">المنفذ</string>
-    <string name="beam_pin_label">رمز PIN (6 أرقام)</string>
+    <string name="beam_pin_label">رمز &#x2066;PIN&#x2069; (6 أرقام)</string>
     <string name="beam_include_annotations">تضمين التظليلات والملاحظات</string>
     <string name="beam_sent_file">تم إرسال %1$s!</string>
     <string name="beam_send_again">إرسال مجدداً</string>
