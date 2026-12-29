@@ -47,8 +47,13 @@ object WindowsOcrHelper {
             val proc = ProcessBuilder("powershell.exe", "-NoProfile", "-Command", script)
                 .redirectErrorStream(true)
                 .start()
+            val finished = proc.waitFor(30L, java.util.concurrent.TimeUnit.SECONDS)
+            if (!finished) {
+                proc.destroyForcibly()
+                error("Windows OCR timed out after 30s")
+            }
             val output = proc.inputStream.bufferedReader(Charsets.UTF_8).readText().trim()
-            val exit = proc.waitFor()
+            val exit = proc.exitValue()
             if (exit != 0) error(output.ifBlank { "OCR failed with exit code $exit" })
             output
         }

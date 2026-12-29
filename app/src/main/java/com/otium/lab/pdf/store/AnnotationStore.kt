@@ -33,7 +33,9 @@ class AnnotationStore(context: Context) {
                 for (i in 0 until arr.length()) {
                     bounds.add(NormalizedRect.fromJson(arr.getJSONObject(i)))
                 }
-            } catch (_: Exception) {}
+            } catch (e: Exception) {
+                android.util.Log.w("AnnotationStore", "Failed to parse highlight bounds JSON: ${e.message}")
+            }
             val styleName = if (styleIdx >= 0) getString(styleIdx) else null
             val parsedStyle = runCatching {
                 if (!styleName.isNullOrBlank()) HighlightStyle.valueOf(styleName) else HighlightStyle.HIGHLIGHT

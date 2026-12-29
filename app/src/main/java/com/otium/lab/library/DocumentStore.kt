@@ -502,14 +502,18 @@ class DocumentStore(private val context: Context) {
 
     fun deleteDocument(doc: StoredDocument): Boolean {
         if ((doc.isScanned || DocumentImportHelper.isManagedLocalFile(context, doc.uri)) && doc.uri.scheme == "file") {
-            try { File(doc.uri.path ?: "").takeIf { it.exists() }?.delete() } catch (_: Exception) {}
+            try { File(doc.uri.path ?: "").takeIf { it.exists() }?.delete() } catch (e: Exception) {
+                android.util.Log.w("DocumentStore", "Failed to delete managed PDF file: ${e.message}")
+            }
         }
         try {
             PdfThumbnailLoader.deleteThumbnail(context, doc.uri)
             AnnotationStore(context).clearAllHighlights(doc.uri)
             InkAnnotationStore(context).clearForDocument(doc.uri)
             PdfTextCacheStore(context).clearForDocument(doc.uri)
-        } catch (_: Exception) {}
+        } catch (e: Exception) {
+            android.util.Log.w("DocumentStore", "Failed to clean up document artifacts: ${e.message}")
+        }
         val db = dbHelper.writableDatabase
         val deleted = db.delete(OtiumDbHelper.TABLE_DOCUMENTS, "${OtiumDbHelper.COL_DOC_URI} = ?", arrayOf(doc.uriString)) > 0
         if (deleted) notifyChanged()
