@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -66,6 +67,16 @@ internal fun ReaderContentRow(
     val density = LocalDensity.current
     val layoutDir = LocalLayoutDirection.current
     val currentInspectorWidth by rememberUpdatedState(inspectorWidthDp)
+    val annotatedIds = remember(document.highlights, document.notes) {
+        document.highlights.filter { hl ->
+            hl.textSnippet.isNotBlank() && document.notes.any { n -> n.page == hl.page && n.text.contains(hl.textSnippet.take(24)) }
+        }.mapTo(mutableSetOf()) { it.id }
+    }
+    val secondaryAnnotatedIds = remember(secondaryDoc?.highlights, secondaryDoc?.notes) {
+        secondaryDoc?.highlights?.filter { hl ->
+            hl.textSnippet.isNotBlank() && secondaryDoc.notes.any { n -> n.page == hl.page && n.text.contains(hl.textSnippet.take(24)) }
+        }?.mapTo(mutableSetOf()) { it.id }.orEmpty()
+    }
 
     Row(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = showInspector && !isFocusMode) {
@@ -103,6 +114,7 @@ internal fun ReaderContentRow(
             filePath = document.filePath, totalPages = document.totalPages, currentPage = document.lastPage,
             zoomScale = zoomScale, zoomFitMode = zoomFitMode, pageColorMode = pageColorMode, viewLayout = viewLayout,
             highlights = document.highlights, laserPoint = laserPoint, strings = strings,
+            annotatedHighlightIds = annotatedIds,
             autoCropMargins = autoCropMargins, isRtlReading = document.isRtlReading,
             isSelectionModeActive = isSelectionModeActive, onVisiblePageChange = onVisiblePageChange,
             onZoomChange = onZoomChange, onFitModeChange = onFitModeChange,
@@ -121,6 +133,7 @@ internal fun ReaderContentRow(
                 filePath = secondaryDoc.filePath, totalPages = secondaryDoc.totalPages, currentPage = splitPage,
                 zoomScale = zoomScale, zoomFitMode = ZoomFitMode.FIT_WIDTH, pageColorMode = pageColorMode,
                 viewLayout = DesktopViewLayout.CONTINUOUS, highlights = secondaryDoc.highlights, laserPoint = null, strings = strings,
+                annotatedHighlightIds = secondaryAnnotatedIds,
                 onVisiblePageChange = { page -> onSecondaryPageChange(secondaryDoc.id, page) },
                 onZoomChange = onZoomChange, onFitModeChange = onFitModeChange,
                 onOpenPageText = { onOpenPageText(secondaryDoc, splitPage) },

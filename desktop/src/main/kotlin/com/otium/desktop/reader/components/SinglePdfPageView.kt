@@ -43,7 +43,8 @@ internal fun SinglePdfPageView(
     onAddNoteWithText: (Int, String) -> Unit,
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
-    onEditHighlightNote: ((DesktopHighlight) -> Unit)?
+    onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     var pageBitmap by remember(filePath, currentPage) { mutableStateOf<ImageBitmap?>(null) }
     var activeCrop by remember(filePath, currentPage) { mutableStateOf<NormalizedCropRect?>(null) }
@@ -100,7 +101,8 @@ internal fun SinglePdfPageView(
                         onAddNoteWithText = onAddNoteWithText,
                         onDeleteHighlight = onDeleteHighlight,
                         onUpdateHighlightColor = onUpdateHighlightColor,
-                        onEditHighlightNote = onEditHighlightNote
+                        onEditHighlightNote = onEditHighlightNote,
+                        annotatedHighlightIds = annotatedHighlightIds
                     )
                 }
             } else if (isLoading) {
@@ -128,7 +130,8 @@ internal fun RenderedPageContent(
     onAddNoteWithText: (Int, String) -> Unit,
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
-    onEditHighlightNote: ((DesktopHighlight) -> Unit)?
+    onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(modifier = Modifier.fillMaxWidth()) {
@@ -152,6 +155,7 @@ internal fun RenderedPageContent(
                 onDeleteHighlight = onDeleteHighlight,
                 onUpdateHighlightColor = onUpdateHighlightColor,
                 onEditHighlightNote = onEditHighlightNote,
+                annotatedHighlightIds = annotatedHighlightIds,
                 modifier = Modifier.matchParentSize()
             )
             PdfPageSelectionOverlay(

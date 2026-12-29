@@ -36,7 +36,8 @@ internal fun ContinuousPdfList(
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
     onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
-    onVisiblePageChange: (Int) -> Unit
+    onVisiblePageChange: (Int) -> Unit,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     val listState = key(filePath) {
         rememberLazyListState(initialFirstVisibleItemIndex = (currentPage - 1).coerceIn(0, (totalPages - 1).coerceAtLeast(0)))
@@ -98,7 +99,8 @@ internal fun ContinuousPdfList(
                         onAddNoteWithText = onAddNoteWithText,
                         onDeleteHighlight = onDeleteHighlight,
                         onUpdateHighlightColor = onUpdateHighlightColor,
-                        onEditHighlightNote = onEditHighlightNote
+                        onEditHighlightNote = onEditHighlightNote,
+                        annotatedHighlightIds = annotatedHighlightIds
                     )
                 }
             }
@@ -133,7 +135,8 @@ internal fun SpreadPdfView(
     onAddNoteWithText: (Int, String) -> Unit,
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
-    onEditHighlightNote: ((DesktopHighlight) -> Unit)?
+    onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     val firstPage = if (currentPage % 2 == 1) currentPage else (currentPage - 1).coerceAtLeast(1)
     val secondPage = if (firstPage + 1 <= totalPages) firstPage + 1 else null
@@ -167,7 +170,8 @@ internal fun SpreadPdfView(
                             onAddNoteWithText = onAddNoteWithText,
                             onDeleteHighlight = onDeleteHighlight,
                             onUpdateHighlightColor = onUpdateHighlightColor,
-                            onEditHighlightNote = onEditHighlightNote
+                            onEditHighlightNote = onEditHighlightNote,
+                            annotatedHighlightIds = annotatedHighlightIds
                         )
                     }
                 }

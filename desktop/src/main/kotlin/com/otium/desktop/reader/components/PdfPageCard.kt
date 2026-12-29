@@ -43,7 +43,8 @@ internal fun ProgressivePdfPageCard(
     onAddNoteWithText: (Int, String) -> Unit,
     onDeleteHighlight: ((String) -> Unit)?,
     onUpdateHighlightColor: ((String, String) -> Unit)?,
-    onEditHighlightNote: ((DesktopHighlight) -> Unit)?
+    onEditHighlightNote: ((DesktopHighlight) -> Unit)?,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     var bitmap by remember(filePath, pageNumber) { mutableStateOf<ImageBitmap?>(null) }
     var activeCrop by remember(filePath, pageNumber) { mutableStateOf<NormalizedCropRect?>(null) }
@@ -104,7 +105,8 @@ internal fun ProgressivePdfPageCard(
                 onAddNoteWithText = onAddNoteWithText,
                 onDeleteHighlight = onDeleteHighlight,
                 onUpdateHighlightColor = onUpdateHighlightColor,
-                onEditHighlightNote = onEditHighlightNote
+                onEditHighlightNote = onEditHighlightNote,
+                annotatedHighlightIds = annotatedHighlightIds
             )
         } else {
             Text("$pageNumber", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

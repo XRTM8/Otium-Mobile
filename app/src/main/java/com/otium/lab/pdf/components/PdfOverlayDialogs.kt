@@ -79,6 +79,7 @@ internal fun PdfOverlayDialogs(
         PdfHighlightNoteDialog(
             initialNote = selectedHighlight?.note ?: "",
             quotedText = selectedHighlight?.text ?: selectedSpans.joinToString(" ") { it.text },
+            accentColorArgb = selectedHighlight?.colorArgb ?: HighlightPalette.first(),
             onDismiss = onDismissNoteDialog,
             onSave = onSaveHighlightNote
         )

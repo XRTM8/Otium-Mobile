@@ -2,7 +2,9 @@ package com.otium.desktop.beam
 
 import com.otium.shared.protocol.BEAM_PROTOCOL_VERSION
 import com.otium.shared.protocol.BeamCodec
+import com.otium.shared.protocol.BeamCompatibility
 import com.otium.shared.protocol.BeamMessage
+import com.otium.shared.protocol.BeamProtocolCompatibility
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,7 +47,8 @@ data class BeamHostStatus(
     val connectedClients: Int = 0,
     val trustedDeviceCount: Int = 0,
     val pin: String = "",
-    val certFingerprintSha256: String = ""
+    val certFingerprintSha256: String = "",
+    val compatibilityWarning: String = ""
 ) {
     val beamUri: String
         get() {
@@ -286,7 +289,28 @@ class DesktopBeamHost(private val scope: CoroutineScope) {
 
             while (!socket.isClosed) {
                 val text = readTextFrame(input, output) ?: break
-                BeamCodec.decode(text)?.let { _incoming.emit(it) }
+                BeamCodec.decode(text)?.let { msg ->
+                    if (msg is BeamMessage.SessionHello) {
+                        when (BeamProtocolCompatibility.check(msg.protocolVersion)) {
+                            BeamCompatibility.COMPATIBLE -> {
+                                if (_status.value.running && _status.value.compatibilityWarning.isNotEmpty()) {
+                                    _status.value = _status.value.copy(compatibilityWarning = "")
+                                }
+                            }
+                            BeamCompatibility.PEER_OUTDATED -> {
+                                val warn = "Beam peer protocol v${msg.protocolVersion} is older than v$BEAM_PROTOCOL_VERSION; update Otium Android."
+                                System.err.println("DesktopBeamHost: $warn")
+                                if (_status.value.running) _status.value = _status.value.copy(compatibilityWarning = warn)
+                            }
+                            BeamCompatibility.LOCAL_OUTDATED -> {
+                                val warn = "Beam peer protocol v${msg.protocolVersion} is newer than v$BEAM_PROTOCOL_VERSION; update Otium Desktop."
+                                System.err.println("DesktopBeamHost: $warn")
+                                if (_status.value.running) _status.value = _status.value.copy(compatibilityWarning = warn)
+                            }
+                        }
+                    }
+                    _incoming.emit(msg)
+                }
             }
         } catch (e: Exception) {
             System.err.println("DesktopBeamHost client error: ${e.message}")

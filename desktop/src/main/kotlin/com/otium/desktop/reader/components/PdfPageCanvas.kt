@@ -80,7 +80,8 @@ fun PdfPageCanvas(
     modifier: Modifier = Modifier,
     onDeleteHighlight: ((String) -> Unit)? = null,
     onUpdateHighlightColor: ((String, String) -> Unit)? = null,
-    onEditHighlightNote: ((DesktopHighlight) -> Unit)? = null
+    onEditHighlightNote: ((DesktopHighlight) -> Unit)? = null,
+    annotatedHighlightIds: Set<String> = emptySet()
 ) {
     val colorFilter = remember(pageColorMode) { pageColorFilterFor(pageColorMode) }
 
@@ -126,21 +127,21 @@ fun PdfPageCanvas(
                 filePath, totalPages, currentPage, singlePageWidth, effectiveScale,
                 pageColorMode, colorFilter, highlights, laserPoint, strings,
                 autoCropMargins, isSelectionModeActive, onAddHighlights, onAddNoteWithText,
-                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote, onVisiblePageChange
+                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote, onVisiblePageChange, annotatedHighlightIds
             )
 
             viewLayout == DesktopViewLayout.SPREAD && totalPages > 0 -> SpreadPdfView(
                 filePath, totalPages, currentPage, spreadPageWidth, (spreadPageWidth.value / 540f).coerceIn(0.6f, 2.2f),
                 pageColorMode, colorFilter, highlights, laserPoint, strings,
                 autoCropMargins, isRtlReading, isSelectionModeActive, onAddHighlights, onAddNoteWithText,
-                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote
+                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote, annotatedHighlightIds
             )
 
             else -> SinglePdfPageView(
                 filePath, currentPage, singlePageWidth, effectiveScale,
                 pageColorMode, colorFilter, highlights.filter { it.page == currentPage }, laserPoint, strings,
                 autoCropMargins, isSelectionModeActive, onAddHighlights, onAddNoteWithText,
-                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote
+                onDeleteHighlight, onUpdateHighlightColor, onEditHighlightNote, annotatedHighlightIds
             )
         }
 

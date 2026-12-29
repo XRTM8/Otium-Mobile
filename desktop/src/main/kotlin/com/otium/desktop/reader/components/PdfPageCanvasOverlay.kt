@@ -28,6 +28,7 @@ import com.otium.desktop.model.DesktopHighlight
 import com.otium.desktop.model.PageColorMode
 import com.otium.desktop.pdf.PdfHighlightGeometry
 import com.otium.shared.core.OtiumHighlightColor
+import com.otium.shared.core.SharedHighlightGeometry
 import com.otium.shared.protocol.BeamPoint
 import java.awt.Cursor
 
@@ -37,11 +38,13 @@ internal fun highlightFillColorFor(
     emphasized: Boolean = false
 ): Color {
     val parsed = OtiumHighlightColor.fromHex(colorHex)
+    val palette = SharedHighlightGeometry.resolveHighlightBlendPalette(colorHex, pageColorMode == PageColorMode.DARK)
     val base = Color(parsed.badgeArgb)
+    val alpha = if (emphasized) palette.selectedFillAlpha else palette.fillAlpha
     return when (pageColorMode) {
-        PageColorMode.NORMAL -> base.copy(alpha = if (emphasized) 0.44f else 0.34f)
-        PageColorMode.CREAM -> lerp(base, Color(0xFFFFF8E1), 0.08f).copy(alpha = if (emphasized) 0.46f else 0.35f)
-        PageColorMode.DARK -> lerp(base, Color.White, 0.22f).copy(alpha = if (emphasized) 0.44f else 0.30f)
+        PageColorMode.NORMAL -> base.copy(alpha = alpha)
+        PageColorMode.CREAM -> lerp(base, Color(0xFFFFF8E1), 0.08f).copy(alpha = alpha)
+        PageColorMode.DARK -> lerp(base, Color.White, 0.22f).copy(alpha = alpha)
     }
 }
 
@@ -108,15 +111,16 @@ internal fun PageAnnotationsOverlay(
                 val hlKey = if (hl.textSnippet.isNotBlank()) "${hl.page}#${hl.textSnippet}" else hl.id
                 val isEmphasized = activeKey != null && activeKey == hlKey
                 val badge = Color(OtiumHighlightColor.fromHex(hl.colorHex).badgeArgb)
+                val palette = SharedHighlightGeometry.resolveHighlightBlendPalette(hl.colorHex, pageColorMode == PageColorMode.DARK)
                 drawRoundedHighlightBand(
                     xFraction = hl.xFraction,
                     yFraction = hl.yFraction,
                     wFraction = hl.wFraction,
                     hFraction = hl.hFraction,
                     fillColor = highlightFillColorFor(hl.colorHex, pageColorMode, emphasized = isEmphasized),
-                    strokeColor = if (isEmphasized) badge.copy(alpha = 0.88f) else null,
+                    strokeColor = if (isEmphasized) badge.copy(alpha = palette.borderAlpha) else null,
                     strokeWidth = 1.6f,
-                    glowColor = if (isEmphasized) badge.copy(alpha = 0.18f) else null
+                    glowColor = if (isEmphasized && palette.edgeGlowAlpha > 0f) badge.copy(alpha = palette.edgeGlowAlpha * 0.4f) else null
                 )
                 if (hl.id in annotatedHighlightIds) {
                     val isRtl = PdfHighlightGeometry.isRtlText(hl.textSnippet)

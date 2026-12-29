@@ -5,7 +5,9 @@ import android.net.Uri
 import com.otium.lab.library.util.DocumentExporter
 import com.otium.shared.protocol.BEAM_PROTOCOL_VERSION
 import com.otium.shared.protocol.BeamCodec
+import com.otium.shared.protocol.BeamCompatibility
 import com.otium.shared.protocol.BeamMessage
+import com.otium.shared.protocol.BeamProtocolCompatibility
 import com.otium.shared.protocol.BeamSecurity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -140,7 +142,22 @@ class BeamClient {
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (gen == connectGeneration) {
-                    BeamCodec.decode(text)?.let { _incoming.tryEmit(it) }
+                    BeamCodec.decode(text)?.let { msg ->
+                        if (msg is BeamMessage.SessionHello) {
+                            when (BeamProtocolCompatibility.check(msg.protocolVersion)) {
+                                BeamCompatibility.COMPATIBLE -> {}
+                                BeamCompatibility.PEER_OUTDATED ->
+                                    _transferState.value = BeamTransferState.Error(
+                                        "Beam peer protocol v${msg.protocolVersion} is older than v$BEAM_PROTOCOL_VERSION; update Otium Desktop."
+                                    )
+                                BeamCompatibility.LOCAL_OUTDATED ->
+                                    _transferState.value = BeamTransferState.Error(
+                                        "Beam peer protocol v${msg.protocolVersion} is newer than v$BEAM_PROTOCOL_VERSION; update Otium Android."
+                                    )
+                            }
+                        }
+                        _incoming.tryEmit(msg)
+                    }
                 }
             }
 

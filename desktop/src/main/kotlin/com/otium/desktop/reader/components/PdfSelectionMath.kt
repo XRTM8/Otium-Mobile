@@ -10,6 +10,8 @@ import androidx.compose.ui.unit.IntOffset
 import com.otium.desktop.pdf.PdfHighlightGeometry
 import com.otium.desktop.pdf.PdfWordBox
 import com.otium.shared.core.NormalizedCropRect
+import com.otium.shared.core.SharedHighlightGeometry
+import com.otium.shared.core.SharedRect
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -98,9 +100,11 @@ internal fun DrawScope.drawRoundedHighlightBand(
     strokeWidth: Float = 1.4f,
     glowColor: Color? = null
 ) {
+    val rect = SharedRect.fromOriginSize(xFraction, yFraction, wFraction, hFraction)
+    val (optPadX, optPadY) = SharedHighlightGeometry.computeOpticalLinePadding(rect)
     val h = hFraction * size.height
-    val padX = (h * 0.14f).coerceIn(2f, 4.5f)
-    val padY = (h * 0.05f).coerceIn(0.5f, 1.8f)
+    val padX = (optPadX * size.width).coerceIn(2f, 4.5f)
+    val padY = (optPadY * size.height).coerceIn(0.5f, 1.8f)
     val left = (xFraction * size.width - padX).coerceAtLeast(0f)
     val top = (yFraction * size.height - padY).coerceAtLeast(0f)
     val right = (xFraction * size.width + wFraction * size.width + padX).coerceAtMost(size.width)
