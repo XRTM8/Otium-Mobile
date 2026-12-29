@@ -132,11 +132,13 @@ fun DocumentCard(
                                 }
                             }
                         }
-                        if (doc.totalPages > 0) {
+                        if (doc.totalPages > 0 && !isCompleted) {
                             Text(text = stringResource(R.string.pages_count_short, doc.totalPages), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            Text(text = "·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                         }
                         if (doc.highlightCount > 0) {
                             Text(text = stringResource(R.string.highlights_count_short, doc.highlightCount), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium, maxLines = 1)
+                            Text(text = "·", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f))
                         }
                         Text(text = dateStr, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

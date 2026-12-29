@@ -2,7 +2,6 @@ package com.otium.lab.pdf.components
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedback
@@ -130,35 +129,31 @@ internal object PdfSelectionGestureHandlers {
         haptic: HapticFeedback,
         onSelectSpans: (List<PdfTextSpan>) -> Unit
     ): Modifier = pointerInput(orderedSpans, selectedSpans, isRtlSelection) {
-        var draggingStartHandle = false
-        var draggingEndHandle = false
-        var anchorStartIdx = 0
-        var anchorEndIdx = 0
-        var lastRange = -1 to -1
-        detectDragGestures(
-            onDragStart = { start ->
-                if (size.width <= 0 || size.height <= 0) return@detectDragGestures
-                val first = selectedSpans.first()
-                val last = selectedSpans.last()
-                val startX = if (isRtlSelection) first.normRight else first.normLeft
-                val endX = if (isRtlSelection) last.normLeft else last.normRight
-                val startHandlePos = Offset(startX * size.width, first.normBottom * size.height)
-                val endHandlePos = Offset(endX * size.width, last.normBottom * size.height)
-                val hitRadius = 46.dp.toPx()
-                val distStart = (start - startHandlePos).getDistance()
-                val distEnd = (start - endHandlePos).getDistance()
-                anchorStartIdx = orderedSpans.indexOf(first).coerceAtLeast(0)
-                anchorEndIdx = orderedSpans.indexOf(last).coerceAtLeast(anchorStartIdx)
-                when {
-                    distStart <= hitRadius && distStart <= distEnd -> draggingStartHandle = true
-                    distEnd <= hitRadius -> draggingEndHandle = true
-                }
-            },
-            onDragEnd = { draggingStartHandle = false; draggingEndHandle = false; lastRange = -1 to -1 },
-            onDragCancel = { draggingStartHandle = false; draggingEndHandle = false; lastRange = -1 to -1 },
-            onDrag = { change, _ ->
-                if (!draggingStartHandle && !draggingEndHandle) return@detectDragGestures
-                if (size.width <= 0 || size.height <= 0) return@detectDragGestures
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (size.width <= 0 || size.height <= 0) return@awaitEachGesture
+            val first = selectedSpans.first()
+            val last = selectedSpans.last()
+            val startX = if (isRtlSelection) first.normRight else first.normLeft
+            val endX = if (isRtlSelection) last.normLeft else last.normRight
+            val startHandlePos = Offset(startX * size.width, first.normBottom * size.height)
+            val endHandlePos = Offset(endX * size.width, last.normBottom * size.height)
+            val hitRadius = 46.dp.toPx()
+            val distStart = (down.position - startHandlePos).getDistance()
+            val distEnd = (down.position - endHandlePos).getDistance()
+            val draggingStartHandle = distStart <= hitRadius && distStart <= distEnd
+            val draggingEndHandle = !draggingStartHandle && distEnd <= hitRadius
+            if (!draggingStartHandle && !draggingEndHandle) return@awaitEachGesture
+
+            val anchorStartIdx = orderedSpans.indexOf(first).coerceAtLeast(0)
+            val anchorEndIdx = orderedSpans.indexOf(last).coerceAtLeast(anchorStartIdx)
+            var lastRange = -1 to -1
+
+            while (true) {
+                val event = awaitPointerEvent()
+                if (event.changes.count { it.pressed } >= 2) break
+                val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
+                if (change == null || !change.pressed) break
                 change.consume()
                 val normX = (change.position.x / size.width).coerceIn(0f, 1f)
                 val normY = (change.position.y / size.height).coerceIn(0f, 1f)
@@ -173,7 +168,7 @@ internal object PdfSelectionGestureHandlers {
                     }
                 }
             }
-        )
+        }
     }
 
     fun Modifier.pdfSelectionModeDrag(
@@ -192,22 +187,18 @@ internal object PdfSelectionGestureHandlers {
             var startedDrag = false
             var anchorSpanIdx = -1
             var lastRange = -1 to -1
+            var localDragStart: Offset? = null
+            var localDragCurrent: Offset? = null
 
             try {
                 while (true) {
                     val event = awaitPointerEvent()
-                    // Immediately yield to 2-finger pinch-to-zoom even while highlight mode is active.
-                    if (event.changes.count { it.pressed } >= 2) {
-                        if (startedDrag) {
-                            onDragBoundsChange(null, null)
-                        }
-                        break
-                    }
+                    if (event.changes.count { it.pressed } >= 2) break
                     val change = event.changes.firstOrNull { it.id == down.id } ?: event.changes.firstOrNull()
                     if (change == null || !change.pressed) {
                         if (startedDrag && anchorSpanIdx < 0) {
-                            val s = getDragStart()
-                            val e = getDragCurrent()
+                            val s = localDragStart
+                            val e = localDragCurrent
                             if (s != null && e != null) {
                                 val rL = min(s.x, e.x) / size.width; val rR = max(s.x, e.x) / size.width
                                 val rT = min(s.y, e.y) / size.height; val rB = max(s.y, e.y) / size.height
@@ -218,14 +209,16 @@ internal object PdfSelectionGestureHandlers {
                                 }
                             }
                         }
-                        if (startedDrag) onDragBoundsChange(null, null)
                         break
                     }
                     if (!startedDrag) {
                         if ((change.position - down.position).getDistance() > touchSlop) {
                             startedDrag = true
-                            onDragBoundsChange(down.position, change.position)
-                            if (orderedSpans.isNotEmpty()) {
+                            localDragStart = down.position
+                            localDragCurrent = change.position
+                            if (orderedSpans.isEmpty()) {
+                                onDragBoundsChange(localDragStart, localDragCurrent)
+                            } else {
                                 val nx = (down.position.x / size.width).coerceIn(0f, 1f)
                                 val ny = (down.position.y / size.height).coerceIn(0f, 1f)
                                 anchorSpanIdx = findNearestSpanIndex(orderedSpans, nx, ny)
@@ -238,7 +231,10 @@ internal object PdfSelectionGestureHandlers {
                             change.consume()
                         }
                     } else {
-                        onDragBoundsChange(getDragStart(), change.position)
+                        localDragCurrent = change.position
+                        if (orderedSpans.isEmpty()) {
+                            onDragBoundsChange(localDragStart, localDragCurrent)
+                        }
                         change.consume()
                         if (anchorSpanIdx >= 0 && orderedSpans.isNotEmpty()) {
                             val nx = (change.position.x / size.width).coerceIn(0f, 1f)
@@ -256,7 +252,7 @@ internal object PdfSelectionGestureHandlers {
                     }
                 }
             } finally {
-                onDragBoundsChange(null, null)
+                if (localDragStart != null) onDragBoundsChange(null, null)
             }
         }
     }

@@ -200,10 +200,14 @@ fun BeamSyncCard() {
                             beamClient.connect("$scheme://${pc.ip}:${pc.port}?$params")
                         },
                         enabled = selectedPc != null && pinInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_connect))
+                        Text(stringResource(R.string.beam_connect))
                     }
                 } else {
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -223,10 +227,14 @@ fun BeamSyncCard() {
                             if (clean.isNotBlank()) beamClient.connect(clean)
                         },
                         enabled = uriInput.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(androidx.compose.ui.res.stringResource(com.otium.lab.R.string.beam_connect))
+                        Text(stringResource(R.string.beam_connect))
                     }
                 }
 

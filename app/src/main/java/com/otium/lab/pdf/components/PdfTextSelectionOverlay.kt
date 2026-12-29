@@ -139,7 +139,9 @@ fun PdfTextSelectionOverlay(
                     isDarkPage = isDarkPage
                 )
             }
-            drawDragMarquee(dragStartOffset, dragCurrentOffset)
+            if (orderedSpans.isEmpty()) {
+                drawDragMarquee(dragStartOffset, dragCurrentOffset)
+            }
         }
     }
 }

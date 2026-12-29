@@ -66,11 +66,11 @@ fun DocumentGridCard(
         modifier = modifier.fillMaxSize().pressScale(scale).clip(RoundedCornerShape(16.dp))
             .combinedClickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick, onLongClick = onLongClick)
     ) {
-        Column(modifier = Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(10.dp)),
+                modifier = Modifier.fillMaxWidth().aspectRatio(0.75f).clip(RoundedCornerShape(11.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(11.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 val thumb = thumbnail
@@ -81,15 +81,32 @@ fun DocumentGridCard(
                 }
                 if (isSelected) {
                     Box(
-                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(22.dp)
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(24.dp)
                             .background(MaterialTheme.colorScheme.primary, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
+                        Icon(Icons.Rounded.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(14.dp))
+                    }
+                } else {
+                    Surface(
+                        onClick = onToggleFavorite,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f),
+                        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                        modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(28.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
+                                contentDescription = stringResource(R.string.favorite_toggle),
+                                tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
             }
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp), verticalAlignment = Alignment.Top) {
                 Text(
                     text = doc.title,
                     style = MaterialTheme.typography.titleSmall.contentOrRtl(),
@@ -100,25 +117,15 @@ fun DocumentGridCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    IconButton(onClick = onToggleFavorite, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (doc.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = stringResource(R.string.favorite_toggle),
-                            tint = if (doc.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            modifier = Modifier.size(17.dp)
-                        )
-                    }
-                    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                        DocumentCardMenu(
-                            onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,
-                            onSendToPc = onSendToPc, onRelink = if (thumbLoadFailed) onRelink else null,
-                            onDelete = onDelete, iconTint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+                    DocumentCardMenu(
+                        onShare = onShare, onRename = onRename, onFolder = onFolder, onExport = onExport,
+                        onSendToPc = onSendToPc, onRelink = if (thumbLoadFailed) onRelink else null,
+                        onDelete = onDelete, iconTint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
-            Box(modifier = Modifier.fillMaxWidth().height(20.dp), contentAlignment = Alignment.CenterStart) {
+            Box(modifier = Modifier.fillMaxWidth().height(18.dp).padding(horizontal = 2.dp), contentAlignment = Alignment.CenterStart) {
                 if (thumbLoadFailed) {
                     Text(stringResource(R.string.permission_expired_badge), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 } else if (doc.totalPages > 0) {

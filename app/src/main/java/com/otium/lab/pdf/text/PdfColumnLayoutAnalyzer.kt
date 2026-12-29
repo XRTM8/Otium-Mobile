@@ -13,18 +13,16 @@ object PdfColumnLayoutAnalyzer {
         spans: List<PdfTextSpan>,
         isRtlDocument: Boolean = false
     ): List<PdfTextSpan> {
-        if (spans.size < 6) {
-            return spans.sortedWith(compareBy({ it.lineIndex }, { it.charStart }))
-        }
-
-        val splitX = detectTwoColumnSplitX(spans) ?: return spans.sortedWith(
-            compareBy({ it.lineIndex }, { it.charStart })
-        )
-
         val lineComparator = compareBy<PdfTextSpan>(
             { (it.normTop / 0.012f).toInt() },
             { if (isRtlDocument) -it.normRight else it.normLeft }
         )
+
+        if (spans.size < 6) {
+            return spans.sortedWith(lineComparator)
+        }
+
+        val splitX = detectTwoColumnSplitX(spans) ?: return spans.sortedWith(lineComparator)
 
         val crossing = spans.filter { it.normLeft < splitX - 0.015f && it.normRight > splitX + 0.015f }
         val bodySpans = spans.filterNot { it.normLeft < splitX - 0.015f && it.normRight > splitX + 0.015f }
@@ -48,10 +46,17 @@ object PdfColumnLayoutAnalyzer {
         val candidates = listOf(0.46f, 0.48f, 0.50f, 0.52f, 0.54f)
         for (mid in candidates) {
             val crossing = spans.count { it.normLeft < mid - 0.015f && it.normRight > mid + 0.015f }
-            val leftCount = spans.count { it.normRight <= mid }
-            val rightCount = spans.count { it.normLeft >= mid }
-            if (crossing <= spans.size * 0.08f && leftCount >= 4 && rightCount >= 4) {
-                return mid
+            val leftSpans = spans.filter { it.normRight <= mid }
+            val rightSpans = spans.filter { it.normLeft >= mid }
+            if (crossing <= spans.size * 0.04f && leftSpans.size >= 4 && rightSpans.size >= 4) {
+                val leftTop = leftSpans.minOf { it.normTop }
+                val leftBot = leftSpans.maxOf { it.normBottom }
+                val rightTop = rightSpans.minOf { it.normTop }
+                val rightBot = rightSpans.maxOf { it.normBottom }
+                val overlap = minOf(leftBot, rightBot) - maxOf(leftTop, rightTop)
+                if (overlap > 0.12f) {
+                    return mid
+                }
             }
         }
         return null

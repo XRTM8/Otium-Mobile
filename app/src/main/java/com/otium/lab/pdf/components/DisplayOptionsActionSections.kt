@@ -77,21 +77,45 @@ internal fun DisplayReadingLayoutSection(
     }
 
     if (readingLayout == ReadingLayout.HORIZONTAL) {
-        SheetActionRow(
-            icon = Icons.Rounded.SwapHoriz,
-            title = stringResource(R.string.page_direction_label),
-            subtitle = stringResource(if (isHorizontalRtl) R.string.direction_rtl else R.string.direction_ltr),
-            active = isHorizontalRtl,
-            onClick = onToggleHorizontalDirection
-        )
-        SheetSwitchRow(
-            icon = Icons.AutoMirrored.Rounded.MenuBook,
-            title = stringResource(R.string.two_page_spread_title),
-            subtitle = stringResource(R.string.two_page_spread_subtitle),
-            checked = isTwoPageSpread,
-            onToggle = onToggleTwoPageSpread
-        )
+        OptionsGroupCard {
+            SheetActionRow(
+                icon = Icons.Rounded.SwapHoriz,
+                title = stringResource(R.string.page_direction_label),
+                subtitle = stringResource(if (isHorizontalRtl) R.string.direction_rtl else R.string.direction_ltr),
+                active = isHorizontalRtl,
+                onClick = onToggleHorizontalDirection
+            )
+            OptionsGroupDivider()
+            SheetSwitchRow(
+                icon = Icons.AutoMirrored.Rounded.MenuBook,
+                title = stringResource(R.string.two_page_spread_title),
+                subtitle = stringResource(R.string.two_page_spread_subtitle),
+                checked = isTwoPageSpread,
+                onToggle = onToggleTwoPageSpread
+            )
+        }
     }
+}
+
+@Composable
+private fun OptionsGroupCard(content: @Composable ColumnScope.() -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth(), content = content)
+    }
+}
+
+@Composable
+private fun OptionsGroupDivider() {
+    HorizontalDivider(
+        thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        modifier = Modifier.padding(start = 48.dp)
+    )
 }
 
 @Composable
@@ -116,93 +140,107 @@ internal fun DisplayToolsAndActionsSection(
     onOpenInLibrary: (() -> Unit)?,
     onDismiss: () -> Unit
 ) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    SheetSwitchRow(
-        icon = Icons.Rounded.Crop,
-        title = stringResource(R.string.crop_margins_title),
-        subtitle = stringResource(R.string.crop_margins_subtitle),
-        checked = cropMargins,
-        onToggle = onToggleCropMargins
-    )
-    SheetActionRow(
-        icon = Icons.AutoMirrored.Rounded.RotateRight,
-        title = stringResource(R.string.rotate_page_title),
-        subtitle = stringResource(R.string.rotate_page_subtitle),
-        active = false,
-        onClick = onRotateCurrentPage
-    )
-    SheetSwitchRow(
-        icon = Icons.Rounded.Highlight,
-        title = stringResource(R.string.highlight_tool_title),
-        subtitle = stringResource(if (isSelectionModeActive) R.string.highlight_tool_active else R.string.highlight_tool_hint),
-        checked = isSelectionModeActive,
-        onToggle = { onToggleSelectionMode(); onDismiss() }
-    )
-    SheetSwitchRow(
-        icon = Icons.Rounded.Draw,
-        title = stringResource(R.string.ink_mode_title),
-        subtitle = stringResource(R.string.ink_mode_subtitle),
-        checked = isInkModeActive,
-        onToggle = { onToggleInkMode(); onDismiss() }
-    )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    SheetSwitchRow(
-        icon = Icons.Rounded.Lock,
-        title = stringResource(R.string.pan_lock_title),
-        subtitle = stringResource(R.string.pan_lock_subtitle),
-        checked = lockHorizontalPan,
-        onToggle = onToggleLockHorizontalPan
-    )
-    SheetSwitchRow(
-        icon = Icons.Rounded.WbSunny,
-        title = stringResource(R.string.pref_keep_screen_on),
-        subtitle = stringResource(R.string.pref_keep_screen_on_sub),
-        checked = keepScreenOn,
-        onToggle = onToggleKeepScreenOn
-    )
-    SheetSwitchRow(
-        icon = Icons.Rounded.ScreenLockRotation,
-        title = stringResource(R.string.orientation_lock_title),
-        subtitle = stringResource(R.string.orientation_lock_subtitle),
-        checked = isOrientationLocked,
-        onToggle = onToggleOrientationLock
-    )
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-    SheetActionRow(
-        icon = Icons.Rounded.Download,
-        title = stringResource(R.string.export_annotated_title),
-        subtitle = stringResource(R.string.export_annotated_subtitle),
-        active = false,
-        onClick = { onDismiss(); onExportToDownloads() }
-    )
-    SheetActionRow(
-        icon = Icons.Rounded.Cast,
-        title = stringResource(R.string.beam_send_to_pc_title),
-        subtitle = stringResource(R.string.beam_send_to_pc_subtitle),
-        active = false,
-        onClick = { onDismiss(); onSendToPc() }
-    )
-    SheetActionRow(
-        icon = Icons.Rounded.Print,
-        title = stringResource(R.string.print_document),
-        subtitle = stringResource(R.string.print_doc_subtitle),
-        active = false,
-        onClick = { onDismiss(); onPrintDocument() }
-    )
-    SheetActionRow(
-        icon = Icons.Rounded.Share,
-        title = stringResource(R.string.share_document),
-        subtitle = stringResource(R.string.share_doc_subtitle),
-        active = false,
-        onClick = { onDismiss(); onShareDocument() }
-    )
-    if (onOpenInLibrary != null) {
-        SheetActionRow(
-            icon = Icons.AutoMirrored.Rounded.LibraryBooks,
-            title = stringResource(R.string.open_in_library),
-            subtitle = stringResource(R.string.library),
-            active = false,
-            onClick = { onDismiss(); onOpenInLibrary() }
+    OptionsGroupCard {
+        SheetSwitchRow(
+            icon = Icons.Rounded.Crop,
+            title = stringResource(R.string.crop_margins_title),
+            subtitle = stringResource(R.string.crop_margins_subtitle),
+            checked = cropMargins,
+            onToggle = onToggleCropMargins
         )
+        OptionsGroupDivider()
+        SheetActionRow(
+            icon = Icons.AutoMirrored.Rounded.RotateRight,
+            title = stringResource(R.string.rotate_page_title),
+            subtitle = stringResource(R.string.rotate_page_subtitle),
+            active = false,
+            onClick = onRotateCurrentPage
+        )
+        OptionsGroupDivider()
+        SheetSwitchRow(
+            icon = Icons.Rounded.Highlight,
+            title = stringResource(R.string.highlight_tool_title),
+            subtitle = stringResource(if (isSelectionModeActive) R.string.highlight_tool_active else R.string.highlight_tool_hint),
+            checked = isSelectionModeActive,
+            onToggle = { onToggleSelectionMode(); onDismiss() }
+        )
+        OptionsGroupDivider()
+        SheetSwitchRow(
+            icon = Icons.Rounded.Draw,
+            title = stringResource(R.string.ink_mode_title),
+            subtitle = stringResource(R.string.ink_mode_subtitle),
+            checked = isInkModeActive,
+            onToggle = { onToggleInkMode(); onDismiss() }
+        )
+    }
+
+    OptionsGroupCard {
+        SheetSwitchRow(
+            icon = Icons.Rounded.Lock,
+            title = stringResource(R.string.pan_lock_title),
+            subtitle = stringResource(R.string.pan_lock_subtitle),
+            checked = lockHorizontalPan,
+            onToggle = onToggleLockHorizontalPan
+        )
+        OptionsGroupDivider()
+        SheetSwitchRow(
+            icon = Icons.Rounded.WbSunny,
+            title = stringResource(R.string.pref_keep_screen_on),
+            subtitle = stringResource(R.string.pref_keep_screen_on_sub),
+            checked = keepScreenOn,
+            onToggle = onToggleKeepScreenOn
+        )
+        OptionsGroupDivider()
+        SheetSwitchRow(
+            icon = Icons.Rounded.ScreenLockRotation,
+            title = stringResource(R.string.orientation_lock_title),
+            subtitle = stringResource(R.string.orientation_lock_subtitle),
+            checked = isOrientationLocked,
+            onToggle = onToggleOrientationLock
+        )
+    }
+
+    OptionsGroupCard {
+        SheetActionRow(
+            icon = Icons.Rounded.Download,
+            title = stringResource(R.string.export_annotated_title),
+            subtitle = stringResource(R.string.export_annotated_subtitle),
+            active = false,
+            onClick = { onDismiss(); onExportToDownloads() }
+        )
+        OptionsGroupDivider()
+        SheetActionRow(
+            icon = Icons.Rounded.Cast,
+            title = stringResource(R.string.beam_send_to_pc_title),
+            subtitle = stringResource(R.string.beam_send_to_pc_subtitle),
+            active = false,
+            onClick = { onDismiss(); onSendToPc() }
+        )
+        OptionsGroupDivider()
+        SheetActionRow(
+            icon = Icons.Rounded.Print,
+            title = stringResource(R.string.print_document),
+            subtitle = stringResource(R.string.print_doc_subtitle),
+            active = false,
+            onClick = { onDismiss(); onPrintDocument() }
+        )
+        OptionsGroupDivider()
+        SheetActionRow(
+            icon = Icons.Rounded.Share,
+            title = stringResource(R.string.share_document),
+            subtitle = stringResource(R.string.share_doc_subtitle),
+            active = false,
+            onClick = { onDismiss(); onShareDocument() }
+        )
+        if (onOpenInLibrary != null) {
+            OptionsGroupDivider()
+            SheetActionRow(
+                icon = Icons.AutoMirrored.Rounded.LibraryBooks,
+                title = stringResource(R.string.open_in_library),
+                subtitle = stringResource(R.string.library),
+                active = false,
+                onClick = { onDismiss(); onOpenInLibrary() }
+            )
+        }
     }
 }

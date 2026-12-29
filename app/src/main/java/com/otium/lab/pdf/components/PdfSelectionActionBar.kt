@@ -78,8 +78,9 @@ fun PdfSelectionActionBar(
                 .padding(horizontal = 12.dp, vertical = 12.dp)
                 .shadow(12.dp, RoundedCornerShape(22.dp)),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.inverseSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
         ) {
             Row(
                 modifier = Modifier
@@ -106,7 +107,7 @@ fun PdfSelectionActionBar(
                     HighlightStyle.STRIKETHROUGH -> Icons.Rounded.FormatStrikethrough
                 }
                 val styleActiveBg = if (shownStyle != HighlightStyle.HIGHLIGHT) {
-                    MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.14f)
+                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                 } else Color.Transparent
                 IconButton(
                     onClick = {
@@ -115,7 +116,7 @@ fun PdfSelectionActionBar(
                     },
                     modifier = Modifier.size(38.dp).clip(CircleShape).background(styleActiveBg)
                 ) {
-                    Icon(styleIcon, contentDescription = shownStyle.name, tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(18.dp))
+                    Icon(styleIcon, contentDescription = shownStyle.name, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
                 }
 
                 Spacer(modifier = Modifier.width(2.dp))
@@ -145,7 +146,7 @@ fun PdfSelectionActionBar(
                                 .clip(CircleShape)
                                 .background(swatchColor)
                                 .then(
-                                    if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.inverseOnSurface, CircleShape)
+                                    if (isCurrent) Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
                                     else Modifier
                                 ),
                             contentAlignment = Alignment.Center
@@ -158,7 +159,7 @@ fun PdfSelectionActionBar(
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
-                Box(modifier = Modifier.height(22.dp).width(1.dp).background(MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.22f)))
+                Box(modifier = Modifier.height(22.dp).width(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f)))
                 Spacer(modifier = Modifier.width(2.dp))
 
                 IconButton(onClick = onOpenNoteDialog, modifier = Modifier.size(38.dp)) {
@@ -166,7 +167,7 @@ fun PdfSelectionActionBar(
                     Icon(
                         Icons.Rounded.EditNote,
                         contentDescription = stringResource(if (hasNote) R.string.edit_note else R.string.add_note),
-                        tint = if (hasNote) Color(0xFFFACC15) else MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = if (hasNote) Color(0xFFFACC15) else MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -177,11 +178,11 @@ fun PdfSelectionActionBar(
                     },
                     modifier = Modifier.size(38.dp)
                 ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy), tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.ContentCopy, contentDescription = stringResource(R.string.copy), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
                 }
                 if (selectedText.isNotBlank()) {
                     IconButton(onClick = onShareText, modifier = Modifier.size(38.dp)) {
-                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_document), tint = MaterialTheme.colorScheme.inverseOnSurface, modifier = Modifier.size(17.dp))
+                        Icon(Icons.Rounded.Share, contentDescription = stringResource(R.string.share_document), tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(17.dp))
                     }
                 }
                 if (selectedHighlight != null) {
@@ -196,7 +197,7 @@ fun PdfSelectionActionBar(
                     }
                 }
                 IconButton(onClick = onClear, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.72f), modifier = Modifier.size(17.dp))
+                    Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.cancel), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.72f), modifier = Modifier.size(17.dp))
                 }
             }
         }

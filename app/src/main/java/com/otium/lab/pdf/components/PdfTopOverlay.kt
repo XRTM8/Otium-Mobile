@@ -89,12 +89,9 @@ fun PdfTopOverlay(
                         )
                         if (pageCount > 0) {
                             val percent = ((currentPage.toFloat() / pageCount.toFloat()) * 100f).toInt().coerceIn(0, 100)
+                            val pageText = stringResource(R.string.page_of_total, currentPage, pageCount)
                             Text(
-                                text = if (pageCount > 1) {
-                                    stringResource(R.string.page_percent_chapter, currentPage, pageCount, percent)
-                                } else {
-                                    stringResource(R.string.page_of_total, currentPage, pageCount)
-                                },
+                                text = if (pageCount > 1) "$pageText · \u2066$percent%\u2069" else pageText,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -104,7 +101,7 @@ fun PdfTopOverlay(
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                    IconButton(onClick = onClose, modifier = Modifier.size(44.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = stringResource(R.string.back),
@@ -114,56 +111,61 @@ fun PdfTopOverlay(
                 },
                 actions = {
                     if (!isSavedToLibrary) {
-                        IconButton(onClick = { onInteraction(); onSaveToLibrary() }, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = { onInteraction(); onSaveToLibrary() }, modifier = Modifier.size(38.dp)) {
                             Icon(
                                 imageVector = Icons.Rounded.LibraryAdd,
                                 contentDescription = stringResource(R.string.save_to_library),
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
-                    IconButton(onClick = { onInteraction(); onOpenSearch() }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onInteraction(); onOpenSearch() }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = stringResource(R.string.quick_search),
-                            tint = textColor
+                            tint = textColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         onInteraction()
                         onToggleBookmark()
-                    }, modifier = Modifier.size(44.dp)) {
+                    }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = if (isBookmarked) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                             contentDescription = stringResource(if (isBookmarked) R.string.bookmark_remove else R.string.bookmark_add),
                             tint = if (isBookmarked) MaterialTheme.colorScheme.primary else textColor,
-                            modifier = Modifier.graphicsLayer(scaleX = bookmarkScale, scaleY = bookmarkScale)
+                            modifier = Modifier.size(21.dp).graphicsLayer(scaleX = bookmarkScale, scaleY = bookmarkScale)
                         )
                     }
-                    IconButton(onClick = { onInteraction(); onOpenToc() }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onInteraction(); onOpenToc() }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                             contentDescription = stringResource(R.string.toc_and_annotations),
-                            tint = textColor
+                            tint = textColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     IconButton(onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onInteraction()
                         onToggleScreenOrientation()
-                    }, modifier = Modifier.size(44.dp)) {
+                    }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = if (isOrientationLocked) Icons.Rounded.ScreenLockRotation else Icons.Rounded.ScreenRotation,
                             contentDescription = stringResource(R.string.orientation_lock_title),
-                            tint = if (isOrientationLocked) MaterialTheme.colorScheme.primary else textColor
+                            tint = if (isOrientationLocked) MaterialTheme.colorScheme.primary else textColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
-                    IconButton(onClick = { onInteraction(); onOpenDisplayOptions() }, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = { onInteraction(); onOpenDisplayOptions() }, modifier = Modifier.size(38.dp)) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.display_options_title),
-                            tint = textColor
+                            tint = textColor,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 },
